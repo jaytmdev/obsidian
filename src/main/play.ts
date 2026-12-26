@@ -12,6 +12,10 @@ import { POWERSHELL, systemTool } from './windows'
 export interface PlayHooks {
   /** Brings saves on this PC and in the cloud in line, whichever is newer. */
   syncSaves(game: Game): Promise<void>
+  /** Copies save files to the backup folder. */
+  backupSaves(game: Game): Promise<void>
+  /** Restores save files from the backup folder. */
+  restoreSaves(game: Game): Promise<void>
   /** Tells the user about something that went wrong once the game had closed. */
   report(game: Game, message: string): void
 }
@@ -76,6 +80,11 @@ export async function playGame(game: Game, helpers: Helpers, hooks: PlayHooks): 
         )
       })
     }
+    if (game.options.autoBackupSaves) {
+      await hooks.restoreSaves(game).catch((err: unknown) => {
+        console.error(`Save restore for ${game.title} failed:`, err)
+      })
+    }
     if (step) {
       await runStep(step).catch((err: unknown) => {
         throw new Error(`${game.title} wasn't started, because the step before it failed: ${sentence(err)}`)
@@ -107,6 +116,13 @@ export async function afterGame(game: Game, hooks: PlayHooks): Promise<void> {
         hooks.report(game, `Your ${game.title} saves are on this PC but didn't sync: ${sentence(err)}`)
       }
     }
+    if (game.options.autoBackupSaves) {
+      try {
+        await hooks.backupSaves(game)
+      } catch (err) {
+        hooks.report(game, `Your ${game.title} saves were not backed up: ${sentence(err)}`)
+      }
+    }
   } finally {
     free(game.id)
   }
@@ -117,7 +133,8 @@ export function lostGame(game: Game, hooks: PlayHooks): void {
   const { after, autoSync } = game.options
   const skipped = [
     ...(after?.trim() ? ["the step after it wasn't run"] : []),
-    ...(autoSync && canSyncSaves(game) ? ["its saves weren't synced"] : [])
+    ...(autoSync && canSyncSaves(game) ? ["its saves weren't synced"] : []),
+    ...(game.options.autoBackupSaves ? ["its saves weren't backed up"] : [])
   ]
   if (skipped.length) hooks.report(game, `Obsidian never saw ${game.title} running, so ${skipped.join(' and ')}.`)
 }

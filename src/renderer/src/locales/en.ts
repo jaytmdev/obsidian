@@ -162,6 +162,8 @@ export const en = {
   'game.addDlc': 'Add DLC',
   'game.move': 'Move',
   'game.sync': 'Sync cloud saves',
+  'game.backupSaves': 'Back up saves',
+  'game.restoreSaves': 'Restore saves',
   'game.uninstall': 'Uninstall',
   'game.uninstallInStore': 'Uninstall in store app',
   'game.uninstallInWindows': 'Uninstall in Windows Settings',
@@ -196,6 +198,7 @@ export const en = {
   'options.noAdmin': "Obsidian can't start this game as administrator, because another app starts it.",
   'options.adminRemoved': 'Saving turns that off.',
   'options.autoSync': 'Sync cloud saves before and after playing',
+  'options.autoBackup': 'Back up saves before and after playing',
   'options.save': 'Save',
   'options.saving': 'Saving…',
 
@@ -379,6 +382,11 @@ export const en = {
   'settings.controls': 'Controls',
   // A and B are gamepad buttons. {keys} is the quick launch shortcut.
   'settings.controlsHint': 'Move with the arrow keys or a gamepad. A selects and B goes back. On a list, A picks the next choice. {keys} opens quick launch from anywhere in Obsidian.',
+  'settings.saveBackup': 'Save backup',
+  'settings.saveBackupHint': 'Game saves are backed up to {folder}',
+  'settings.noBackupFolder': 'Choose a folder to back up game saves. Use a cloud-synced folder like OneDrive to keep saves safe across PC resets.',
+  'settings.changeBackupFolder': 'Change backup folder',
+  'settings.disableBackup': 'Disable',
 
   'update.title': 'Version and updates',
   'update.version': 'Obsidian {version}',

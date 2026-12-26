@@ -160,6 +160,8 @@ export const fr: Locale = {
   'game.addDlc': 'Ajouter des DLC',
   'game.move': 'Déplacer',
   'game.sync': 'Synchroniser les sauvegardes cloud',
+  'game.backupSaves': 'Sauvegarder les parties',
+  'game.restoreSaves': 'Restaurer les parties',
   'game.uninstall': 'Désinstaller',
   'game.uninstallInStore': 'Désinstaller dans l’application de la boutique',
   'game.uninstallInWindows': 'Désinstaller dans les paramètres Windows',
@@ -194,6 +196,7 @@ export const fr: Locale = {
   'options.noAdmin': 'Obsidian ne peut pas lancer ce jeu en tant qu’administrateur, car une autre application le lance.',
   'options.adminRemoved': 'L’enregistrement désactivera cette option.',
   'options.autoSync': 'Synchroniser les sauvegardes cloud avant et après chaque partie',
+  'options.autoBackup': 'Sauvegarder les parties avant et après avoir joué',
   'options.save': 'Enregistrer',
   'options.saving': 'Enregistrement…',
 
@@ -378,6 +381,11 @@ export const fr: Locale = {
   'settings.controls': 'Commandes',
   // A and B are gamepad buttons. {keys} is the quick launch shortcut.
   'settings.controlsHint': 'Déplacez-vous avec les touches fléchées ou une manette. A valide et B revient en arrière. Dans une liste déroulante, A passe au choix suivant. {keys} ouvre le lancement rapide depuis n’importe où dans Obsidian.',
+  'settings.saveBackup': 'Sauvegarde des parties',
+  'settings.saveBackupHint': 'Les sauvegardes sont copiées dans {folder}',
+  'settings.noBackupFolder': 'Choisissez un dossier pour sauvegarder vos parties. Utilisez un dossier synchronisé comme OneDrive pour les conserver après une réinitialisation du PC.',
+  'settings.changeBackupFolder': 'Changer le dossier de sauvegarde',
+  'settings.disableBackup': 'Désactiver',
 
   'update.title': 'Version et mises à jour',
   'update.version': 'Obsidian {version}',

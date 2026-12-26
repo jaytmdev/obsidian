@@ -159,6 +159,8 @@ export const ptBR: Locale = {
   'game.addDlc': 'Adicionar DLC',
   'game.move': 'Mover',
   'game.sync': 'Sincronizar saves com a nuvem',
+  'game.backupSaves': 'Fazer backup dos saves',
+  'game.restoreSaves': 'Restaurar saves',
   'game.uninstall': 'Desinstalar',
   'game.uninstallInStore': 'Desinstalar no app da loja',
   'game.uninstallInWindows': 'Desinstalar pelo Windows',
@@ -193,6 +195,7 @@ export const ptBR: Locale = {
   'options.noAdmin': 'O Obsidian não consegue iniciar este jogo como administrador, porque ele é iniciado por outro app.',
   'options.adminRemoved': 'Ao salvar, essa opção será desativada.',
   'options.autoSync': 'Sincronizar saves com a nuvem antes e depois de jogar',
+  'options.autoBackup': 'Fazer backup dos saves antes e depois de jogar',
   'options.save': 'Salvar',
   'options.saving': 'Salvando…',
 
@@ -377,6 +380,11 @@ export const ptBR: Locale = {
   'settings.controls': 'Controles',
   // A and B are gamepad buttons. {keys} is the quick launch shortcut.
   'settings.controlsHint': 'Navegue com as setas do teclado ou com um controle. A seleciona e B volta. Em uma lista, A passa para a próxima opção. {keys} abre o início rápido de qualquer lugar do Obsidian.',
+  'settings.saveBackup': 'Backup de saves',
+  'settings.saveBackupHint': 'Os saves são copiados para {folder}',
+  'settings.noBackupFolder': 'Escolha uma pasta para fazer backup dos saves. Use uma pasta sincronizada como OneDrive para manter os saves seguros após uma formatação.',
+  'settings.changeBackupFolder': 'Alterar pasta de backup',
+  'settings.disableBackup': 'Desativar',
 
   'update.title': 'Versão e atualizações',
   'update.version': 'Obsidian {version}',

@@ -343,6 +343,16 @@ export function SettingsPage({ state }: { state: AppState }): ReactNode {
         <button className="btn" onClick={() => void window.obsidian.pick('folder').then((f) => f && set({ installDir: f }))}>{t('settings.changeFolder')}</button>
       </section>
       <section className="card">
+        <h2>{t('settings.saveBackup')}</h2>
+        <p>{settings.saveBackupDir
+          ? rich('settings.saveBackupHint', { folder: <code>{settings.saveBackupDir}</code> })
+          : t('settings.noBackupFolder')}</p>
+        <div className="row wrap">
+          <button className="btn" onClick={() => void window.obsidian.pick('folder').then((f) => f && set({ saveBackupDir: f }))}>{t('settings.changeBackupFolder')}</button>
+          {settings.saveBackupDir && <button className="btn" onClick={() => set({ saveBackupDir: '' })}>{t('settings.disableBackup')}</button>}
+        </div>
+      </section>
+      <section className="card">
         <h2>{t('settings.controls')}</h2>
         <p>{rich('settings.controlsHint', { keys: <kbd>{t('common.quickLaunchKeys')}</kbd> })}</p>
       </section>

@@ -159,6 +159,8 @@ export const it: Locale = {
   'game.addDlc': 'Aggiungi DLC',
   'game.move': 'Sposta',
   'game.sync': 'Sincronizza salvataggi cloud',
+  'game.backupSaves': 'Backup salvataggi',
+  'game.restoreSaves': 'Ripristina salvataggi',
   'game.uninstall': 'Disinstalla',
   'game.uninstallInStore': "Disinstalla dall'app del negozio",
   'game.uninstallInWindows': 'Disinstalla dalle Impostazioni di Windows',
@@ -193,6 +195,7 @@ export const it: Locale = {
   'options.noAdmin': "Obsidian non può avviare questo gioco come amministratore, perché viene avviato da un'altra app.",
   'options.adminRemoved': "Salvando, l'opzione viene disattivata.",
   'options.autoSync': 'Sincronizza i salvataggi cloud prima e dopo ogni partita',
+  'options.autoBackup': 'Backup dei salvataggi prima e dopo aver giocato',
   'options.save': 'Salva',
   'options.saving': 'Salvataggio…',
 
@@ -378,6 +381,11 @@ export const it: Locale = {
   'settings.controls': 'Comandi',
   // A and B are gamepad buttons. {keys} is the quick launch shortcut.
   'settings.controlsHint': "Spostati con i tasti freccia o con un controller. A seleziona e B torna indietro. Negli elenchi, A passa alla scelta successiva. {keys} apre l'avvio rapido da qualsiasi punto di Obsidian.",
+  'settings.saveBackup': 'Backup dei salvataggi',
+  'settings.saveBackupHint': 'I salvataggi vengono copiati in {folder}',
+  'settings.noBackupFolder': 'Scegli una cartella per il backup dei salvataggi. Usa una cartella sincronizzata come OneDrive per conservarli dopo un ripristino del PC.',
+  'settings.changeBackupFolder': 'Cambia cartella di backup',
+  'settings.disableBackup': 'Disattiva',
 
   'update.title': 'Versione e aggiornamenti',
   'update.version': 'Obsidian {version}',

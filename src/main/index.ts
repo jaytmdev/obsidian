@@ -22,6 +22,7 @@ import { clearLeftovers } from './move'
 import { scanFolder } from './scan-folder'
 import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
 import { afterGame, checkStep, finishPlaying, lostGame, playGame, type PlayHooks } from './play'
+import { backupSaves, restoreSaves, detectSavePath, hasBackup } from './saves'
 import { SessionTracker } from './sessions'
 import { Shop } from './shop'
 import { checkJob, HELPER_DOWNLOADS, HELPER_STORE, Helpers } from './stores/helpers'
@@ -96,7 +97,8 @@ async function start(): Promise<void> {
     startWithWindows: false,
     notifications: true,
     language: 'system',
-    helperPaths: {}
+    helperPaths: {},
+    saveBackupDir: ''
   }, (message) => send('notice', message))
   // Programs Obsidian starts get this as their current folder, wherever Obsidian itself was started from.
   process.chdir(store.dir)
@@ -183,6 +185,18 @@ async function start(): Promise<void> {
   }
   const hooks: PlayHooks = {
     syncSaves: (game) => helpers.syncSaves(game),
+    backupSaves: async (game) => {
+      const { saveBackupDir } = settings
+      if (!saveBackupDir) return
+      const savePath = game.savePath || await detectSavePath(game.title, game.installPath)
+      if (savePath) await backupSaves(savePath, saveBackupDir, game.id)
+    },
+    restoreSaves: async (game) => {
+      const { saveBackupDir } = settings
+      if (!saveBackupDir) return
+      const savePath = game.savePath || await detectSavePath(game.title, game.installPath)
+      if (savePath && await hasBackup(saveBackupDir, game.id)) await restoreSaves(savePath, saveBackupDir, game.id)
+    },
     report: (_game, message) => {
       showWindow(window) // The game has closed, so this interrupts nothing.
       send('notice', message)
@@ -558,6 +572,30 @@ async function start(): Promise<void> {
     else window.close()
   })
   handle('isMaximized', () => !!window && !window.isDestroyed() && window.isMaximized())
+
+  handle('backupSaves', async (id: string) => {
+    const game = library.get(id)
+    const { saveBackupDir } = settings
+    if (!saveBackupDir) throw new Error('Set a backup folder in Settings first.')
+    const savePath = game.savePath || await detectSavePath(game.title, game.installPath)
+    if (!savePath) throw new Error(`Obsidian couldn't find saves for ${game.title}. Set the save folder on its page.`)
+    await backupSaves(savePath, saveBackupDir, game.id)
+  })
+
+  handle('restoreSaves', async (id: string) => {
+    const game = library.get(id)
+    const { saveBackupDir } = settings
+    if (!saveBackupDir) throw new Error('Set a backup folder in Settings first.')
+    if (!await hasBackup(saveBackupDir, game.id)) throw new Error(`No backup found for ${game.title}.`)
+    const savePath = game.savePath || await detectSavePath(game.title, game.installPath)
+    if (!savePath) throw new Error(`Obsidian couldn't find saves for ${game.title}. Set the save folder on its page.`)
+    await restoreSaves(savePath, saveBackupDir, game.id)
+  })
+
+  handle('detectSavePath', async (id: string) => {
+    const game = library.get(id)
+    return detectSavePath(game.title, game.installPath)
+  })
 
   handle('importGames', (games: { title: string; exe: string }[]) => {
     if (!Array.isArray(games) || games.length === 0 || games.length > 500) {

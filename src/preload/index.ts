@@ -52,6 +52,9 @@ const api: ObsidianApi = {
   storeSignOut: call('storeSignOut'),
   scanFolder: call('scanFolder'),
   importGames: call('importGames'),
+  backupSaves: call('backupSaves'),
+  restoreSaves: call('restoreSaves'),
+  detectSavePath: call('detectSavePath'),
   windowControl: call('windowControl'),
   isMaximized: call('isMaximized'),
   onMaximizedChange: listen('maximized-change')

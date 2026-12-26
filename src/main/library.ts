@@ -144,6 +144,7 @@ export function toGame(scan: ScannedGame, meta: GameMeta): Game {
     ...rest,
     title: meta.title || scan.title,
     cover: meta.cover || scan.cover,
+    savePath: meta.savePath,
     favorite: meta.favorite ?? false,
     hidden: meta.hidden ?? false,
     collections: meta.collections ?? [],

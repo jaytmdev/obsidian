@@ -25,6 +25,7 @@ export function cleanOptions(draft: Options, support: { env: boolean; runAsAdmin
   if (draft.after) out.after = draft.after
   if (support.runAsAdmin && draft.runAsAdmin) out.runAsAdmin = true
   if (draft.autoSync) out.autoSync = true
+  if (draft.autoBackupSaves) out.autoBackupSaves = true
   return out
 }
 
@@ -130,6 +131,10 @@ export function GameOptions({ game, onClose }: { game: Game; onClose: () => void
             {t('options.autoSync')}
           </label>
         )}
+        <label className="check">
+          <input type="checkbox" checked={!!draft.autoBackupSaves} onChange={(e) => change({ autoBackupSaves: e.target.checked })} />
+          {t('options.autoBackup')}
+        </label>
         {error && <p className="notice" role="alert">{error}</p>}
         <div className="row end">
           <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>

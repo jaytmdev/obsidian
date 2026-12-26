@@ -188,7 +188,8 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   language: (v) => isText(v) && /^[a-z-]{2,20}$/i.test(v),
   helperPaths: (v) =>
     isObject(v) && Object.entries(v).every(([id, path]) =>
-      TOOLS.includes(id) && isText(path) && isAbsolute(path) && extname(path).toLowerCase() === '.exe')
+      TOOLS.includes(id) && isText(path) && isAbsolute(path) && extname(path).toLowerCase() === '.exe'),
+  saveBackupDir: (v) => typeof v === 'string' && (v === '' || isAbsolute(v))
 }
 
 const isSetting = (key: string, value: unknown): boolean =>

@@ -158,6 +158,8 @@ export const de: Locale = {
   'game.addDlc': 'DLC hinzufügen',
   'game.move': 'Verschieben',
   'game.sync': 'Cloud-Spielstände synchronisieren',
+  'game.backupSaves': 'Spielstände sichern',
+  'game.restoreSaves': 'Spielstände wiederherstellen',
   'game.uninstall': 'Deinstallieren',
   'game.uninstallInStore': 'In der Shop-App deinstallieren',
   'game.uninstallInWindows': 'In den Windows-Einstellungen deinstallieren',
@@ -192,6 +194,7 @@ export const de: Locale = {
   'options.noAdmin': 'Obsidian kann dieses Spiel nicht als Administrator starten, weil eine andere App es startet.',
   'options.adminRemoved': 'Beim Speichern wird diese Option ausgeschaltet.',
   'options.autoSync': 'Cloud-Spielstände vor und nach dem Spielen synchronisieren',
+  'options.autoBackup': 'Spielstände vor und nach dem Spielen sichern',
   'options.save': 'Speichern',
   'options.saving': 'Wird gespeichert…',
 
@@ -376,6 +379,11 @@ export const de: Locale = {
   'settings.controls': 'Steuerung',
   // A and B are gamepad buttons. {keys} is the quick launch shortcut.
   'settings.controlsHint': 'Navigiere mit den Pfeiltasten oder einem Gamepad. Mit A wählst du aus, mit B gehst du zurück. In einer Auswahlliste springt A zur nächsten Option. Mit {keys} öffnest du den Schnellstart von überall in Obsidian.',
+  'settings.saveBackup': 'Spielstand-Backup',
+  'settings.saveBackupHint': 'Spielstände werden gesichert nach {folder}',
+  'settings.noBackupFolder': 'Wähle einen Ordner zum Sichern von Spielständen. Verwende einen Cloud-Ordner wie OneDrive, damit Spielstände bei PC-Resets erhalten bleiben.',
+  'settings.changeBackupFolder': 'Backup-Ordner ändern',
+  'settings.disableBackup': 'Deaktivieren',
 
   'update.title': 'Version und Updates',
   'update.version': 'Obsidian {version}',

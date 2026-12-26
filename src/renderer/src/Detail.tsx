@@ -182,6 +182,8 @@ export function Detail({ game, state, task, collections, onBack }: Props): React
                 {canSyncSaves(game) && <button className="btn" disabled={locked} onClick={() => queue('sync')}>{t('game.sync')}</button>}
               </>
             )}
+            <button className="btn" disabled={locked} onClick={() => void attempt(() => window.obsidian.backupSaves(game.id))}>{t('game.backupSaves')}</button>
+            <button className="btn" disabled={locked} onClick={() => void attempt(() => window.obsidian.restoreSaves(game.id))}>{t('game.restoreSaves')}</button>
             <button className="btn danger" disabled={locked} onClick={() => (game.helper || game.store === 'manual' ? setConfirming(true) : remove())}>
               {uninstallLabel(game)}
             </button>

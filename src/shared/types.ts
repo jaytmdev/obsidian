@@ -69,6 +69,8 @@ export interface GameOptions {
   runAsAdmin?: boolean
   /** Sync cloud saves before starting and after closing. */
   autoSync?: boolean
+  /** Back up save files before starting and after closing. */
+  autoBackupSaves?: boolean
 }
 
 /** What the user has said or done about a game. */
@@ -80,6 +82,8 @@ export interface GameMeta {
   title?: string
   cover?: string
   args?: string
+  /** User-set folder where this game keeps its saves. */
+  savePath?: string
   firstSeen?: number
   /** When Obsidian last installed or updated it, for stores that don't say. */
   updatedAt?: number
@@ -94,6 +98,7 @@ export interface Game extends Omit<ScannedGame, 'storePlaytimeMin' | 'storeLastP
   collections: string[]
   args: string
   options: GameOptions
+  savePath?: string
   firstSeen: number
   lastPlayed: number
   playtimeMin: number
@@ -141,6 +146,8 @@ export interface Settings {
   /** Interface language code, or 'system'. */
   language: string
   helperPaths: Partial<Record<HelperId, string>>
+  /** Folder where save backups are kept. Empty means disabled. */
+  saveBackupDir: string
 }
 
 export interface HelperStatus {
@@ -226,7 +233,7 @@ export interface ScanCandidate {
 }
 
 export type MetaPatch = Partial<
-  Pick<GameMeta, 'favorite' | 'hidden' | 'collections' | 'title' | 'cover' | 'args' | 'options'>
+  Pick<GameMeta, 'favorite' | 'hidden' | 'collections' | 'title' | 'cover' | 'args' | 'options' | 'savePath'>
 >
 
 export interface ObsidianApi {
@@ -279,4 +286,7 @@ export interface ObsidianApi {
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>
   isMaximized(): Promise<boolean>
   onMaximizedChange(cb: (maximized: boolean) => void): () => void
+  backupSaves(id: string): Promise<void>
+  restoreSaves(id: string): Promise<void>
+  detectSavePath(id: string): Promise<string | null>
 }
