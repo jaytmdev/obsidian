@@ -155,10 +155,10 @@ export function uninstallUri(game: Game): string {
     case 'steam': return `steam://uninstall/${encodeURIComponent(game.appId)}`
     case 'epic': return 'com.epicgames.launcher://library'
     case 'ubisoft': return `uplay://uninstall/${encodeURIComponent(game.appId)}`
+    case 'xbox': return `ms-windows-store://pdp/?PFN=${encodeURIComponent(game.appId)}`
     // These all list their games with Windows, which hands removal back to them.
     case 'ea':
     case 'battlenet':
-    case 'xbox':
     default: return 'ms-settings:appsfeatures'
   }
 }

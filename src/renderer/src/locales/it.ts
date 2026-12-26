@@ -53,7 +53,7 @@ export const it: Locale = {
   'library.allStores': 'Tutti i negozi',
   'library.moreFilters': 'Altri filtri',
   'library.installed': 'Installazione',
-  'library.installedAny': 'Installati e non',
+  'library.installedAny': 'Tutti',
   'library.installedYes': 'Installati',
   'library.installedNo': 'Non installati',
   'library.genre': 'Genere',

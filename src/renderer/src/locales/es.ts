@@ -52,7 +52,7 @@ export const es: Locale = {
   'library.allStores': 'Todas las tiendas',
   'library.moreFilters': 'Más filtros',
   'library.installed': 'Instalados',
-  'library.installedAny': 'Instalados o no',
+  'library.installedAny': 'Todos',
   'library.installedYes': 'Instalados',
   'library.installedNo': 'No instalados',
   'library.genre': 'Género',

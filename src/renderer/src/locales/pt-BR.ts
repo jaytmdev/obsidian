@@ -52,7 +52,7 @@ export const ptBR: Locale = {
   'library.allStores': 'Todas as lojas',
   'library.moreFilters': 'Mais filtros',
   'library.installed': 'Instalados',
-  'library.installedAny': 'Instalados ou não',
+  'library.installedAny': 'Todos',
   'library.installedYes': 'Instalados',
   'library.installedNo': 'Não instalados',
   'library.genre': 'Gênero',

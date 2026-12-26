@@ -50,6 +50,7 @@ async function readPackage(fullName: string, root: string | undefined): Promise<
     installed: true,
     installPath: path,
     launchUri: `shell:AppsFolder\\${family}!${app}`,
+    installUri: `ms-windows-store://pdp/?PFN=${encodeURIComponent(family)}`,
     cover: image('Square480x480Logo'),
     hero: image('SplashScreenImage')
   }

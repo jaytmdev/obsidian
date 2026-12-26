@@ -56,7 +56,7 @@ export const en = {
   'library.allStores': 'All stores',
   'library.moreFilters': 'More filters',
   'library.installed': 'Installed',
-  'library.installedAny': 'Installed or not',
+  'library.installedAny': 'All',
   'library.installedYes': 'Installed',
   'library.installedNo': 'Not installed',
   'library.genre': 'Genre',
