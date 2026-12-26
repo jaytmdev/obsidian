@@ -240,7 +240,7 @@ function Grid({ games, state, returnTo, onOpen }: Pick<Props, 'state' | 'returnT
 }
 
 function Empty({ state, filter, onAdd, onClear }: { state: AppState; filter: Filter; onAdd: () => void; onClear: () => void }): ReactNode {
-  if (state.scanning && !state.games.length) return <p className="empty">{t('library.looking')}</p>
+  if (state.scanning && !state.games.length) return <div className="empty"><p>{t('library.looking')}</p></div>
   if (!state.games.length) {
     return (
       <div className="empty">
@@ -257,8 +257,8 @@ function Empty({ state, filter, onAdd, onClear }: { state: AppState; filter: Fil
       </div>
     )
   }
-  if (filter.shelf === 'favorites') return <p className="empty">{t('library.noFavorites')}</p>
-  if (filter.shelf === 'hidden') return <p className="empty">{t('library.noHidden')}</p>
-  if (filter.shelf === 'all') return <p className="empty">{t('library.allHidden')}</p>
-  return <p className="empty">{t('library.emptyCollection')}</p>
+  if (filter.shelf === 'favorites') return <div className="empty"><p>{t('library.noFavorites')}</p></div>
+  if (filter.shelf === 'hidden') return <div className="empty"><p>{t('library.noHidden')}</p></div>
+  if (filter.shelf === 'all') return <div className="empty"><p>{t('library.allHidden')}</p></div>
+  return <div className="empty"><p>{t('library.emptyCollection')}</p></div>
 }
