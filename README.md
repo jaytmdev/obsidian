@@ -5,20 +5,6 @@
 One library for the PC games you own, on Windows. Obsidian finds what is installed, signs in to your
 stores, and installs, starts and keeps track of your games — all from one place.
 
-## Screenshots
-
-| Library | Game details |
-| --- | --- |
-| ![Library](docs/library.png) | ![Game details](docs/detail.png) |
-
-| Install dialog | Storage |
-| --- | --- |
-| ![Install](docs/install.png) | ![Storage](docs/storage.png) |
-
-| Settings | Light theme |
-| --- | --- |
-| ![Settings](docs/settings.png) | ![Light theme](docs/library-daylight.png) |
-
 ## Install
 
 Download `Obsidian-Launcher-Setup` from the [latest release](https://github.com/jaytmdev/obsidian/releases/latest) and
