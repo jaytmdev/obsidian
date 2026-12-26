@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -504,7 +504,7 @@ describe('session tracking', () => {
     mkdirSync(real)
     symlinkSync(real, join(dir, 'link'), 'junction')
     // The temp folder may itself be under a short name, so ask Windows for the real one.
-    expect(gameProcesses([proc(join(real, 'foo.exe'))], store({ installPath: join(dir, 'link') })).size).toBe(1)
+    expect(gameProcesses([proc(join(realpathSync.native(real), 'foo.exe'))], store({ installPath: join(dir, 'link') })).size).toBe(1)
   })
 
   it('follows what a manually added launcher starts, but nothing unrelated', () => {
