@@ -125,6 +125,8 @@ try {
   await page.locator('dialog').getByText("The program wasn't added.").waitFor()
   await page.getByRole('button', { name: 'Add game', exact: true }).click()
   await page.getByRole('heading', { name: 'Smoke Game' }).waitFor()
+  await page.waitForTimeout(400)
+  await shot('docs-detail')
   await page.getByRole('button', { name: 'Favourite', exact: true }).click()
   await page.getByLabel('New collection').fill('Testing')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
