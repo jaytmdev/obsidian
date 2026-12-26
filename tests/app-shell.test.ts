@@ -124,6 +124,7 @@ vi.mock('../src/main/sessions', () => ({
     begin(g: { id: string }): void { this.open[g.id] = 'running'; this.events.onChange() }
     cancel(id: string): void { delete this.open[id]; this.events.onChange() }
     end(id: string, from: number, to: number): void { this.cancel(id); this.events.onEnd(id, from, to) }
+    async detectRunning(): Promise<void> {}
   }
 }))
 

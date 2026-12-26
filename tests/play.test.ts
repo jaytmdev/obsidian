@@ -180,10 +180,12 @@ describe('starting', () => {
   })
 
   it('has store and removal pages for EA, Battle.net and Xbox', () => {
-    for (const store of ['ea', 'battlenet', 'xbox'] as const) {
+    for (const store of ['ea', 'battlenet'] as const) {
       expect(storePage(game({ store }))).toMatch(/^https:\/\//)
       expect(uninstallUri(game({ store }))).toBe('ms-settings:appsfeatures')
     }
+    expect(storePage(game({ store: 'xbox' }))).toMatch(/^https:\/\//)
+    expect(uninstallUri(game({ store: 'xbox' }))).toBe('ms-windows-store://pdp/?PFN=1')
     expect(storePage(game({ store: 'xbox', title: 'A & B' }))).toContain('q=A%20%26%20B')
   })
 
