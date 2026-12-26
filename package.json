@@ -1,0 +1,87 @@
+{
+  "name": "obsidian-launcher",
+  "productName": "Obsidian Launcher",
+  "version": "1.0.0",
+  "description": "One library for every PC game you own.",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "smoke:packaged": "npm run dist && node scripts/smoke.mjs --packaged",
+    "dist": "npm run build && electron-builder --win"
+  },
+  "build": {
+    "appId": "app.obsidian.launcher",
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "resources/icon.ico"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "jaytmdev",
+      "repo": "obsidian"
+    },
+    "nsis": {
+      "artifactName": "Obsidian-Launcher-Setup-${version}.${ext}",
+      "include": "resources/installer.nsh",
+      "installerSidebar": "resources/installerSidebar.bmp",
+      "uninstallerSidebar": "resources/installerSidebar.bmp",
+      "installerHeader": "resources/installerHeader.bmp",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "lucide-react": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "minimatch@^9.0.0": "^11.0.8",
+    "minimatch@^10.0.0": "^11.0.8",
+    "semver@~7.7.0": "^7.8.6",
+    "tar": "^8.0.2"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "js-yaml": "^4.3.3"
+  }
+}

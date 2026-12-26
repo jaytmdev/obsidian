@@ -1,0 +1,11 @@
+.dialog-body .notice { margin: 0; }
+/* Lets long folder and file names shorten instead of widening the dialog. */
+.dialog-body, .dialog-body form, .dialog-body .field { grid-template-columns: minmax(0, 1fr); }
+
+.options textarea { font: inherit; color: var(--text); width: 100%; min-height: 72px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--side); resize: vertical; user-select: text; }
+.options textarea::placeholder { color: var(--soft); opacity: 1; }
+.options .chosen { padding: 8px 10px 8px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
+
+.install .field .chips { max-height: 128px; overflow-y: auto; padding: 4px; margin: 0 -4px; }
+.install .steps { max-height: 24vh; color: var(--text); }
+.install .steps input { width: 16px; flex: none; }
