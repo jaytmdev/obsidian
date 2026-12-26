@@ -55,6 +55,8 @@ let reopen = false
 const background = (work: Promise<unknown>): void =>
   void work.catch((err: unknown) => console.error('Background work failed:', err))
 
+const THEME_BG: Record<string, string> = { obsidian: '#0d0817', daylight: '#f0ecf7', blackout: '#000000' }
+
 function createWindow(theme: Settings['theme']): BrowserWindow {
   const win = new BrowserWindow({
     width: 1360,
@@ -63,8 +65,8 @@ function createWindow(theme: Settings['theme']): BrowserWindow {
     minHeight: 560,
     show: false,
     title: 'Obsidian',
-    autoHideMenuBar: true,
-    backgroundColor: { obsidian: '#0d0817', daylight: '#f0ecf7', blackout: '#000000' }[theme],
+    frame: false,
+    backgroundColor: THEME_BG[theme] ?? THEME_BG['obsidian'],
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -72,6 +74,9 @@ function createWindow(theme: Settings['theme']): BrowserWindow {
       nodeIntegration: false
     }
   })
+
+  win.on('maximize', () => win.webContents.send('maximized-change', true))
+  win.on('unmaximize', () => win.webContents.send('maximized-change', false))
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -545,6 +550,14 @@ async function start(): Promise<void> {
     needPicked(folder)
     return scanFolder(folder)
   })
+  handle('windowControl', (action: 'minimize' | 'maximize' | 'close') => {
+    if (!window || window.isDestroyed()) return
+    if (action === 'minimize') window.minimize()
+    else if (action === 'maximize') window.isMaximized() ? window.unmaximize() : window.maximize()
+    else window.close()
+  })
+  handle('isMaximized', () => !!window && !window.isDestroyed() && window.isMaximized())
+
   handle('importGames', (games: { title: string; exe: string }[]) => {
     if (!Array.isArray(games) || games.length === 0 || games.length > 500) {
       throw new Error('Choose between 1 and 500 games to import.')

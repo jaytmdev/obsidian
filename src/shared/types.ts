@@ -276,4 +276,7 @@ export interface ObsidianApi {
   storeSignOut(id: StoreAccountId): Promise<void>
   scanFolder(folder: string): Promise<ScanCandidate[]>
   importGames(games: { title: string; exe: string }[]): Promise<string[]>
+  windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>
+  isMaximized(): Promise<boolean>
+  onMaximizedChange(cb: (maximized: boolean) => void): () => void
 }

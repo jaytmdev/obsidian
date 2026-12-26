@@ -51,7 +51,10 @@ const api: ObsidianApi = {
   storeSignIn: call('storeSignIn'),
   storeSignOut: call('storeSignOut'),
   scanFolder: call('scanFolder'),
-  importGames: call('importGames')
+  importGames: call('importGames'),
+  windowControl: call('windowControl'),
+  isMaximized: call('isMaximized'),
+  onMaximizedChange: listen('maximized-change')
 }
 
 contextBridge.exposeInMainWorld('obsidian', api)

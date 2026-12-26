@@ -127,6 +127,7 @@ export const ptBR: Locale = {
   // "via" and "app {store}" avoid having to know whether a store takes "o" or "a".
   'game.installInStore': 'Instalar via {store}',
   'game.favorite': 'Favorito',
+  'game.unfavorite': 'Remover dos favoritos',
   'game.hide': 'Ocultar',
   'game.unhide': 'Reexibir',
   'game.openFolder': 'Abrir pasta',

@@ -1,7 +1,8 @@
 import { Play } from 'lucide-react'
-import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { STORE_NAMES, type AppState, type Game, type StoreId } from '../../shared/types'
+import { ContextMenu } from './ContextMenu'
 import { Icon } from './Icon'
 import { formatNumber, storeName, t } from './i18n'
 import { Art, useAttempt } from './ui'
@@ -155,7 +156,9 @@ const sameMetrics = (a: GridMetrics | null, b: GridMetrics): boolean =>
 function Grid({ games, state, returnTo, onOpen }: Pick<Props, 'state' | 'returnTo' | 'onOpen'> & { games: Game[] }): ReactNode {
   const grid = useRef<HTMLUListElement>(null)
   const [metrics, setMetrics] = useState<GridMetrics | null>(null)
+  const [menu, setMenu] = useState<{ game: Game; x: number; y: number } | null>(null)
   const restore = useRef<'scroll' | 'focus' | 'done'>(returnTo ? 'scroll' : 'done')
+  const attempt = useAttempt()
   const long = games.length >= WINDOW_FROM
 
   const measure = useCallback(() => {
@@ -224,9 +227,22 @@ function Grid({ games, state, returnTo, onOpen }: Pick<Props, 'state' | 'returnT
     >
       {games.slice(first, end).map((g, i) => (
         <li key={g.id} aria-setsize={games.length} aria-posinset={first + i + 1}>
-          <button className={`cover-button ${g.installed ? '' : 'away'}`} data-game={g.id} onClick={() => onOpen(g)}>
+          <button
+            className={`cover-button ${g.installed ? '' : 'away'}`}
+            data-game={g.id}
+            onClick={() => onOpen(g)}
+            onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenu({ game: g, x: e.clientX, y: e.clientY }) }}
+          >
             <Art className="cover" src={g.cover} title={g.title} />
-            {g.favorite && <Icon name="favorite" className="mark" label={t('library.favorite')} />}
+            <span
+              role="button"
+              tabIndex={-1}
+              className={`star-btn ${g.favorite ? 'starred' : ''}`}
+              aria-label={g.favorite ? t('game.unfavorite') : t('game.favorite')}
+              onClick={(e: MouseEvent) => { e.stopPropagation(); void attempt(() => window.obsidian.patchGame(g.id, { favorite: !g.favorite })) }}
+            >
+              <Icon name="favorite" />
+            </span>
             {(state.running[g.id] || g.updateAvailable) && (
               <span className="flag">{state.running[g.id] ? t('common.playing') : t('library.updateFlag')}</span>
             )}
@@ -235,6 +251,16 @@ function Grid({ games, state, returnTo, onOpen }: Pick<Props, 'state' | 'returnT
           </button>
         </li>
       ))}
+      {menu && (
+        <ContextMenu
+          game={menu.game}
+          running={!!state.running[menu.game.id]}
+          x={menu.x}
+          y={menu.y}
+          onOpen={onOpen}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </ul>
   )
 }

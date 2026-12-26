@@ -130,6 +130,7 @@ export const en = {
   'game.install': 'Install',
   'game.installInStore': 'Install in {store}',
   'game.favorite': 'Favourite',
+  'game.unfavorite': 'Remove favourite',
   'game.hide': 'Hide',
   'game.unhide': 'Unhide',
   'game.openFolder': 'Open folder',

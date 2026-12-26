@@ -11,6 +11,7 @@ import { useDirectionalInput } from './nav'
 import { AccountsPage, DownloadsPage, SettingsPage, StoragePage } from './pages'
 import { Palette } from './Palette'
 import { ShopPage } from './Shop'
+import { TitleBar } from './TitleBar'
 import { AttemptContext, errorText, type Attempt } from './ui'
 import { NO_FILTERS, type Filter } from './view'
 
@@ -122,6 +123,7 @@ export function App(): ReactNode {
   return (
     <AttemptContext value={attempt}>
       <div className="shell">
+        <TitleBar />
         <aside className="side">
           <Icon name="logo" className="brand" label="Obsidian" />
           <small className="nav-label">{t('nav.library')}</small>

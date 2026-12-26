@@ -126,6 +126,7 @@ export const es: Locale = {
   'game.install': 'Instalar',
   'game.installInStore': 'Instalar en {store}',
   'game.favorite': 'Favorito',
+  'game.unfavorite': 'Quitar de favoritos',
   'game.hide': 'Ocultar',
   'game.unhide': 'Mostrar',
   'game.openFolder': 'Abrir carpeta',
