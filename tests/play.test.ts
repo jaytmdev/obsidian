@@ -273,6 +273,8 @@ describe('playing', () => {
     startTool.mockImplementation(async () => void log.push(`start${existsSync(join(dir, 'ran.txt')) ? ' after step' : ''}`))
     hooks = {
       syncSaves: async () => void log.push('sync'),
+      backupSaves: async () => {},
+      restoreSaves: async () => {},
       report: (_, message) => void log.push(message)
     }
   })

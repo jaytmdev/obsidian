@@ -175,7 +175,7 @@ afterEach(async () => {
 
 const settings: Settings = {
   theme: 'obsidian', coverSize: 168, installDir: 'C:\\Games', minimizeOnLaunch: true, closeToTray: false,
-  startWithWindows: false, notifications: true, language: 'system', helperPaths: {}
+  startWithWindows: false, notifications: true, language: 'system', helperPaths: {}, saveBackupDir: ''
 }
 
 describe('the data file', () => {
