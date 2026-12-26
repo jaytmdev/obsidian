@@ -344,6 +344,7 @@ async function start(): Promise<void> {
       scannedOnce = true
       markScanned() // Even after a failure, so that a waiting job can say what is wrong.
       pushState()
+      void sessions.detectRunning(library.games())
     })
     pushState() // After the assignment, so the page is told a scan is under way.
     return scanning
@@ -647,6 +648,9 @@ async function start(): Promise<void> {
   background(refresh(true))
   background(checkHelperUpdates())
   background(updater.check())
+  void firstScan.then(() => {
+    setInterval(() => void sessions.detectRunning(library.games()), 30_000)
+  })
 }
 
 /** Starts Obsidian once this copy has gone, with its window showing. */

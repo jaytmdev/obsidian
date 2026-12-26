@@ -79,6 +79,38 @@ export class SessionTracker {
     )
   }
 
+  /**
+   * Checks all library games against running processes to detect games started outside the launcher.
+   * Games already tracked are skipped. Detected games get a session that ends when the process stops.
+   */
+  async detectRunning(games: Game[]): Promise<void> {
+    try {
+      const [processes, steamApp] = await Promise.all([
+        this.probe.processes().catch(() => null),
+        this.probe.steamApp().catch(() => null)
+      ])
+      if (!processes) return
+      const roots = this.events.installPaths?.() ?? []
+      let changed = false
+      for (const game of games) {
+        if (this.sessions.has(game.id) || !game.installed) continue
+        const pids = gameProcesses(processes, game, new Set(), roots)
+        const steamMatch = game.store === 'steam' && steamApp === game.appId
+        if (pids.size > 0 || steamMatch) {
+          const now = Date.now()
+          this.sessions.set(game.id, { game, launchedAt: now, runningSince: now, lastSeen: now, pids })
+          changed = true
+        }
+      }
+      if (changed) {
+        this.events.onChange()
+        this.schedule()
+      }
+    } catch {
+      // Detection is best-effort; failures are silent.
+    }
+  }
+
   /** Shows the game as starting while saves sync and the step before it runs. */
   prepare(game: Game): void {
     this.add(game, null)
