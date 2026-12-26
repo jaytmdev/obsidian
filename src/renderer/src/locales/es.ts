@@ -105,6 +105,20 @@ export const es: Locale = {
   'add.submit': 'Añadir juego',
   'add.submitting': 'Añadiendo…',
 
+  'import.title': 'Importar juegos',
+  'import.hint': 'Elige una carpeta que contenga juegos descargados. Obsidian busca ejecutables dentro de cada subcarpeta.',
+  'import.chooseFolder': 'Elegir carpeta',
+  'import.scanning': 'Analizando…',
+  'import.found': { one: '{count} juego encontrado', many: '{count} de juegos encontrados', other: '{count} juegos encontrados' },
+  'import.none': 'No se encontraron juegos. Elige una carpeta que contenga carpetas de juegos, cada una con un archivo .exe.',
+  'import.alreadyIn': 'Ya está en tu biblioteca',
+  'import.exe': 'Ejecutable',
+  'import.changeExe': 'Cambiar ejecutable',
+  'import.selectAll': 'Seleccionar todo',
+  'import.deselectAll': 'Deseleccionar todo',
+  'import.submit': 'Importar selección',
+  'import.submitting': 'Importando…',
+
   // The page of one game. The first four are on its main button.
   'game.play': 'Jugar',
   'game.starting': 'Iniciando…',

@@ -49,7 +49,9 @@ const api: ObsidianApi = {
   finishLogin: call('finishLogin'),
   logout: call('logout'),
   storeSignIn: call('storeSignIn'),
-  storeSignOut: call('storeSignOut')
+  storeSignOut: call('storeSignOut'),
+  scanFolder: call('scanFolder'),
+  importGames: call('importGames')
 }
 
 contextBridge.exposeInMainWorld('obsidian', api)

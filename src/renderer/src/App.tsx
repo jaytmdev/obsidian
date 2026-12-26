@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AppState, Game, ShopId, Task } from '../../shared/types'
 import { Icon } from './Icon'
 import { AddGame } from './AddGame'
+import { ImportGames } from './ImportGames'
 import { Detail } from './Detail'
 import { setLanguage, t } from './i18n'
 import { LibraryPage, type Place } from './LibraryPage'
@@ -20,7 +21,7 @@ export function App(): ReactNode {
   const [tasks, setTasks] = useState<Task[]>([])
   const [page, setPage] = useState<Page>('library')
   const [openId, setOpenId] = useState<string | null>(null)
-  const [overlay, setOverlay] = useState<'palette' | 'add' | null>(null)
+  const [overlay, setOverlay] = useState<'palette' | 'add' | 'import' | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** Each stays until it is dismissed. It may be the only word that saves didn't sync. */
   const [notices, setNotices] = useState<string[]>([])
@@ -138,6 +139,7 @@ export function App(): ReactNode {
             {nav('settings', <Icon name="settings" />, t('nav.settings'))}
             <hr />
             <button className="nav" onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
+            <button className="nav" onClick={() => setOverlay('import')}><Icon name="downloads" /><span>{t('import.title')}</span></button>
             <button className="nav" disabled={state.scanning} onClick={() => void attempt(() => window.obsidian.refresh())}>
               <Icon name="refresh" className={state.scanning ? 'spin' : ''} /><span>{state.scanning ? t('nav.refreshing') : t('nav.refresh')}</span>
             </button>
@@ -170,6 +172,7 @@ export function App(): ReactNode {
         )}
         {overlay === 'palette' && <Palette state={state} onOpen={openGame} onClose={() => setOverlay(null)} />}
         {overlay === 'add' && <AddGame onClose={() => setOverlay(null)} onAdded={(id) => { returnTo.current = null; setOverlay(null); setOpenId(id) }} />}
+        {overlay === 'import' && <ImportGames onClose={() => setOverlay(null)} onImported={() => { setOverlay(null); void window.obsidian.refresh() }} />}
       </div>
     </AttemptContext>
   )

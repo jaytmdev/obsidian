@@ -104,6 +104,20 @@ export const de: Locale = {
   'add.submit': 'Hinzufügen',
   'add.submitting': 'Wird hinzugefügt…',
 
+  'import.title': 'Spiele importieren',
+  'import.hint': 'Wähle einen Ordner mit heruntergeladenen Spielen. Obsidian sucht in jedem Unterordner nach ausführbaren Dateien.',
+  'import.chooseFolder': 'Ordner auswählen',
+  'import.scanning': 'Wird durchsucht…',
+  'import.found': { one: '{count} Spiel gefunden', other: '{count} Spiele gefunden' },
+  'import.none': 'Keine Spiele gefunden. Wähle einen Ordner, der Spielordner enthält, jeweils mit einer .exe-Datei.',
+  'import.alreadyIn': 'Bereits in deiner Bibliothek',
+  'import.exe': 'Ausführbare Datei',
+  'import.changeExe': 'Ausführbare Datei ändern',
+  'import.selectAll': 'Alle auswählen',
+  'import.deselectAll': 'Alle abwählen',
+  'import.submit': 'Auswahl importieren',
+  'import.submitting': 'Wird importiert…',
+
   // The page of one game. The first four are on its main button.
   'game.play': 'Spielen',
   'game.starting': 'Wird gestartet…',

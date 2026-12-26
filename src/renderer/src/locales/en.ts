@@ -109,6 +109,20 @@ export const en = {
   'add.submit': 'Add game',
   'add.submitting': 'Adding…',
 
+  'import.title': 'Import games',
+  'import.hint': 'Choose a folder that contains downloaded games. Obsidian looks for executables inside each subfolder.',
+  'import.chooseFolder': 'Choose folder',
+  'import.scanning': 'Scanning…',
+  'import.found': { one: '{count} game found', other: '{count} games found' },
+  'import.none': 'No games found. Choose a folder that has game folders inside it, each with an .exe file.',
+  'import.alreadyIn': 'Already in your library',
+  'import.exe': 'Executable',
+  'import.changeExe': 'Change executable',
+  'import.selectAll': 'Select all',
+  'import.deselectAll': 'Deselect all',
+  'import.submit': 'Import selected',
+  'import.submitting': 'Importing…',
+
   // The page of one game. The first four are on its main button.
   'game.play': 'Play',
   'game.starting': 'Starting…',

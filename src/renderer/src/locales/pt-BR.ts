@@ -105,6 +105,20 @@ export const ptBR: Locale = {
   'add.submit': 'Adicionar jogo',
   'add.submitting': 'Adicionando…',
 
+  'import.title': 'Importar jogos',
+  'import.hint': 'Escolha uma pasta que contenha jogos baixados. O Obsidian procura executáveis dentro de cada subpasta.',
+  'import.chooseFolder': 'Escolher pasta',
+  'import.scanning': 'Verificando…',
+  'import.found': { one: '{count} jogo encontrado', many: '{count} de jogos encontrados', other: '{count} jogos encontrados' },
+  'import.none': 'Nenhum jogo encontrado. Escolha uma pasta que tenha pastas de jogos dentro, cada uma com um arquivo .exe.',
+  'import.alreadyIn': 'Já está na sua biblioteca',
+  'import.exe': 'Executável',
+  'import.changeExe': 'Alterar executável',
+  'import.selectAll': 'Selecionar tudo',
+  'import.deselectAll': 'Desmarcar tudo',
+  'import.submit': 'Importar selecionados',
+  'import.submitting': 'Importando…',
+
   // The page of one game. The first four are on its main button.
   'game.play': 'Jogar',
   'game.starting': 'Iniciando…',

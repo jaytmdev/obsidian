@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
 import { existsSync, renameSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { dirname, extname, isAbsolute, join } from 'node:path'
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 // Not from resources/, which the installed app doesn't have.
 import trayOnDark from './tray-on-dark.png?asset'
@@ -19,6 +19,7 @@ import { installUri, storePage, uninstallUri } from './launch'
 import { freeSpace, Library } from './library'
 import { createNotifier } from './notify'
 import { clearLeftovers } from './move'
+import { scanFolder } from './scan-folder'
 import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
 import { afterGame, checkStep, finishPlaying, lostGame, playGame, type PlayHooks } from './play'
 import { SessionTracker } from './sessions'
@@ -539,6 +540,28 @@ async function start(): Promise<void> {
   handle('storeSignOut', async (id: StoreAccountId) => {
     await accounts.signOut(id)
     await rescan()
+  })
+  handle('scanFolder', (folder: string) => {
+    needPicked(folder)
+    return scanFolder(folder)
+  })
+  handle('importGames', (games: { title: string; exe: string }[]) => {
+    if (!Array.isArray(games) || games.length === 0 || games.length > 500) {
+      throw new Error('Choose between 1 and 500 games to import.')
+    }
+    const ids: string[] = []
+    for (const { title, exe } of games) {
+      if (typeof title !== 'string' || !title.trim()) throw new Error('Every game needs a name.')
+      if (!isAbsolute(exe) || extname(exe).toLowerCase() !== '.exe') {
+        throw new Error("Every game needs an .exe file.")
+      }
+      if (![...picked].some((p) => exe.toLowerCase().startsWith(resolve(p).toLowerCase() + '\\'))) {
+        throw new Error('Choose that file or folder with the button next to it.')
+      }
+      ids.push(library.addManual({ title: title.trim(), exe, args: '' }))
+    }
+    pushState()
+    return ids
   })
 
   /** Asks before closing would leave a job half done. */

@@ -217,6 +217,14 @@ export interface ManualGameInput {
   cover?: string
 }
 
+/** A game executable found by scanning a folder. */
+export interface ScanCandidate {
+  title: string
+  exe: string
+  folder: string
+  otherExes: string[]
+}
+
 export type MetaPatch = Partial<
   Pick<GameMeta, 'favorite' | 'hidden' | 'collections' | 'title' | 'cover' | 'args' | 'options'>
 >
@@ -266,4 +274,6 @@ export interface ObsidianApi {
   /** Opens the store's own sign-in page in a window, then lists the games on the account. */
   storeSignIn(id: StoreAccountId): Promise<void>
   storeSignOut(id: StoreAccountId): Promise<void>
+  scanFolder(folder: string): Promise<ScanCandidate[]>
+  importGames(games: { title: string; exe: string }[]): Promise<string[]>
 }
