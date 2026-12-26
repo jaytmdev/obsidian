@@ -2,32 +2,60 @@
 
 ![Obsidian](docs/banner.jpg)
 
-One library for the PC games you own, on Windows. It finds what is installed, signs in to your
-stores, and installs, starts and keeps track of your games.
+One library for the PC games you own, on Windows. Obsidian finds what is installed, signs in to your
+stores, and installs, starts and keeps track of your games — all from one place.
+
+## Screenshots
+
+| Library | Game details |
+| --- | --- |
+| ![Library](docs/library.png) | ![Game details](docs/detail.png) |
+
+| Install dialog | Storage |
+| --- | --- |
+| ![Install](docs/install.png) | ![Storage](docs/storage.png) |
+
+| Settings | Light theme |
+| --- | --- |
+| ![Settings](docs/settings.png) | ![Light theme](docs/library-daylight.png) |
 
 ## Install
 
 Download `Obsidian-Launcher-Setup` from the [latest release](https://github.com/jaytmdev/obsidian/releases/latest) and
 run it. The installer isn't signed yet, so Windows may warn about an unknown publisher.
 
-## What it does
+## Features
+
+### Library
 
 - Finds installed Steam, Epic, GOG, Ubisoft, EA, Battle.net and Xbox games with no sign-in, using the art and
   playtime Steam already has. Steam games you own but haven't installed are listed too.
-- Signs in to Epic, GOG and Amazon to list, install, update, repair, move and uninstall games. The queue can be
-  paused and survives a restart.
-- Installs DLC (Epic, GOG), lets you choose a language (GOG), and syncs cloud saves (Epic, GOG).
-- Per-game launch options: environment variables, a program to run before and after, and run as administrator.
-- Shows the Epic, GOG, Amazon and Steam shops inside the app, kept apart from everything else in Obsidian.
-- Optional tray icon, notifications and start with Windows.
-- Takes over Epic, GOG and Amazon games that are already on disk, without downloading them again.
-- Shows download size, space needed and free space before an install starts.
 - Adds any other game by its `.exe`, with launch options, a cover and playtime tracking.
+- Scan a folder of downloaded games and batch-import them into your library.
 - Favourites, collections, hidden games, and sorting by last played, date added, last updated, playtime, release date or size.
 - Filters by store, genre, release year and installed.
 - Quick launch (`Ctrl K`), which also matches initials.
+
+### Store integration
+
+- Signs in to Epic, GOG and Amazon to list, install, update, repair, move and uninstall games. The queue can be
+  paused and survives a restart.
+- Installs DLC (Epic, GOG), lets you choose a language (GOG), and syncs cloud saves (Epic, GOG).
+- Takes over Epic, GOG and Amazon games that are already on disk, without downloading them again.
+- Shows download size, space needed and free space before an install starts.
+- Shows the Epic, GOG, Amazon and Steam shops inside the app, kept apart from everything else in Obsidian.
+
+### Customisation
+
+- Per-game launch options: environment variables, a program to run before and after, and run as administrator.
+- Optional tray icon, notifications and start with Windows.
+- Three themes: Obsidian (dark), Daylight (light) and Blackout (OLED dark).
+- Six languages: English, German, French, Spanish, Italian and Brazilian Portuguese.
+- Arrow-key and gamepad navigation.
+
+### Storage
+
 - Storage page showing what fills each drive and which games you haven't played in six months.
-- Arrow-key and gamepad navigation, and three themes.
 
 ## Epic, GOG and Amazon
 
@@ -66,7 +94,9 @@ played games, and only to apps registered with it.
 Obsidian looks for new versions on [GitHub Releases](https://github.com/jaytmdev/obsidian/releases), and installs one
 only when you choose to. For making a release, see [docs/RELEASING.md](docs/RELEASING.md).
 
-## Commands
+## Development
+
+### Commands
 
 | Command | Purpose |
 | --- | --- |
@@ -77,22 +107,24 @@ only when you choose to. For making a release, see [docs/RELEASING.md](docs/RELE
 | `npm run smoke:packaged` | The same with the packaged app, in a copy that allows it, after checking the safety switches of the real one |
 | `npm run dist` | Build the Windows installer into `release/` |
 
-## Name
+### Layout
 
-On screen the app is Obsidian. Its program, data folder and shortcuts are called `Obsidian Launcher`, because the
-[Obsidian](https://obsidian.md) notes app already uses the plain name for its own. The two aren't connected.
-
-## Layout
-
-- `src/main`: store scanners, launching, job queue, session tracking. `parse.ts` holds the text parsers.
-- `src/preload`: the only bridge between the page and the main process.
-- `src/renderer`: React interface.
-- `src/shared/types.ts`: the types and API both sides use.
+- `src/main` — store scanners, launching, job queue, session tracking. `parse.ts` holds the text parsers.
+- `src/preload` — the only bridge between the page and the main process.
+- `src/renderer` — React interface.
+- `src/shared/types.ts` — the types and API both sides use.
 
 The interface is in English, German, French, Spanish, Brazilian Portuguese and Italian (`src/renderer/src/locales`).
 Error messages, notifications and the tray menu are in English only.
 
+### Data
+
 Your data is in `%APPDATA%\Obsidian Launcher\obsidian.json`, with a copy from the last start in `obsidian.json.bak`. Set `OBSIDIAN_DATA_DIR` to keep it elsewhere.
+
+## Name
+
+On screen the app is Obsidian. Its program, data folder and shortcuts are called `Obsidian Launcher`, because the
+[Obsidian](https://obsidian.md) notes app already uses the plain name for its own. The two aren't connected.
 
 ## Licence
 
