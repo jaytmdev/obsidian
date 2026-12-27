@@ -13,13 +13,26 @@ const { openBattlenet, openExternal, startDetached, startTool, startElevated, st
   startElevated: vi.fn(async (..._: unknown[]) => {}),
   startToolElevated: vi.fn(async (..._: unknown[]) => {})
 }))
+/** Paths Windows was asked about in a way that holds everything up, and those on a PC that is switched off. */
+const disk = vi.hoisted(() => ({ blocking: [] as string[], away: '' }))
+vi.mock('node:fs', async (original) => {
+  const real = await original<typeof import('node:fs')>()
+  const realpathSync = Object.assign((path: string) => real.realpathSync(path), {
+    native: (path: string) => { disk.blocking.push(path); return real.realpathSync.native(path) }
+  })
+  return { ...real, realpathSync, default: { ...real, realpathSync } }
+})
+vi.mock('../src/main/stores/local', async (original) => {
+  const real = await original<typeof import('../src/main/stores/local')>()
+  return { ...real, answers: async (path: string) => !(disk.away && path.startsWith(disk.away)) && real.answers(path) }
+})
 vi.mock('electron', () => ({ shell: { openExternal } }))
 vi.mock('../src/main/stores/battlenet', () => ({ openBattlenet }))
 vi.mock('../src/main/exec', async (original) => ({ ...(await original<object>()), startDetached, startTool }))
 vi.mock('../src/main/elevate', async (original) => ({ ...(await original<object>()), startElevated, startToolElevated }))
 
 import { installUri, launchGame, storePage, uninstallUri } from '../src/main/launch'
-import { afterGame, checkStep, lostGame, playGame, runStep, type PlayHooks } from '../src/main/play'
+import { afterGame, checkStep, isBusy, lostGame, playGame, runStep, whileBusy, type PlayHooks } from '../src/main/play'
 import { gameProcesses, parseProcesses, SessionTracker, WindowsProbe, type RunningProcess } from '../src/main/sessions'
 import type { Helpers } from '../src/main/stores/helpers'
 
@@ -28,7 +41,7 @@ const { regQuery, run, startTool: realStartTool, ToolError, withEnv } = await vi
 const game = (over: Partial<Game> = {}): Game => ({
   id: 'manual:1', store: 'manual', appId: '1', title: 'Foo', installed: true,
   exe: 'C:\\Games\\Foo\\foo.exe', installPath: 'C:\\Games\\Foo',
-  favorite: false, hidden: false, collections: [], args: '', options: {}, firstSeen: 0, lastPlayed: 0, playtimeMin: 0,
+  favorite: false, hidden: false, collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0,
   ...over
 })
 const helpers = {
@@ -274,7 +287,7 @@ describe('playing', () => {
     hooks = {
       syncSaves: async () => void log.push('sync'),
       backupSaves: async () => {},
-      restoreSaves: async () => {},
+      note: (_, message) => void log.push(`note: ${message}`),
       report: (_, message) => void log.push(message)
     }
   })
@@ -288,6 +301,45 @@ describe('playing', () => {
   it('syncs, runs the step, then starts', async () => {
     await playGame(epic({ autoSync: true, before: step() }), helpers, hooks)
     expect(log).toEqual(['sync', 'start after step'])
+  })
+
+  it('backs saves up before the game and after it, and never puts any back', async () => {
+    hooks.backupSaves = async () => void log.push('backup')
+    await playGame(epic({ autoBackupSaves: true, autoSync: true }), helpers, hooks)
+    expect(log).toEqual(['sync', 'backup', 'start'])
+    await afterGame(epic({ autoBackupSaves: true }), hooks)
+    expect(log.at(-1)).toBe('backup')
+    expect(Object.keys(hooks)).not.toContain('restoreSaves')
+  })
+
+  it('starts the game all the same when its backup fails, and says so', async () => {
+    hooks.backupSaves = async () => { throw new Error('The drive is full') }
+    await playGame(epic({ autoBackupSaves: true }), helpers, hooks)
+    expect(log).toEqual([expect.stringMatching(/^note: .*weren't backed up.*The drive is full\.$/), 'start'])
+  })
+
+  it('does not start a game while its saves are being worked on, and closing waits for that', async () => {
+    let release = (): void => {}
+    const work = whileBusy('manual:1', () => new Promise<void>((r) => { release = r }))
+    expect(isBusy('manual:1')).toBe(true)
+    await expect(playGame(epic({}), helpers, hooks)).rejects.toThrow(/still busy/)
+    await expect(whileBusy('manual:1', async () => {})).rejects.toThrow(/still busy/)
+    release()
+    await work
+    await expect(whileBusy('manual:1', async () => { throw new Error('no') })).rejects.toThrow('no')
+    await playGame(epic({}), helpers, hooks)
+    expect(log).toEqual(['start'])
+
+    vi.resetModules() // Closing can't be undone, so use a copy of the module.
+    const play = await import('../src/main/play')
+    const last = play.whileBusy('a', () => new Promise<void>((r) => { release = r }))
+    let closed = false
+    const closing = play.finishPlaying().then(() => { closed = true })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(closed).toBe(false)
+    release()
+    await Promise.all([last, closing])
+    await expect(play.whileBusy('a', async () => {})).rejects.toThrow(/closing/)
   })
 
   it('does not start on saves that failed to sync', async () => {
@@ -306,6 +358,12 @@ describe('playing', () => {
     await expect(playGame(epic({ autoSync: true, before: step(), env: 'oops' }), helpers, hooks)).rejects.toThrow(/line 1/)
     await expect(playGame(epic({ autoSync: true, after: 'C:\\none.bat' }), helpers, hooks)).rejects.toThrow(/missing/)
     expect(log).toEqual([])
+  })
+
+  it('does not start a game the user has called off meanwhile', async () => {
+    await expect(playGame(game(), helpers, { ...hooks, calledOff: () => true })).rejects.toThrow(/because you stopped it/)
+    expect(startDetached).not.toHaveBeenCalled()
+    expect(isBusy()).toBe(false)
   })
 
   it('refuses a second start while the first is under way, then allows it', async () => {
@@ -369,6 +427,12 @@ describe('session tracking', () => {
   let lost: string[]
   let stop: ReturnType<typeof vi.fn<() => void>>
   let roots: string[]
+  let kills: string[]
+  /** Lists to give out one after another, before `now` stays as it is. */
+  let next: RunningProcess[][]
+  /** What a kill does to the list of processes. */
+  let onKill: (args: string) => void
+  let denied: number[]
   let tracker: SessionTracker
   const pass = (seconds: number): Promise<unknown> => vi.advanceTimersByTimeAsync(seconds * 1000)
   /** Playtime in seconds, which polling can put out by a few. */
@@ -382,6 +446,10 @@ describe('session tracking', () => {
     ended = []
     lost = []
     roots = []
+    kills = []
+    next = []
+    onKill = () => {}
+    denied = []
     stop = vi.fn<() => void>()
     tracker = new SessionTracker(
       {
@@ -392,11 +460,16 @@ describe('session tracking', () => {
       },
       {
         processes: async () => {
+          now = next.shift() ?? now
           if (!now) throw new Error('no list')
           return now
         },
         steamApp: async () => steam,
         stop
+      },
+      {
+        taskkill: async (args) => { kills.push(args.join(' ')); onKill(args.join(' ')) },
+        allowed: (pid) => !denied.includes(pid)
       }
     )
   })
@@ -503,12 +576,45 @@ describe('session tracking', () => {
     expect(gameProcesses([proc('', 5, 1, 'other_8wekyb3d8bbwe'), proc('', 6)], xbox).size).toBe(0)
   })
 
-  it('finds a game whose folder is reached through a link', () => {
+  it('finds a game whose folder is reached through a link', async () => {
+    vi.useRealTimers()
     const real = join(dir, 'real')
     mkdirSync(real)
     symlinkSync(real, join(dir, 'link'), 'junction')
     // The temp folder may itself be under a short name, so ask Windows for the real one.
-    expect(gameProcesses([proc(join(realpathSync.native(real), 'foo.exe'))], store({ installPath: join(dir, 'link') })).size).toBe(1)
+    now = [proc(join(realpathSync.native(real), 'foo.exe'))]
+    await tracker.detectRunning([store({ installPath: join(dir, 'link') })])
+    expect(tracker.state()).toEqual({ 'epic:1': 'running' })
+    tracker.cancel('epic:1')
+  })
+
+  it('never waits for a PC that is switched off with everything else at a standstill', async () => {
+    vi.useRealTimers()
+    Object.assign(disk, { away: '\\\\nas\\', blocking: [] })
+    const there = store({ id: 'epic:2', installPath: 'C:\\Games\\Here' })
+    now = [proc('C:\\Games\\Here\\here.exe', 1), proc('\\\\nas\\games\\A\\a.exe', 2)]
+    roots = ['\\\\nas\\games\\B', 'C:\\Games\\Here']
+    await tracker.detectRunning([game({ exe: '\\\\nas\\games\\A\\a.exe' }), store({ installPath: '\\\\nas\\games\\B' }), there])
+    disk.away = ''
+    expect(disk.blocking).toEqual([])
+    // Without an answer, the path as it was given still finds a game.
+    expect(tracker.state()).toEqual({ 'manual:1': 'running', 'epic:2': 'running' })
+    for (const id of ['manual:1', 'epic:2']) tracker.cancel(id)
+  })
+
+  it('takes twice as long for twice the games, not four times', async () => {
+    vi.useRealTimers()
+    const steps = async (count: number): Promise<number> => {
+      const list = Array.from({ length: count }, (_, i) => store({ id: `epic:${count}-${i}`, installPath: `C:\\None\\${count}\\${i}` }))
+      roots = list.map((g) => g.installPath!)
+      const spy = vi.spyOn(String.prototype, 'replaceAll')
+      await tracker.detectRunning(list)
+      const { length } = spy.mock.calls
+      spy.mockRestore()
+      return length
+    }
+    now = [proc('C:\\Other\\x.exe')]
+    expect(await steps(200)).toBeLessThan(2.5 * (await steps(100)))
   })
 
   it('follows what a manually added launcher starts, but nothing unrelated', () => {
@@ -525,6 +631,115 @@ describe('session tracking', () => {
     expect(gameProcesses([child, other], manual)).toEqual(new Set())
   })
 
+  it('asks only the game itself to close, and lets the session end as usual', async () => {
+    const foo = proc('C:\\Games\\Foo\\foo.exe', 10)
+    const launcher = proc('C:\\Games\\Foo\\upc.exe', 11, 10)
+    const others = [launcher, proc('C:\\Steam\\steam.exe', 12), proc('C:\\Games\\Foo\\Inner\\in.exe', 13), proc(process.execPath, 14)]
+    roots = ['C:\\Games\\Foo\\Inner']
+    now = [foo, ...others]
+    tracker.begin(store())
+    await pass(300)
+    onKill = () => { now = others.filter((p) => p !== launcher) }
+    const stopping = tracker.stop('epic:1', false)
+    await pass(1)
+    expect(await stopping).toBe(true)
+    expect(kills).toEqual(['/PID 10'])
+    expect(tracker.state()).toEqual({ 'epic:1': 'running' })
+    await pass(6) // At the next look, without the time a launcher is given.
+    expect(ended).toEqual([['epic:1', about(300)]])
+    expect(tracker.state()).toEqual({})
+  })
+
+  it('ends a game that stays open only when asked to, and spares a program that got its number', async () => {
+    now = [proc('C:\\Games\\Foo\\foo.exe', 10), proc('C:\\Games\\Foo\\bin\\old.exe', 11)]
+    tracker.begin(store())
+    await pass(100)
+    const asking = tracker.stop('epic:1', false)
+    await pass(12)
+    expect(await asking).toBe(false)
+    expect(kills).toEqual(['/PID 10', '/PID 11'])
+    kills = []
+    onKill = () => { now = [] }
+    // Number 11 goes to a program in another place between the first look and the kill.
+    next = [now, [now[0]!, proc('C:\\Games\\Foo\\new.exe', 11)]]
+    const forcing = tracker.stop('epic:1', true)
+    await pass(1)
+    expect(await forcing).toBe(true)
+    expect(kills).toEqual(['/PID 10 /F'])
+  })
+
+  it('also ends what the game starts while it is being ended', async () => {
+    now = [proc('C:\\Games\\Foo\\foo.exe', 10)]
+    tracker.begin(store())
+    await pass(100)
+    onKill = (args) => { now = args.includes('10') ? [proc('C:\\Games\\Foo\\crash.exe', 20, 10)] : [] }
+    const forcing = tracker.stop('epic:1', true)
+    await pass(3)
+    expect(await forcing).toBe(true)
+    expect(kills).toEqual(['/PID 10 /F', '/PID 20 /F'])
+  })
+
+  it('says when it could not look for open games', async () => {
+    vi.useRealTimers()
+    now = null as unknown as RunningProcess[]
+    expect(await tracker.detectRunning([store()])).toBe(false)
+    now = []
+    expect(await tracker.detectRunning([store()])).toBe(true)
+  })
+
+  it('gives the real start of a game that was open while the PC slept', async () => {
+    const start = Date.now()
+    let opened = 0
+    const events = (tracker as unknown as { events: { onEnd: (...args: unknown[]) => void } }).events
+    events.onEnd = (...args) => { opened = args[3] as number; ended.push([args[0] as string, ((args[2] as number) - (args[1] as number)) / 1000]) }
+    now = [proc('C:\\Games\\Foo\\foo.exe')]
+    tracker.begin(store())
+    await pass(600)
+    vi.setSystemTime(Date.now() + 9 * 3_600_000)
+    await pass(600)
+    now = []
+    await pass(60)
+    expect(ended).toEqual([['epic:1', about(1200)]])
+    expect(opened - start).toBeLessThan(5000)
+  })
+
+  it('never ends a browser or a store app that the game started', async () => {
+    now = [proc('C:\\Games\\Foo\\foo.exe', 10), proc('C:\\Epic\\EpicGamesLauncher.exe', 11, 10), proc('C:\\Browser\\web.exe', 12, 10)]
+    tracker.begin(store())
+    await pass(100)
+    onKill = () => { now = [] }
+    const forcing = tracker.stop('epic:1', true)
+    await pass(1)
+    expect(await forcing).toBe(true)
+    expect(kills).toEqual(['/PID 10 /F'])
+  })
+
+  it('calls off a start, but leaves a game only Steam knows of to Steam', async () => {
+    tracker.begin(store())
+    tracker.prepare(store({ id: 'epic:2', installPath: 'C:\\Games\\Bar' }))
+    expect(await tracker.stop('epic:1', false)).toBe(true)
+    expect(await tracker.stop('epic:2', false)).toBe(true)
+    expect(tracker.state()).toEqual({})
+    const steamGame = game({ id: 'steam:1', store: 'steam', appId: '1', installPath: 'C:\\Steam\\common\\A' })
+    tracker.begin(steamGame)
+    steam = '1'
+    await pass(20)
+    await expect(tracker.stop('steam:1', false)).rejects.toThrow('Close it from Steam.')
+    expect([kills, lost, ended]).toEqual([[], [], []])
+    expect(tracker.state()).toEqual({ 'steam:1': 'running' })
+  })
+
+  it('says so when a game runs as administrator, or Windows gives no list', async () => {
+    now = [proc('C:\\Games\\Foo\\foo.exe', 10)]
+    denied = [10]
+    tracker.begin(store())
+    await pass(100)
+    await expect(tracker.stop('epic:1', true)).rejects.toThrow(/running as administrator/)
+    expect(kills).toEqual([])
+    now = null
+    await expect(tracker.stop('epic:1', true)).rejects.toThrow(/Try again/)
+  })
+
   it('gives a slow PC more than one chance to answer', async () => {
     const probe = new WindowsProbe()
     const list = [proc('C:\\Games\\Foo\\foo.exe')]
@@ -533,6 +748,16 @@ describe('session tracking', () => {
     await expect(probe.processes()).rejects.toThrow('slow')
     await expect(probe.processes()).rejects.toThrow('slow')
     expect(await probe.processes()).toEqual(list)
+  })
+
+  it('gives one answer to those who ask at the same time', async () => {
+    const probe = new WindowsProbe()
+    const ask = vi.spyOn(probe as unknown as { ask(): Promise<RunningProcess[]> }, 'ask').mockImplementation(async () => [proc('C:\\a.exe')])
+    const [one, two] = await Promise.all([probe.processes(), probe.processes()])
+    expect(two).toBe(one)
+    expect(ask).toHaveBeenCalledTimes(1)
+    await probe.processes()
+    expect(ask).toHaveBeenCalledTimes(2)
   })
 
   it('makes do with a simpler list when the full one never works', async () => {

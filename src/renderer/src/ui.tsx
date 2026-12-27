@@ -7,6 +7,36 @@ export type Attempt = (action: () => Promise<unknown>) => Promise<boolean>
 export const AttemptContext = createContext<Attempt>(async () => false)
 export const useAttempt = (): Attempt => useContext(AttemptContext)
 
+/** Says that something worked. Only for actions that leave nothing to see on the page. */
+export const NoticeContext = createContext<(text: string) => void>(() => {})
+export const useNotice = (): ((text: string) => void) => useContext(NoticeContext)
+
+const NOTICE_MS = 5000
+
+/** Goes away by itself, but not while someone is pointing at it or has moved to it. */
+export function Notice({ text, onDone }: { text: string; onDone: () => void }): ReactNode {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const held = hovered || focused
+  useEffect(() => {
+    if (held) return
+    const timer = setTimeout(onDone, NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [held, onDone])
+  return (
+    <div
+      className="toast quiet"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      <span>{text}</span>
+      <button className="btn small" onClick={onDone}>{t('app.dismiss')}</button>
+    </div>
+  )
+}
+
 /** Electron wraps errors from the main process; show only the part we wrote. */
 export function errorText(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err)
@@ -38,7 +68,8 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
       aria-label={props.title}
       onCancel={(e) => {
         e.preventDefault()
-        props.onClose()
+        // React also hands this on from a dialog opened over this one, and only that one was meant.
+        if (e.target === ref.current) props.onClose()
       }}
       onMouseDown={(e) => {
         // The dialog's own scrollbar also counts as the dialog itself, so go by where the press was.

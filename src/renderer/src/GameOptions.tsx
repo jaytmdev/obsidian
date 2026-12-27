@@ -32,7 +32,7 @@ export function cleanOptions(draft: Options, support: { env: boolean; runAsAdmin
 /** Launch options can't be passed through a store's link. */
 export const takesArgs = (game: Game): boolean => !!game.helper || !game.launchUri
 
-export function GameOptions({ game, onClose }: { game: Game; onClose: () => void }): ReactNode {
+export function GameOptions({ game, canBackUp, onClose }: { game: Game; canBackUp: boolean; onClose: () => void }): ReactNode {
   const [args, setArgs] = useState(game.args)
   const [draft, setDraft] = useState<Options>(game.options)
   const [error, setError] = useState('')
@@ -132,9 +132,16 @@ export function GameOptions({ game, onClose }: { game: Game; onClose: () => void
           </label>
         )}
         <label className="check">
-          <input type="checkbox" checked={!!draft.autoBackupSaves} onChange={(e) => change({ autoBackupSaves: e.target.checked })} />
+          <input
+            type="checkbox"
+            checked={!!draft.autoBackupSaves}
+            disabled={!canBackUp && !draft.autoBackupSaves}
+            aria-describedby={canBackUp ? undefined : 'backup-hint'}
+            onChange={(e) => change({ autoBackupSaves: e.target.checked })}
+          />
           {t('options.autoBackup')}
         </label>
+        {!canBackUp && <p id="backup-hint" className="hint">{t('options.autoBackupNeeds')}</p>}
         {error && <p className="notice" role="alert">{error}</p>}
         <div className="row end">
           <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>

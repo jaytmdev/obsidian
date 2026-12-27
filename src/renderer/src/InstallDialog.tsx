@@ -71,7 +71,9 @@ export function parentFolder(path: string): string {
 }
 
 /** Installs a game or, when it is already installed, adds DLC to it. */
-export function InstallDialog({ game, state, onClose }: { game: Game; state: AppState; onClose: () => void }): ReactNode {
+export function InstallDialog(
+  { game, state, copies = [], onClose }: { game: Game; state: AppState; copies?: Game[]; onClose: () => void }
+): ReactNode {
   const attempt = useAttempt()
   const { settings } = state
   const adding = game.installed
@@ -116,6 +118,8 @@ export function InstallDialog({ game, state, onClose }: { game: Game; state: App
   const wanted = settings.language === 'system' ? state.systemLanguage : settings.language
   const shownIn = formatTag()
   const store = storeName(game.store)
+  const there = copies.filter((g) => g.installed)
+  const installedOn = [...new Set(there.map((g) => storeName(g.store)))].join(', ')
   const languages = useMemo(
     () =>
       (size?.languages ?? [])
@@ -196,6 +200,7 @@ export function InstallDialog({ game, state, onClose }: { game: Game; state: App
   return (
     <Dialog title={title} className="install" onClose={onClose}>
       <h2>{title}</h2>
+      {installedOn && <p className="hint">{there.some((g) => g.store === 'manual') ? t('copies.installed') : t('copies.installedOn', { store: installedOn })}</p>}
       {failure ||
         (!size ? (
           <dl className="facts" role="status"><div><dt>{t('install.size')}</dt><dd>{t('common.asking', { store })}</dd></div></dl>

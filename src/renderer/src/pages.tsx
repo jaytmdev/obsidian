@@ -1,8 +1,17 @@
-import { useState, type ReactNode } from 'react'
-import type { AppState, Game, HelperId, Settings, StoreAccount, Task, TaskKind, ThemeId, UpdateStatus } from '../../shared/types'
-import { formatNumber, formatPercent, matchLanguage, rich, storeName, t } from './i18n'
-import { LANGUAGES } from './languages'
-import { Art, useAttempt } from './ui'
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  UI_SCALES, type AppState, type Game, type HelperId, type LibrarySummary, type Settings, type StoreAccount, type Task, type TaskKind, type UpdateStatus
+} from '../../shared/types'
+import { CoverSize } from './CoverSize'
+import { GlobalKeys } from './GlobalKeys'
+import { formatDateTime, formatNumber, formatPercent, rich, storeName, t } from './i18n'
+import { ImportLibrary } from './ImportLibrary'
+import type { Place } from './LibraryPage'
+import { LanguageChoice, ThemeChoice } from './Look'
+import { QueueOrder } from './QueueOrder'
+import { useReturnTo } from './return-to'
+import { Art, Confirm, useAttempt, useNotice } from './ui'
+import { GameUpdates } from './Updates'
 import { formatAgo, formatPlaytime, formatSize, sortGames } from './view'
 
 /**
@@ -14,7 +23,8 @@ const UNPAUSABLE: TaskKind[] = ['setup', 'uninstall', 'import', 'sync']
 export const canPause = ({ status, kind }: Pick<Task, 'status' | 'kind'>): boolean =>
   status === 'queued' || (status === 'running' && !UNPAUSABLE.includes(kind))
 
-function taskText({ kind, status, percent, speedMiB, eta, error }: Task): string {
+function taskText({ kind, status, percent, speedMiB, eta, error, waitingFor }: Task): string {
+  if (status === 'queued' && waitingFor === 'game') return t('task.waitingGame')
   if (status === 'queued') return t(`task.${kind}.waiting`)
   if (status === 'paused') return percent ? t(`task.${kind}.pausedAt`, { percent: formatPercent(percent) }) : t(`task.${kind}.paused`)
   if (status === 'failed') return t('task.failed', { error: String(error) })
@@ -28,7 +38,7 @@ function taskText({ kind, status, percent, speedMiB, eta, error }: Task): string
   ].filter(Boolean).join(', ')
 }
 
-export function TaskProgress({ task }: { task: Task }): ReactNode {
+export function TaskProgress({ task, children }: { task: Task; children?: ReactNode }): ReactNode {
   const attempt = useAttempt()
   const { id, status } = task
   return (
@@ -37,7 +47,8 @@ export function TaskProgress({ task }: { task: Task }): ReactNode {
       {(status === 'running' || (status === 'paused' && !!task.percent)) && (
         <progress max={100} value={task.percent} aria-label={t('task.progress', { title: task.title })} />
       )}
-      <div className="row">
+      <div className="row wrap">
+        {children}
         {canPause(task) && <button className="btn small" onClick={() => void attempt(() => window.obsidian.pauseTask(id))}>{t('task.pause')}</button>}
         {status === 'paused' && <button className="btn small" onClick={() => void attempt(() => window.obsidian.resumeTask(id))}>{t('task.resume')}</button>}
         {status === 'failed' && <button className="btn small" onClick={() => void attempt(() => window.obsidian.resumeTask(id))}>{t('common.tryAgain')}</button>}
@@ -47,7 +58,7 @@ export function TaskProgress({ task }: { task: Task }): ReactNode {
   )
 }
 
-export function DownloadsPage({ tasks, games }: { tasks: Task[]; games: Game[] }): ReactNode {
+export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games: Game[]; running: AppState['running'] }): ReactNode {
   const attempt = useAttempt()
   const all = (list: Task[], act: (id: string) => Promise<void>): void =>
     void attempt(async () => {
@@ -60,21 +71,25 @@ export function DownloadsPage({ tasks, games }: { tasks: Task[]; games: Game[] }
         {list.map((task) => (
           <li key={task.id} className="task-row">
             <Art className="thumb" src={games.find((g) => g.id === task.gameId)?.cover} title="" />
-            <div className="grow"><h3>{task.title}</h3><TaskProgress task={task} /></div>
+            <div className="grow" role="group" aria-label={task.title}><h3>{task.title}</h3><TaskProgress task={task}>{task.status === 'queued' && <QueueOrder task={task} waiting={waiting} />}</TaskProgress></div>
           </li>
         ))}
       </ul>
     </section>
   )
+  const waiting = tasks.filter((x) => x.status === 'queued')
   const paused = tasks.filter((x) => x.status === 'paused')
   const done = tasks.filter((x) => x.status === 'done')
   return (
     <div className="page">
       <h1>{t('downloads.title')}</h1>
+      <GameUpdates tasks={tasks} games={games} running={running} />
       {tasks.length === 0 && (
         <p className="empty">{t('downloads.empty')}</p>
       )}
-      {group(t('downloads.active'), tasks.filter((x) => x.status === 'running' || x.status === 'queued'))}
+      {group(t('downloads.active'), tasks.filter((x) => x.status === 'running' || x.status === 'queued'), tasks.filter(canPause).length > 1 && (
+        <button className="btn small" onClick={() => void attempt(() => window.obsidian.pauseAllTasks())}>{t('downloads.pauseAll')}</button>
+      ))}
       {group(t('downloads.failed'), tasks.filter((x) => x.status === 'failed'))}
       {group(t('downloads.paused'), paused, <>
         <p className="hint grow">{t('downloads.pausedHint')}</p>
@@ -87,7 +102,16 @@ export function DownloadsPage({ tasks, games }: { tasks: Task[]; games: Game[] }
 
 const LONG_AGO = 180 * 86_400_000
 
-export function StoragePage({ state, onOpen }: { state: AppState; onOpen: (g: Game) => void }): ReactNode {
+/** What the pointer or the focus is on: a game, or "other". With a place, its details show under that drive's bar. */
+interface Pointed {
+  id: string
+  at?: { root: string; x: number }
+}
+
+export function StoragePage({ state, returnTo, onOpen }: { state: AppState; returnTo: Place | null; onOpen: (g: Game) => void }): ReactNode {
+  useReturnTo(returnTo)
+  const [pointed, setPointed] = useState<Pointed | null>(null)
+  const leave = (): void => setPointed(null)
   const installed = sortGames(state.games.filter((g) => g.installed && g.sizeBytes), 'size')
   const isStale = (g: Game): boolean => Date.now() - g.lastPlayed > LONG_AGO
   const total = (list: Game[]): number => list.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0)
@@ -100,19 +124,33 @@ export function StoragePage({ state, onOpen }: { state: AppState; onOpen: (g: Ga
         const other = Math.max(0, used - total(here))
         const nameOf = (g: Game): string => t('storage.game', { title: g.title, size: formatSize(g.sizeBytes) })
         const pct = (n: number): string => `${(n / d.totalBytes) * 100}%`
+        const point = (id: string) => ({ currentTarget: el }: { currentTarget: HTMLElement }): void =>
+          setPointed({ id, at: { root: d.root, x: el.offsetLeft + el.offsetWidth / 2 } })
+        const over = (id: string) => ({ onMouseEnter: point(id), onMouseLeave: leave })
+        const x = pointed?.at?.root === d.root ? pointed.at.x : null
+        const game = here.find((g) => g.id === pointed?.id)
         return (
           <section key={d.root} className="drive">
             <header><h2>{d.root.replace('\\', '')}</h2><span>{t('storage.free', { free: formatSize(d.freeBytes), total: formatSize(d.totalBytes) })}</span></header>
-            <div className="drive-bar">
-              {here.map((g) => (
-                <button key={g.id} className={isStale(g) ? 'stale' : ''} style={{ width: pct(g.sizeBytes!) }} title={nameOf(g)} aria-label={nameOf(g)} onClick={() => onOpen(g)} />
-              ))}
-              <i style={{ width: pct(other) }} title={t('storage.other')} />
+            <div className="drive-chart">
+              {x !== null && (
+                <div className="drive-tip" aria-hidden="true" style={{ left: `clamp(120px, ${x}px, calc(100% - 120px))` }}>
+                  <b>{game ? game.title : t('storage.other')}</b>
+                  <span>{formatSize(game ? game.sizeBytes : other)}</span>
+                  {game && <small className={isStale(game) ? 'warn' : ''}>{t('storage.columnLastPlayed')}: {formatAgo(game.lastPlayed)}</small>}
+                </div>
+              )}
+              <div className="drive-bar">
+                {here.map((g) => (
+                  <button key={g.id} className={`${isStale(g) ? 'stale' : ''} ${pointed?.id === g.id ? 'pointed' : ''}`} style={{ width: pct(g.sizeBytes!) }} {...over(g.id)} onFocus={point(g.id)} onBlur={leave} aria-label={nameOf(g)} onClick={() => onOpen(g)} />
+                ))}
+                <i className={x !== null && !game ? 'pointed' : ''} style={{ width: pct(other) }} {...over('other')} />
+              </div>
             </div>
             <p className="legend">
-              <span className="key" /> {t('storage.legendGames', { size: formatSize(total(here)) })}
-              <span className="key stale" /> {t('storage.legendStale', { size: formatSize(total(here.filter(isStale))) })}
-              <span className="key other" /> {t('storage.legendOther', { size: formatSize(other) })}
+              <span><i className="key" /> {t('storage.legendGames', { size: formatSize(total(here)) })}</span>
+              <span><i className="key stale" /> {t('storage.legendStale', { size: formatSize(total(here.filter(isStale))) })}</span>
+              <span><i className="key other" /> {t('storage.legendOther', { size: formatSize(other) })}</span>
             </p>
           </section>
         )
@@ -122,8 +160,8 @@ export function StoragePage({ state, onOpen }: { state: AppState; onOpen: (g: Ga
           <thead><tr><th>{t('storage.columnGame')}</th><th>{t('storage.columnLastPlayed')}</th><th>{t('storage.columnPlaytime')}</th><th className="num">{t('storage.columnSize')}</th></tr></thead>
           <tbody>
             {installed.map((g) => (
-              <tr key={g.id}>
-                <td><button className="link" onClick={() => onOpen(g)}>{g.title}</button></td>
+              <tr key={g.id} className={pointed?.id === g.id ? 'pointed' : ''} onMouseEnter={() => setPointed({ id: g.id })} onMouseLeave={leave}>
+                <td><button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button></td>
                 <td className={isStale(g) ? 'warn' : ''}>{formatAgo(g.lastPlayed)}</td>
                 <td>{formatPlaytime(g.playtimeMin)}</td>
                 <td className="num">{formatSize(g.sizeBytes)}</td>
@@ -284,42 +322,59 @@ function Account({ id, path, account, settings, progress, newer }: AccountProps)
   )
 }
 
-const THEMES: ThemeId[] = ['obsidian', 'daylight', 'blackout']
 
-export function SettingsPage({ state }: { state: AppState }): ReactNode {
+interface SettingsProps {
+  state: AppState
+  /** Whether Obsidian is in full screen now. */
+  big: boolean
+  onBig: () => void
+  onKeys: () => void
+  onWelcome: () => void
+}
+
+export function SettingsPage({ state, big, onBig, onKeys, onWelcome }: SettingsProps): ReactNode {
   const { settings } = state
   const attempt = useAttempt()
-  // Kept here too, as the saved size comes back too late for quick key presses.
-  const [coverSize, setCoverSize] = useState(settings.coverSize)
   const set = (patch: Partial<Settings>): void => void attempt(() => window.obsidian.updateSettings(patch))
-  const windowsLanguage = LANGUAGES.find((l) => l.code === matchLanguage(state.systemLanguage))?.name
   return (
     <div className="page">
       <h1>{t('settings.title')}</h1>
       <section className="card">
         <h2>{t('settings.appearance')}</h2>
-        <div className="chips" role="group" aria-label={t('settings.theme')}>
-          {THEMES.map((theme) => (
-            <button key={theme} className="chip" aria-pressed={settings.theme === theme} onClick={() => set({ theme })}>{t(`settings.theme.${theme}`)}</button>
-          ))}
-        </div>
+        <ThemeChoice theme={settings.theme} set={set} />
+        <CoverSize size={settings.coverSize} onChange={(coverSize) => set({ coverSize })} />
         <label className="field">
-          {t('settings.coverSize')}
-          <input type="range" min={120} max={260} step={4} value={coverSize} onChange={(e) => { setCoverSize(Number(e.target.value)); set({ coverSize: Number(e.target.value) }) }} />
-        </label>
-        <label className="field">
-          {t('settings.language')}
-          <select value={settings.language} onChange={(e) => set({ language: e.target.value })}>
-            <option value="system">{windowsLanguage ? t('settings.sameAsWindowsNamed', { language: windowsLanguage }) : t('settings.sameAsWindows')}</option>
-            {LANGUAGES.map((l) => <option key={l.code} value={l.code} lang={l.code}>{l.name}</option>)}
+          {t('settings.textSize')}
+          <select value={settings.uiScale} onChange={(e) => set({ uiScale: Number(e.target.value) })}>
+            {UI_SCALES.map((scale) => (
+              <option key={scale} value={scale}>{scale === 1 ? t('settings.textSizeValue', { percent: formatPercent(100) }) : formatPercent(scale * 100)}</option>
+            ))}
           </select>
         </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.showOneCopy} aria-describedby="one-copy-hint" onChange={(e) => set({ showOneCopy: e.target.checked })} />
+          {t('settings.oneCopy')}
+        </label>
+        <p id="one-copy-hint" className="hint">{t('settings.oneCopyHint')}</p>
+        <LanguageChoice state={state} set={set} />
+        <label className="check">
+          <input type="checkbox" checked={settings.startFullScreen} onChange={(e) => set({ startFullScreen: e.target.checked })} />
+          {t('settings.startFullScreen')}
+        </label>
+        <div className="row wrap">
+          <button className="btn" onClick={onBig}>{big ? t('big.exit') : t('big.enter')}</button>
+          <button className="btn" onClick={onWelcome}>{t('welcome.again')}</button>
+        </div>
       </section>
       <section className="card">
         <h2>{t('settings.playing')}</h2>
         <label className="check">
           <input type="checkbox" checked={settings.minimizeOnLaunch} onChange={(e) => set({ minimizeOnLaunch: e.target.checked })} />
           {t('settings.minimise')}
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.pauseWhilePlaying} onChange={(e) => set({ pauseWhilePlaying: e.target.checked })} />
+          {t('settings.pauseWhilePlaying')}
         </label>
       </section>
       <section className="card">
@@ -336,11 +391,20 @@ export function SettingsPage({ state }: { state: AppState }): ReactNode {
           <input type="checkbox" checked={settings.notifications} onChange={(e) => set({ notifications: e.target.checked })} />
           {t('settings.notifications')}
         </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.keepAwake} onChange={(e) => set({ keepAwake: e.target.checked })} />
+          {t('settings.keepAwake')}
+        </label>
       </section>
       <section className="card">
         <h2>{t('settings.installFolder')}</h2>
         <p>{rich('settings.installFolderHint', { folder: <code>{settings.installDir}</code> })}</p>
         <button className="btn" onClick={() => void window.obsidian.pick('folder').then((f) => f && set({ installDir: f }))}>{t('settings.changeFolder')}</button>
+        <label className="check">
+          <input type="checkbox" checked={settings.autoUpdate} aria-describedby="auto-update-hint" onChange={(e) => set({ autoUpdate: e.target.checked })} />
+          {t('settings.autoUpdate')}
+        </label>
+        <p id="auto-update-hint" className="hint">{t('settings.autoUpdateHint')}</p>
       </section>
       <section className="card">
         <h2>{t('settings.saveBackup')}</h2>
@@ -355,9 +419,79 @@ export function SettingsPage({ state }: { state: AppState }): ReactNode {
       <section className="card">
         <h2>{t('settings.controls')}</h2>
         <p>{rich('settings.controlsHint', { keys: <kbd>{t('common.quickLaunchKeys')}</kbd> })}</p>
+        <button className="btn" onClick={onKeys}>{t('keys.title')}</button>
+        <GlobalKeys keys={settings.globalShortcut} onChange={(globalShortcut) => set({ globalShortcut })} />
       </section>
+      <YourData />
       <Updates version={state.version} update={state.update} />
     </div>
+  )
+}
+
+/** Obsidian's own data: the log, the folder, and the copies to go back to. */
+function YourData(): ReactNode {
+  const attempt = useAttempt()
+  const notice = useNotice()
+  const [copies, setCopies] = useState<{ id: string; at: number }[] | null>(null)
+  const [chosen, setChosen] = useState<{ id: string; at: number } | null>(null)
+  const [summary, setSummary] = useState<LibrarySummary | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = (): Promise<unknown> => attempt(async () => setCopies(await window.obsidian.listDataCopies()))
+  useEffect(() => void load(), [])
+  const restore = async (id: string): Promise<void> => {
+    // When it works Obsidian restarts. When it doesn't, the copy may be gone.
+    if (!(await attempt(() => window.obsidian.restoreDataCopy(id)))) setCopies(await window.obsidian.listDataCopies().catch(() => []))
+  }
+  /** Large files take a moment, and one at a time is enough. */
+  const transfer = async (action: () => Promise<void>): Promise<void> => {
+    setBusy(true)
+    await attempt(action)
+    setBusy(false)
+  }
+  const exportLibrary = (): Promise<void> => transfer(async () => {
+    const saved = await window.obsidian.exportLibrary()
+    if (!saved) return
+    const { skippedImages: count } = saved
+    notice(count ? `${t('transfer.exported')}. ${t('transfer.skippedImages', { count })}` : t('transfer.exported'))
+  })
+  return (
+    <section className="card">
+      <h2>{t('settings.diagnostics')}</h2>
+      <p>{t('settings.diagnosticsHint')}</p>
+      <div className="row wrap">
+        <button className="btn" onClick={() => void attempt(() => window.obsidian.openLogs())}>{t('settings.openLogs')}</button>
+        <button className="btn" onClick={() => void attempt(() => window.obsidian.openDataFolder())}>{t('settings.openDataFolder')}</button>
+        <button className="btn" onClick={() => void attempt(async () => { await window.obsidian.copyDiagnostics(); notice(t('settings.copied')) })}>{t('settings.copyDiagnostics')}</button>
+      </div>
+      <p>{t('transfer.notIncluded')}</p>
+      <div className="row wrap">
+        <button className="btn" aria-disabled={busy} onClick={() => { if (!busy) void exportLibrary() }}>{t('transfer.export')}</button>
+        <button className="btn" aria-disabled={busy} onClick={() => { if (!busy) void transfer(async () => setSummary(await window.obsidian.readLibraryFile())) }}>{t('transfer.import')}</button>
+      </div>
+      {summary && <ImportLibrary summary={summary} onClose={() => setSummary(null)} />}
+      <h3>{t('settings.copies')}</h3>
+      <p>{t('settings.copiesHint')}</p>
+      {copies?.length === 0 && <p className="hint">{t('settings.copiesNone')}</p>}
+      {!!copies?.length && (
+        <ul className="copies">
+          {copies.map((copy) => (
+            <li key={copy.id}>
+              <span>{formatDateTime(copy.at)}</span>
+              <button className="btn small" aria-label={t('settings.copyRestoreFrom', { when: formatDateTime(copy.at) })} onClick={() => setChosen(copy)}>{t('settings.copyRestore')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {chosen && (
+        <Confirm
+          title={t('settings.copyConfirmTitle')}
+          body={t('settings.copyConfirmBody', { when: formatDateTime(chosen.at) })}
+          action={t('settings.copyRestore')}
+          onConfirm={() => void restore(chosen.id)}
+          onClose={() => setChosen(null)}
+        />
+      )}
+    </section>
   )
 }
 

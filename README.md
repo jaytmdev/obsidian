@@ -1,19 +1,7 @@
 # Obsidian
 
-![Obsidian](docs/banner.jpg)
-
 One library for the PC games you own, on Windows. Obsidian finds what is installed, signs in to your
 stores, and installs, starts and keeps track of your games — all from one place.
-
-## Screenshots
-
-| Game details | Install dialog |
-| --- | --- |
-| ![Game details](docs/detail.png) | ![Install](docs/install.png) |
-
-| Settings | Accounts |
-| --- | --- |
-| ![Settings](docs/settings.png) | ![Accounts](docs/accounts.png) |
 
 ## Install
 
@@ -26,28 +14,53 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 
 - Finds installed Steam, Epic, GOG, Ubisoft, EA, Battle.net and Xbox games with no sign-in, using the art and
   playtime Steam already has. Steam games you own but haven't installed are listed too.
-- Adds any other game by its `.exe`, with launch options, a cover and playtime tracking.
-- Scan a folder of downloaded games and batch-import them into your library.
-- Favourites, collections, hidden games, and sorting by last played, date added, last updated, playtime, release date or size.
-- Filters by store, genre, release year and installed.
-- Quick launch (`Ctrl K`), which also matches initials.
+- Adds any other game by its `.exe`, with launch options, a cover and playtime tracking. When the program is gone, the
+  game stays and Obsidian asks where it is now.
+- Scan a folder of downloaded games and batch-import them into your library. Those you already have are marked.
+- Favourites, collections, hidden games, and sorting by last played, date added, last updated, playtime, release date,
+  size or your rating, either way round.
+- Covers or a list with columns to sort by. The view, the filters and the window are as you left them at the next start.
+- Select several games (`Ctrl` or `Shift` and a click) to hide them, or change their status, favourites or collections.
+- A play status, a rating and notes for each game.
+- Filters by store, genre, installed and play status, which can be saved as a shelf that fills itself.
+- Shows which games you own on several stores, and can show each of them once.
+- A random game when you can't decide.
+- Quick launch (`Ctrl K`), which also matches initials. Settings can give it a shortcut that works from any program.
+- Closes an open game when you ask, and can end one that won't close.
+- Statistics: what you played by day and month, your most played games, and playtime by store and genre.
+- Desktop shortcuts for games, and your recent games in the menu of Obsidian's taskbar button.
 
 ### Store integration
 
 - Signs in to Epic, GOG and Amazon to list, install, update, repair, move and uninstall games. The queue can be
-  paused and survives a restart.
+  paused and put in another order, and survives a restart.
+- Lists the updates your games have. Epic, GOG and Amazon games can be updated all at once, or by themselves.
+- Can pause downloads while you play, keeps the PC awake while it works, and shows progress on the taskbar.
 - Installs DLC (Epic, GOG), lets you choose a language (GOG), and syncs cloud saves (Epic, GOG).
 - Takes over Epic, GOG and Amazon games that are already on disk, without downloading them again.
 - Shows download size, space needed and free space before an install starts.
 - Shows the Epic, GOG, Amazon and Steam shops inside the app, kept apart from everything else in Obsidian.
 
+### Your data
+
+- Backs up the saves of any game to a folder you choose, by hand or around every play, and restores any of the last
+  ten backups. The saves a restore replaces are kept as a backup too.
+- Keeps a copy of its own data for each of the last seven days it was used, to go back to from Settings.
+- Exports your whole library to one file, and imports it on this or another PC, joined to what is there or in its place.
+- Keeps a log on your PC, and can copy diagnostics without names or codes in them. Nothing is sent anywhere.
+
 ### Customisation
 
+- Your own cover, banner, logo, name, developer, release date, genres and description for any game, and the store's back
+  whenever you want.
 - Per-game launch options: environment variables, a program to run before and after, and run as administrator.
 - Optional tray icon, notifications and start with Windows.
-- Three themes: Obsidian (dark), Daylight (light) and Blackout (OLED dark).
+- Eight themes: Obsidian, Midnight, Ember, Evergreen, Neon and Blackout (OLED) are dark; Daylight and Frost are light.
 - Six languages: English, German, French, Spanish, Italian and Brazilian Portuguese.
-- Arrow-key and gamepad navigation.
+- Arrow-key and gamepad navigation, with a menu for every game (`Shift F10`, or Start on a gamepad), and keyboard
+  shortcuts. `F1` lists them.
+- Full screen (`F11`) with larger covers, for a TV or a gamepad.
+- Five text sizes, and support for Windows high contrast.
 
 ### Storage
 
@@ -70,6 +83,15 @@ failed sync stops the game from starting, because playing on old saves would lat
 close Obsidian while a game is open, its closing sync and "after" program don't run, and playtime counts only up to then.
 GOG's copies go to `gogdl\saves\<game>`.
 
+**End it now** ends only a game's own programs, never a store's app or a browser the game opened.
+
+## Save backups
+
+For games without cloud saves. Choose a backup folder in Settings and the game's save folder on its page. Obsidian may
+suggest one, but uses only a folder you have agreed to, and refuses ones that many programs share, such as Documents.
+A backup is a plain copy in a folder named after the time in UTC, so you can also copy files back by hand. Links inside a
+save folder are not followed. Obsidian never restores by itself, and removing a game leaves its backups. See `src/main/saves.ts`.
+
 ## EA, Battle.net and Ubisoft
 
 Obsidian lists the games you own there too, and their own apps install them.
@@ -79,6 +101,11 @@ Obsidian lists the games you own there too, and their own apps install them.
   Neither store has an official way for programs to ask, so this reads what their website and app read, and a change
   on their side can break it. See `src/main/stores/owned.ts`.
 - **Ubisoft** needs no sign-in in Obsidian. It reads the list Ubisoft Connect keeps on this PC, so open that app once first.
+
+## Starting a game from outside
+
+`"Obsidian Launcher.exe" --play=<id>` starts a game, with its id written as in a web address. Shortcuts and the taskbar menu
+use it. Nothing else can be asked for this way, and Obsidian registers no web links. See `src/main/launch-args.ts`.
 
 ## Not included
 
@@ -108,14 +135,18 @@ only when you choose to. For making a release, see [docs/RELEASING.md](docs/RELE
 - `src/main` — store scanners, launching, job queue, session tracking. `parse.ts` holds the text parsers.
 - `src/preload` — the only bridge between the page and the main process.
 - `src/renderer` — React interface.
-- `src/shared/types.ts` — the types and API both sides use.
+- `src/shared/types.ts` — the types and API both sides use. `i18n.ts` and `locales` beside it hold the texts.
 
-The interface is in English, German, French, Spanish, Brazilian Portuguese and Italian (`src/renderer/src/locales`).
-Error messages, notifications and the tray menu are in English only.
+The interface is in English, German, French, Spanish, Brazilian Portuguese and Italian (`src/shared/locales`),
+and so are the tray menu, notifications and message boxes. Error messages are in English only.
 
 ### Data
 
-Your data is in `%APPDATA%\Obsidian Launcher\obsidian.json`, with a copy from the last start in `obsidian.json.bak`. Set `OBSIDIAN_DATA_DIR` to keep it elsewhere.
+Your data is in `%APPDATA%\Obsidian Launcher\obsidian.json`, with a copy from the last start in `obsidian.json.bak`. Covers, banners and logos you choose are copied to the `covers` folder beside it, daily copies of the data are in `backups`, and the log is in `logs`. When and for how long you played is in `history.json`. Set `OBSIDIAN_DATA_DIR` to keep it elsewhere.
+
+An exported library holds your games, collections, notes, ratings, playtime, history and images, but no store sign-ins. It
+does hold each game's launch options and save folder, so look through those before you share the file. An import leaves
+them out. Desktop shortcuts for games stay on the desktop when Obsidian is uninstalled.
 
 ## Name
 

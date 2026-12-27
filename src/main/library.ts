@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { statfs } from 'node:fs/promises'
+import { stat, statfs } from 'node:fs/promises'
 import { dirname, isAbsolute, parse, resolve } from 'node:path'
 import type { Drive, Game, GameMeta, ManualGameInput, ScannedGame, StoreId } from '../shared/types'
-import type { DataStore } from './data'
+import type { DataStore, ManualGame } from './data'
 import { scanBattlenet } from './stores/battlenet'
 import { scanEa } from './stores/ea'
 import { answers, scanEpicClient, scanGog, scanUbisoft } from './stores/local'
@@ -20,13 +20,17 @@ export interface OwnedGames {
 export class Library {
   private scanned = new Map<string, ScannedGame>()
   private lastGood = new Map<string, ScannedGame[]>()
+  /** Games added by hand whose program wasn't there at the last look. */
+  private missing = new Set<string>()
   drives: Drive[] = []
   errors: Partial<Record<StoreId, string>> = {}
 
   constructor(
     private readonly store: DataStore,
     private readonly helpers: Helpers,
-    private readonly accounts: OwnedGames
+    private readonly accounts: OwnedGames,
+    /** Told when a game goes on under another id, so that what is kept elsewhere can follow it. */
+    private readonly onMoved: (from: string, to: string) => void = () => {}
   ) {}
 
   /** Reads every store. One store failing never hides the others. */
@@ -46,6 +50,7 @@ export class Library {
       ['xbox', 'xbox', scanXbox]
     ]
     const errors: Partial<Record<StoreId, string>> = {}
+    const looking = Promise.all(this.store.data.manual.map((m) => this.look(m)))
     const lists = await Promise.all(
       sources.map(async ([key, id, scan]) => {
         try {
@@ -60,7 +65,11 @@ export class Library {
     )
     const { games, links, moves } = joinOwned([...lists.flat(), ...this.accounts.owned()], this.store.data.links)
     this.store.data.links = links
-    for (const [from, to] of moves) this.store.moveMeta(from, to)
+    for (const [from, to] of moves) {
+      this.store.moveMeta(from, to)
+      this.onMoved(from, to)
+    }
+    await looking
     this.scanned = mergeScans(games)
     this.errors = errors
 
@@ -84,7 +93,33 @@ export class Library {
         cover: m.cover
       })
     )
-    return [...this.scanned.values(), ...manual].map((g) => toGame(g, this.store.data.meta[g.id] ?? {}))
+    return [...this.scanned.values(), ...manual].map((g) => ({
+      ...toGame(g, this.store.data.meta[g.id] ?? {}),
+      ...(this.missing.has(g.id) ? { missing: true as const } : {})
+    }))
+  }
+
+  /** Looks for the program of a game added by hand, and remembers whether it is there. */
+  private async look({ id, exe }: ManualGame): Promise<boolean> {
+    const there = await isThere(exe)
+    // The user may have chosen another program, or removed the game, in the meantime.
+    if (!this.store.data.manual.some((m) => m.id === id && m.exe === exe)) return there
+    if (there) this.missing.delete(id)
+    else this.missing.add(id)
+    return there
+  }
+
+  /** Where one picture of a game is. Asked for every cover on the way past, so it doesn't build all games. */
+  art(id: string, kind: 'cover' | 'hero' | 'logo'): string | undefined {
+    const scan: Pick<ScannedGame, 'cover' | 'hero' | 'logo'> | undefined = this.scanned.get(id) ?? this.store.data.manual.find((m) => m.id === id)
+    const meta = Object.hasOwn(this.store.data.meta, id) ? this.store.data.meta[id] : undefined
+    return scan && (meta?.[kind] || scan[kind])
+  }
+
+  /** Looks now, as its drive may have come or gone since the last scan. Says yes for the games of stores. */
+  async hasProgram(id: string): Promise<boolean> {
+    const game = this.store.data.manual.find((m) => m.id === id)
+    return !game || this.look(game)
   }
 
   get(id: string): Game {
@@ -94,18 +129,49 @@ export class Library {
   }
 
   addManual(input: ManualGameInput): string {
-    const id = `manual:${randomUUID()}`
-    this.store.data.manual.push({ ...input, id, args: '' })
-    Object.assign(this.store.meta(id), { firstSeen: Date.now(), args: input.args })
-    this.store.save()
-    return id
+    return this.addManuals([input])[0]!
   }
 
-  removeManual(id: string): void {
-    if (!this.store.data.manual.some((m) => m.id === id)) return
+  /** Adds all of them with one save. */
+  addManuals(inputs: ManualGameInput[]): string[] {
+    const ids = inputs.map((input) => {
+      const id = `manual:${randomUUID()}`
+      this.store.data.manual.push({ ...input, id, args: '' })
+      Object.assign(this.store.meta(id), { firstSeen: Date.now(), args: input.args })
+      return id
+    })
+    this.store.save()
+    return ids
+  }
+
+  /** Everything else about the game stays as it is. */
+  setManualExe(id: string, exe: string): void {
+    const game = this.store.data.manual.find((m) => m.id === id)
+    if (!game) throw new Error('You can only choose the program of a game you added yourself.')
+    game.exe = exe
+    this.missing.delete(id)
+    this.store.save()
+  }
+
+  /** Forgets the cover a game was added with, and returns it. Leaves the saving to the caller. */
+  dropManualCover(id: string): string | undefined {
+    const game = this.store.data.manual.find((m) => m.id === id)
+    const cover = game?.cover
+    if (game) delete game.cover
+    return cover
+  }
+
+  /** Returns the images the user chose for the game. */
+  removeManual(id: string): string[] {
+    const game = this.store.data.manual.find((m) => m.id === id)
+    if (!game) return []
+    const meta = this.store.data.meta[id]
+    const images = [game.cover, meta?.cover, meta?.hero, meta?.logo].filter((file): file is string => !!file)
     this.store.data.manual = this.store.data.manual.filter((m) => m.id !== id)
     delete this.store.data.meta[id]
+    this.missing.delete(id)
     this.store.save()
+    return images
   }
 }
 
@@ -138,13 +204,41 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 }
 
+/** Whether a program is there. One that Windows won't let us look at is. */
+async function isThere(exe: string): Promise<boolean> {
+  if (!(await answers(exe))) return false
+  return stat(exe).then(
+    (file) => file.isFile(),
+    (err: NodeJS.ErrnoException) => err.code !== 'ENOENT' && err.code !== 'ENOTDIR'
+  )
+}
+
+/** The details that can be the user's own. */
+const OWN = ['cover', 'hero', 'logo', 'developer', 'description', 'genres', 'releasedAt'] as const
+
+function ownDetails(scan: ScannedGame, meta: GameMeta): string[] {
+  const said = (value: unknown): boolean => value !== undefined && value !== '' && !(Array.isArray(value) && !value.length)
+  // Without a store, the cover a game was added with is the user's too.
+  return OWN.filter((key) => said(meta[key]) || (key === 'cover' && scan.store === 'manual' && !!scan.cover))
+}
+
 export function toGame(scan: ScannedGame, meta: GameMeta): Game {
   const { storePlaytimeMin, storeLastPlayed, aliases: _aliases, ...rest } = scan
   return {
     ...rest,
     title: meta.title || scan.title,
     cover: meta.cover || scan.cover,
-    savePath: meta.savePath,
+    hero: meta.hero || scan.hero,
+    logo: meta.logo || scan.logo,
+    developer: meta.developer || scan.developer,
+    description: meta.description || scan.description,
+    genres: meta.genres?.length ? meta.genres : scan.genres,
+    releasedAt: meta.releasedAt ?? scan.releasedAt,
+    status: meta.status,
+    notes: meta.notes,
+    rating: meta.rating,
+    custom: ownDetails(scan, meta),
+    savePath: meta.savePath || undefined,
     favorite: meta.favorite ?? false,
     hidden: meta.hidden ?? false,
     collections: meta.collections ?? [],

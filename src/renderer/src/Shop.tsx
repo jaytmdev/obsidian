@@ -46,9 +46,16 @@ export function ShopPage({ shop, onShop, covered }: Props): ReactNode {
     }
     const observer = new ResizeObserver(place) // Also calls back once at the start.
     observer.observe(el)
+    // A change of text size or full screen can leave the same figures here that now mean another place in the window.
+    const again = (): void => {
+      sent = null
+      place()
+    }
+    window.addEventListener('resize', again)
     return () => {
       current = false
       observer.disconnect()
+      window.removeEventListener('resize', again)
       if (opened) void window.obsidian.closeShop().catch(() => {})
     }
   }, [shop, covered, tries])

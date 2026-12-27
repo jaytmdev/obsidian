@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Game } from '../shared/types'
 import { run } from './exec'
+import { answers } from './stores/local'
 import { steamRunningApp } from './stores/steam'
-import { OWN_MODULES, POWERSHELL } from './windows'
+import { OWN_MODULES, POWERSHELL, systemTool } from './windows'
 
 const POLL_MS = 5_000
 /** Just after a start, look often enough to catch a launcher that hands over and exits. */
@@ -31,20 +32,33 @@ export interface RunningProcess {
   family: string
 }
 
+/** Stores' own apps. One may sit in a game's folder or have been started by it, but is never closed with it. */
+const STORE_APPS = new Set([
+  'steam.exe', 'steamwebhelper.exe', 'epicgameslauncher.exe', 'galaxyclient.exe', 'upc.exe', 'ubisoftconnect.exe',
+  'eadesktop.exe', 'battle.net.exe'
+])
+/** How long a game is given to close. */
+const CLOSE_MS = 8_000
+const CLOSE_LOOK_MS = 500
+
 interface Session {
   game: Game
   /** Null while Obsidian is still getting ready to start the game. */
   launchedAt: number | null
   runningSince: number | null
+  /** When it was first seen running, by the clock. Unlike runningSince, sleep doesn't move it. */
+  openedAt?: number
   lastSeen: number
   /** Processes counted as this game at the last look. */
   pids: Set<number>
+  /** The user has stopped it and it is gone, so there is nothing more to wait for. */
+  stopped?: boolean
 }
 
 export interface SessionEvents {
   onChange(): void
-  /** Time asleep is left out: endedAt - startedAt is time the PC was awake. */
-  onEnd(gameId: string, startedAt: number, endedAt: number): void
+  /** Time asleep is left out: endedAt - startedAt is time the PC was awake. `openedAt` is the real start. */
+  onEnd(gameId: string, startedAt: number, endedAt: number, openedAt: number): void
   /** The game was started, but Obsidian never saw it running. */
   onLost?(gameId: string): void
   /** Folders of all installed store games, so a game inside another's folder isn't taken for it. */
@@ -58,6 +72,25 @@ export interface Probe {
   stop(): void
 }
 
+/** What closing a game needs from Windows. Tests supply their own. */
+export interface Closer {
+  taskkill(args: string[]): Promise<unknown>
+  /** Whether Windows lets Obsidian close it. It doesn't for programs running as administrator. */
+  allowed(pid: number): boolean
+}
+
+const windowsCloser: Closer = {
+  taskkill: (args) => run(systemTool('taskkill.exe'), args, { timeoutMs: 15_000 }),
+  allowed(pid) {
+    try {
+      process.kill(pid, 0) // Sends nothing, and only asks for the rights.
+      return true
+    } catch (err) {
+      return !['EPERM', 'EACCES'].includes((err as NodeJS.ErrnoException).code ?? '')
+    }
+  }
+}
+
 /** Works out when a launched game is really running, and for how long. */
 export class SessionTracker {
   private sessions = new Map<string, Session>()
@@ -67,7 +100,8 @@ export class SessionTracker {
 
   constructor(
     private readonly events: SessionEvents,
-    private readonly probe: Probe = new WindowsProbe()
+    private readonly probe: Probe = new WindowsProbe(),
+    private readonly closer: Closer = windowsCloser
   ) {}
 
   state(): Record<string, 'starting' | 'running'> {
@@ -82,23 +116,26 @@ export class SessionTracker {
   /**
    * Checks all library games against running processes to detect games started outside the launcher.
    * Games already tracked are skipped. Detected games get a session that ends when the process stops.
+   * Says whether Windows gave an answer, as without one a game may well be open.
    */
-  async detectRunning(games: Game[]): Promise<void> {
+  async detectRunning(games: Game[]): Promise<boolean> {
     try {
+      const installed = games.filter((g) => g.installed)
+      await followLinks([...installed.flatMap(pathsOf), ...(this.events.installPaths?.() ?? [])])
       const [processes, steamApp] = await Promise.all([
         this.probe.processes().catch(() => null),
         this.probe.steamApp().catch(() => null)
       ])
-      if (!processes) return
-      const roots = this.events.installPaths?.() ?? []
+      if (!processes) return false
+      const roots = (this.events.installPaths?.() ?? []).flatMap(spellings)
       let changed = false
-      for (const game of games) {
-        if (this.sessions.has(game.id) || !game.installed) continue
-        const pids = gameProcesses(processes, game, new Set(), roots)
+      for (const game of installed) {
+        if (this.sessions.has(game.id)) continue
+        const pids = matching(processes, game, new Set(), roots)
         const steamMatch = game.store === 'steam' && steamApp === game.appId
         if (pids.size > 0 || steamMatch) {
           const now = Date.now()
-          this.sessions.set(game.id, { game, launchedAt: now, runningSince: now, lastSeen: now, pids })
+          this.sessions.set(game.id, { game, launchedAt: now, runningSince: now, openedAt: now, lastSeen: now, pids })
           changed = true
         }
       }
@@ -106,8 +143,9 @@ export class SessionTracker {
         this.events.onChange()
         this.schedule()
       }
+      return true
     } catch {
-      // Detection is best-effort; failures are silent.
+      return false // Detection is best-effort; failures are silent.
     }
   }
 
@@ -129,7 +167,84 @@ export class SessionTracker {
     if (this.sessions.delete(gameId)) this.events.onChange()
   }
 
+  /**
+   * Asks a game's windows to close, or with `force` ends its processes. Says whether they are gone. The
+   * session then ends by itself like any other, so that nothing that follows a game is skipped.
+   */
+  async stop(gameId: string, force: boolean): Promise<boolean> {
+    const session = this.sessions.get(gameId)
+    if (!session) return true
+    const { game } = session
+    const look = async (): Promise<RunningProcess[]> => {
+      const list = await this.probe.processes().catch(() => {
+        throw new Error("Windows didn't say which programs are running. Try again in a moment.")
+      })
+      const pids = matching(list, game, session.pids, this.roots())
+      return list.filter((p) => pids.has(p.pid) && !isKept(p))
+    }
+    try {
+      let found = await look()
+      if (!found.length) {
+        if (game.store === 'steam' && (await this.probe.steamApp().catch(() => null)) === game.appId) throw new Error('Close it from Steam.')
+        // Being got ready a moment ago, and started since.
+        if (this.sessions.has(gameId) && this.sessions.get(gameId) !== session) return this.stop(gameId, force)
+        if (!session.runningSince) this.cancel(gameId)
+        return true // One that was running has just closed.
+      }
+      // Seen before the usual look came round, so it counts as played.
+      if (session.launchedAt !== null) {
+        session.runningSince ??= Date.now()
+        session.openedAt ??= session.runningSince
+        session.lastSeen = Date.now()
+      }
+      if (force) {
+        // Windows gives the number of a program that has gone to a new one.
+        const now = await look()
+        found = found.filter((p) => now.some((n) => n.pid === p.pid && n.path === p.path && n.family === p.family))
+      }
+      const refused = found.filter((p) => !this.closer.allowed(p.pid))
+      // Never the whole tree, as a browser the game opened a link in is part of that.
+      const close = (list: RunningProcess[]): Promise<unknown> => Promise.all(
+        list.map(({ pid }) =>
+          this.closer.taskkill(['/PID', String(pid), ...(force ? ['/F'] : [])]).catch((err: unknown) => console.error('taskkill failed:', err)))
+      )
+      const asked = new Set(found.map((p) => p.pid))
+      await close(found.filter((p) => !refused.includes(p)))
+      for (const end = Date.now() + CLOSE_MS; ; await new Promise((done) => setTimeout(done, CLOSE_LOOK_MS))) {
+        const left = await look()
+        if (!left.length) {
+          // Its store's tool was still at it, so nothing is watching this one yet.
+          if (session.launchedAt === null && this.sessions.get(gameId) === session) this.cancel(gameId)
+          session.stopped = true
+          return true
+        }
+        const stuck = refused.some((p) => left.some((l) => l.pid === p.pid))
+        if (stuck && (left.length <= refused.length || Date.now() >= end)) {
+          throw new Error(`${game.title} is running as administrator, so Obsidian can't close it. Close it yourself.`)
+        }
+        if (Date.now() >= end) return false
+        if (!force) continue
+        // The game may have started another of its programs meanwhile.
+        const fresh = left.filter((p) => !asked.has(p.pid) && this.closer.allowed(p.pid))
+        for (const { pid } of fresh) asked.add(pid)
+        await close(fresh)
+      }
+    } finally {
+      this.schedule() // Lets the probe go if nothing is being watched any more.
+    }
+  }
+
+  /** Folders of all store games in every spelling, so that one inside another's isn't taken for it. */
+  private roots(): string[] {
+    const paths = [
+      ...(this.events.installPaths?.() ?? []), ...this.watched().flatMap(({ game }) => (game.store === 'manual' ? [] : pathsOf(game)))
+    ]
+    void followLinks(paths) // For the next look. This one makes do with what is known.
+    return paths.flatMap(spellings)
+  }
+
   private add(game: Game, launchedAt: number | null): void {
+    void followLinks(pathsOf(game))
     this.sessions.set(game.id, { game, launchedAt, runningSince: null, lastSeen: 0, pids: new Set() })
     this.events.onChange()
   }
@@ -168,24 +283,26 @@ export class SessionTracker {
     ])
     const now = Date.now()
     this.skipSleep(now)
-    const others = this.events.installPaths?.() ?? []
-    const roots = [...others, ...this.watched().flatMap((s) => storeFolder(s.game) ?? [])]
+    const roots = this.roots()
+    void followLinks(list.flatMap((s) => pathsOf(s.game)))
     const ended: Session[] = []
     const lost: Session[] = []
     let changed = false
     for (const s of list) {
       // Cancelled or started again while this look was under way.
       if (this.sessions.get(s.game.id) !== s) continue
-      if (processes) s.pids = gameProcesses(processes, s.game, s.pids, roots)
+      if (processes) s.pids = matching(processes, s.game, s.pids, roots)
       // Steam names one running app at a time, so a second Steam game is found by its files.
       const alive = s.pids.size > 0 || (s.game.store === 'steam' && steamApp === s.game.appId)
       if (alive) {
         s.lastSeen = now
+        s.stopped = false
         if (!s.runningSince) changed = true
         s.runningSince ??= now
+        s.openedAt ??= now
       } else if (s.runningSince) {
         if (!processes) continue // A failed look says nothing about the game.
-        const grace = s.lastSeen - s.runningSince < SHORT_RUN_MS ? GONE_EARLY_MS : GONE_MS
+        const grace = s.stopped ? 0 : s.lastSeen - s.runningSince < SHORT_RUN_MS ? GONE_EARLY_MS : GONE_MS
         if (now - s.lastSeen >= grace) ended.push(s)
       } else {
         const waited = now - s.launchedAt!
@@ -195,7 +312,7 @@ export class SessionTracker {
     }
     for (const s of [...ended, ...lost]) this.sessions.delete(s.game.id)
     if (changed || ended.length || lost.length) this.events.onChange()
-    for (const s of ended) this.events.onEnd(s.game.id, s.runningSince!, s.lastSeen)
+    for (const s of ended) this.events.onEnd(s.game.id, s.runningSince!, s.lastSeen, Math.min(s.openedAt ?? s.runningSince!, s.runningSince!))
     for (const s of lost) this.events.onLost?.(s.game.id)
   }
 
@@ -215,6 +332,10 @@ export class SessionTracker {
   }
 }
 
+/** Obsidian itself and the stores' apps, which closing a game must leave alone. */
+const isKept = ({ pid, path }: RunningProcess): boolean =>
+  pid === process.pid || path === process.execPath.toLowerCase() || STORE_APPS.has(path.slice(path.lastIndexOf('\\') + 1))
+
 /** The processes that belong to a game. `before` holds the ones from the last look. */
 export function gameProcesses(
   list: RunningProcess[],
@@ -222,21 +343,24 @@ export function gameProcesses(
   before: ReadonlySet<number> = new Set(),
   roots: string[] = []
 ): Set<number> {
+  return matching(list, game, before, roots.flatMap(spellings))
+}
+
+/** The same with every spelling of the roots, which is worked out once for all games. */
+function matching(
+  list: RunningProcess[],
+  game: Pick<Game, 'store' | 'exe' | 'installPath' | 'launchUri'>,
+  before: ReadonlySet<number>,
+  roots: string[]
+): Set<number> {
   if (game.store === 'manual') return manualProcesses(list, game.exe, before)
   const family = /^shell:AppsFolder\\([^!]+)!/i.exec(game.launchUri ?? '')?.[1]?.toLowerCase()
   const own = game.installPath ? spellings(game.installPath) : []
-  const inner = roots
-    .flatMap(spellings)
-    .filter((r) => !own.includes(r) && own.some((o) => r.startsWith(o)))
-  return new Set(
-    list
-      .filter(
-        (p) =>
-          (family && p.family === family) ||
-          (own.some((o) => p.path.startsWith(o)) && !inner.some((r) => p.path.startsWith(r)))
-      )
-      .map((p) => p.pid)
-  )
+  const isFamily = (p: RunningProcess): boolean => !!family && p.family === family
+  const near = list.filter((p) => isFamily(p) || own.some((o) => p.path.startsWith(o)))
+  if (!near.length) return new Set() // As for nearly every game, so the rest is only worked out when it matters.
+  const inner = roots.filter((r) => !own.includes(r) && own.some((o) => r.startsWith(o)))
+  return new Set(near.filter((p) => isFamily(p) || !inner.some((r) => p.path.startsWith(r))).map((p) => p.pid))
 }
 
 /**
@@ -256,7 +380,11 @@ function manualProcesses(list: RunningProcess[], exe: string | undefined, before
   return found
 }
 
-const storeFolder = (game: Game): string | undefined => (game.store === 'manual' ? undefined : game.installPath)
+/** Where a game's processes are looked for. */
+function pathsOf({ store, exe, installPath }: Pick<Game, 'store' | 'exe' | 'installPath'>): string[] {
+  if (store === 'manual') return exe ? [exe, dirname(exe)] : []
+  return installPath ? [installPath] : []
+}
 
 /** Windows reports where a file really is, which differs from the store's path when a link leads there. */
 function spellings(folder: string): string[] {
@@ -264,20 +392,29 @@ function spellings(folder: string): string[] {
   return [...new Set(all.map((f) => f.replace(/\\+$/, '') + '\\'))]
 }
 
-const realPaths = new Map<string, { path: string; at: number }>()
+/** Where paths really lead, lower case. `found` settles once `path` is up to date. */
+const realPaths = new Map<string, { path: string; at: number; found: Promise<void> }>()
+const REAL_PATH_MS = 600_000
 
-function realPath(path: string): string {
-  const known = realPaths.get(path)
-  if (known && Math.abs(Date.now() - known.at) < 600_000) return known.path
-  let real = path
-  try {
-    real = realpathSync.native(path)
-  } catch {
-    // Missing or protected. The path as given is the best there is.
-  }
-  realPaths.set(path, { path: real.toLowerCase(), at: Date.now() })
-  return real.toLowerCase()
+/**
+ * Finds out where paths really lead, for realPath to look up. Asking Windows directly would freeze
+ * Obsidian for 20 seconds when a path is on a PC that is switched off.
+ */
+async function followLinks(paths: string[]): Promise<void> {
+  await Promise.all([...new Set(paths)].map((path) => {
+    const known = realPaths.get(path)
+    if (known && Math.abs(Date.now() - known.at) < REAL_PATH_MS) return known.found
+    // Until there is an answer, or when it is missing or protected, what was known is the best there is.
+    const entry = { path: known?.path ?? path.toLowerCase(), at: Date.now(), found: Promise.resolve() }
+    entry.found = answers(path)
+      .then(async (ok) => { if (ok) entry.path = (await realpath(path)).toLowerCase() })
+      .catch(() => {})
+    realPaths.set(path, entry)
+    return entry.found
+  }))
 }
+
+const realPath = (path: string): string => realPaths.get(path)?.path ?? path.toLowerCase()
 
 export function isRunningFrom(paths: string[], game: Pick<Game, 'store' | 'exe' | 'installPath'>): boolean {
   const list = paths.map((path, i) => ({ pid: i + 1, parent: 0, path, family: '' }))
@@ -366,8 +503,14 @@ export class WindowsProbe implements Probe {
   private failures = 0
 
   steamApp = steamRunningApp
+  private looking: Promise<RunningProcess[]> | null = null
 
-  async processes(): Promise<RunningProcess[]> {
+  /** Those who ask at the same time share one answer, as two on the same pipe would get mixed up. */
+  processes(): Promise<RunningProcess[]> {
+    return (this.looking ??= this.look().finally(() => { this.looking = null }))
+  }
+
+  private async look(): Promise<RunningProcess[]> {
     if (this.failures < MAX_TRIES) {
       try {
         const list = await this.ask()

@@ -73,6 +73,34 @@ export interface GameOptions {
   autoBackupSaves?: boolean
 }
 
+/** One backup of a game's saves. */
+export interface SaveBackup {
+  /** The name of its folder. */
+  id: string
+  at: number
+  files: number
+  bytes: number
+  /** Made by Obsidian from the saves a restore was about to replace. */
+  beforeRestore: boolean
+}
+
+/** Where a game's saves are, as far as Obsidian knows. */
+export interface SaveFolderInfo {
+  /** The folder the user chose. */
+  path: string | null
+  /** A folder Obsidian found. Only a suggestion, and only given while none is chosen. */
+  detected: string | null
+  /** The chosen folder isn't there now. */
+  missing: boolean
+  bytes: number
+  files: number
+  /** Obsidian stopped counting, so there is more than `bytes` and `files` say. */
+  tooBig: boolean
+}
+
+export const PLAY_STATUSES = ['backlog', 'playing', 'finished', 'dropped'] as const
+export type PlayStatus = (typeof PLAY_STATUSES)[number]
+
 /** What the user has said or done about a game. */
 export interface GameMeta {
   options?: GameOptions
@@ -80,7 +108,20 @@ export interface GameMeta {
   hidden?: boolean
   collections?: string[]
   title?: string
+  /** Obsidian's own copies of images the user chose. */
   cover?: string
+  hero?: string
+  logo?: string
+  /** These four take the place of what the store says. */
+  developer?: string
+  description?: string
+  genres?: string[]
+  releasedAt?: number
+  /** Only ever set by the user, never worked out from what was played. */
+  status?: PlayStatus
+  notes?: string
+  /** 1 to 5. */
+  rating?: number
   args?: string
   /** User-set folder where this game keeps its saves. */
   savePath?: string
@@ -99,6 +140,13 @@ export interface Game extends Omit<ScannedGame, 'storePlaytimeMin' | 'storeLastP
   args: string
   options: GameOptions
   savePath?: string
+  status?: PlayStatus
+  notes?: string
+  rating?: number
+  /** The details above that are the user's own rather than the store's, such as 'cover' or 'genres'. */
+  custom: string[]
+  /** The program of a game added by hand wasn't there at the last look. */
+  missing?: true
   firstSeen: number
   lastPlayed: number
   playtimeMin: number
@@ -131,9 +179,45 @@ export interface Task {
   speedMiB?: number
   eta?: string
   error?: string
+  /** Why a queued job isn't started. Worked out anew each time, never saved. */
+  waitingFor?: 'game'
 }
 
-export type ThemeId = 'obsidian' | 'daylight' | 'blackout'
+export const SORTS = ['recent', 'title', 'added', 'updated', 'playtime', 'size', 'released', 'rating'] as const
+export type SortId = (typeof SORTS)[number]
+
+/** How the library page was left: its order, its filters and what it shows. The search text isn't kept. */
+export interface LibraryView {
+  sort: SortId
+  reversed: boolean
+  view: 'grid' | 'list'
+  /** 'all', 'favorites', 'hidden', 'c:<collection>' or 's:<id of a saved filter>' */
+  shelf: string
+  store: StoreId | 'all'
+  installed: 'any' | 'yes' | 'no'
+  /** A genre as listed by genresOf, or '' for any. */
+  genre: string
+  /** '' for any. 'unplayed' goes by playtime, and the others by what the user said. */
+  status: '' | PlayStatus | 'unplayed'
+  /** Only games owned on more than one store. */
+  duplicates: boolean
+}
+
+/** A shelf that fills itself with whatever matches. */
+export interface SavedFilter extends Pick<LibraryView, 'store' | 'installed' | 'genre' | 'status' | 'duplicates'> {
+  id: string
+  name: string
+  query: string
+  /** The collection it is limited to, or ''. */
+  collection: string
+  favorites: boolean
+}
+
+export const THEMES = ['obsidian', 'midnight', 'ember', 'evergreen', 'neon', 'blackout', 'daylight', 'frost'] as const
+export type ThemeId = (typeof THEMES)[number]
+
+/** The text sizes to choose from. 1 is the usual one. */
+export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5] as const
 
 export interface Settings {
   theme: ThemeId
@@ -148,6 +232,49 @@ export interface Settings {
   helperPaths: Partial<Record<HelperId, string>>
   /** Folder where save backups are kept. Empty means disabled. */
   saveBackupDir: string
+  /** Installs, updates and repairs wait while a game is open. */
+  pauseWhilePlaying: boolean
+  /** The PC doesn't go to sleep while a job runs. */
+  keepAwake: boolean
+  /** Epic, GOG and Amazon games are updated without being asked. */
+  autoUpdate: boolean
+  /** The welcome has been seen or skipped. */
+  welcomed: boolean
+  /** Keys that open quick launch from any program, such as Ctrl+Alt+O. Empty means none. */
+  globalShortcut: string
+  /** Text size. One of UI_SCALES. */
+  uiScale: number
+  startFullScreen: boolean
+  library: LibraryView
+  savedFilters: SavedFilter[]
+  /** Show a game owned on several stores as one. */
+  showOneCopy: boolean
+}
+
+/** One time a game was open. */
+export interface PlaySession {
+  gameId: string
+  start: number
+  end: number
+  /** Fewer than between start and end when the PC slept. */
+  minutes: number
+}
+
+/** What is left of sessions from long ago. */
+export interface PlayDay {
+  gameId: string
+  /** A local day such as 2026-01-31. */
+  day: string
+  minutes: number
+}
+
+/** What Obsidian saw being played. */
+export interface History {
+  /** When Obsidian began to keep it. */
+  since: number
+  /** Oldest first. */
+  sessions: PlaySession[]
+  days: PlayDay[]
 }
 
 export interface HelperStatus {
@@ -212,6 +339,8 @@ export interface AppState {
   helpers: HelperStatus[]
   storeAccounts: StoreAccount[]
   drives: Drive[]
+  /** Games that have closed, but whose closing step, save sync or save backup is still going. */
+  tidying: string[]
   scanning: boolean
   /** Stores whose scan failed, with a readable reason. */
   scanErrors: Partial<Record<StoreId, string>>
@@ -230,11 +359,50 @@ export interface ScanCandidate {
   exe: string
   folder: string
   otherExes: string[]
+  /** One of these programs is in the library, or the folder is part of a game that is. */
+  alreadyIn?: 'exe' | 'folder'
 }
 
+/** '', [], 0 and null take away what the user said, so the store's own shows again. */
 export type MetaPatch = Partial<
-  Pick<GameMeta, 'favorite' | 'hidden' | 'collections' | 'title' | 'cover' | 'args' | 'options' | 'savePath'>
+  Pick<
+    GameMeta,
+    | 'favorite' | 'hidden' | 'collections' | 'title' | 'cover' | 'hero' | 'logo' | 'args' | 'options' | 'savePath'
+    | 'developer' | 'description' | 'genres' | 'notes' | 'rating'
+  > & { releasedAt: number | null; status: PlayStatus | '' }
 >
+
+/** A change to many games at once. */
+export interface BulkPatch {
+  favorite?: boolean
+  hidden?: boolean
+  status?: PlayStatus | ''
+  addCollection?: string
+  removeCollection?: string
+}
+
+/** What is in a library file, for the user to choose from. */
+export interface LibrarySummary {
+  savedAt: number
+  /** Games it says something about. */
+  games: number
+  sessions: number
+  images: number
+  /** Games added by hand, with everything that would be started. */
+  programs: { index: number; title: string; exe: string; args: string; exists: boolean }[]
+  /** Other games that have launch options. */
+  withArgs: number
+  /** Parts Obsidian doesn't take from a file. */
+  dropped: number
+}
+
+export interface LibraryChoice {
+  mode: 'merge' | 'replace'
+  /** The `index` of each program to add. */
+  programs: number[]
+  /** Use the launch options of the other games. */
+  args: boolean
+}
 
 export interface ObsidianApi {
   getState(): Promise<AppState>
@@ -246,10 +414,18 @@ export interface ObsidianApi {
   refresh(): Promise<void>
   launch(id: string, skipSetup?: boolean): Promise<void>
   patchGame(id: string, patch: MetaPatch): Promise<void>
+  /** Changes all of the games, or none when anything is wrong. */
+  patchGames(ids: string[], patch: BulkPatch): Promise<void>
+  /** A name that is already in use joins the two collections. */
+  renameCollection(from: string, to: string): Promise<void>
+  /** The games in it stay in the library. */
+  deleteCollection(name: string): Promise<void>
   openFolder(id: string): Promise<void>
   openStorePage(id: string): Promise<void>
   addManual(input: ManualGameInput): Promise<string>
   removeManual(id: string): Promise<void>
+  /** Gives a game added by hand another program, which the user has to have picked. */
+  setManualExe(id: string, exe: string): Promise<void>
   /** Hands removal to the store's own client. */
   uninstallViaStore(id: string): Promise<void>
   installSize(id: string): Promise<InstallSize>
@@ -282,11 +458,51 @@ export interface ObsidianApi {
   storeSignIn(id: StoreAccountId): Promise<void>
   storeSignOut(id: StoreAccountId): Promise<void>
   scanFolder(folder: string): Promise<ScanCandidate[]>
+  /** Adds the ones that aren't in the library yet, and returns their ids. */
   importGames(games: { title: string; exe: string }[]): Promise<string[]>
-  windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<void>
+  /** 'maximize' and 'fullscreen' switch it on or off. */
+  windowControl(action: 'minimize' | 'maximize' | 'fullscreen' | 'close'): Promise<void>
   isMaximized(): Promise<boolean>
   onMaximizedChange(cb: (maximized: boolean) => void): () => void
-  backupSaves(id: string): Promise<void>
-  restoreSaves(id: string): Promise<void>
-  detectSavePath(id: string): Promise<string | null>
+  isFullScreen(): Promise<boolean>
+  onFullScreenChange(cb: (full: boolean) => void): () => void
+  /** The system-wide shortcut was pressed. */
+  onOpenPalette(cb: () => void): () => void
+  /** Says 'unchanged' when the newest backup already has these saves. */
+  backupSaves(id: string): Promise<'made' | 'unchanged'>
+  /** Newest first. */
+  listSaveBackups(id: string): Promise<SaveBackup[]>
+  /** Keeps the current saves as another backup first. */
+  restoreSaves(id: string, backupId: string): Promise<void>
+  /** Measures the game's save folder, the one found for it, or `folder`, which the user has to have picked. */
+  saveFolderInfo(id: string, folder?: string): Promise<SaveFolderInfo>
+  openLogs(): Promise<void>
+  openDataFolder(): Promise<void>
+  /** Puts a description of this copy of Obsidian and its last log lines on the clipboard, without names. */
+  copyDiagnostics(): Promise<void>
+  /** Asks an open game to close, or with `force` ends it. False when it is still open after a few seconds. */
+  stopGame(id: string, force: boolean): Promise<boolean>
+  /** What was played, or only what is about one game. */
+  getHistory(gameId?: string): Promise<History>
+  /** Leaves the total playtime of each game as it is. */
+  clearHistory(): Promise<void>
+  /** Puts a shortcut on the desktop that starts the game. */
+  createShortcut(id: string): Promise<void>
+  /** A game was asked for from outside the window and couldn't start, so its page should show. */
+  onOpenGame(cb: (id: string) => void): () => void
+  /** Changes the order of the jobs that are waiting. */
+  moveTask(id: string, to: 'first' | 'up' | 'down'): Promise<void>
+  pauseAllTasks(): Promise<void>
+  /** Queues every update Obsidian can do itself now. `skipped` has the names of the others. */
+  updateAll(): Promise<{ queued: number; skipped: string[] }>
+  /** Copies of Obsidian's own data, newest first. */
+  listDataCopies(): Promise<{ id: string; at: number }[]>
+  /** Goes back to one of them and restarts Obsidian. */
+  restoreDataCopy(id: string): Promise<void>
+  /** Asks where to, and saves the whole library to one file. Null when the user thought better of it. */
+  exportLibrary(): Promise<{ skippedImages: number } | null>
+  /** Asks for such a file and says what is in it. Nothing is changed yet. */
+  readLibraryFile(): Promise<LibrarySummary | null>
+  /** Uses the file that was read last, and restarts Obsidian. */
+  applyLibraryFile(choice: LibraryChoice): Promise<void>
 }

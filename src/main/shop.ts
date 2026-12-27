@@ -47,14 +47,16 @@ export class Shop {
     const view = new WebContentsView({ webPreferences: PREFERENCES })
     this.current = { shop, view, window }
     this.guard(view.webContents, shop)
-    // The shop is a page of its own, so its keys never reach Obsidian's. Pass on the one for quick launch.
+    // The shop is a page of its own, so its keys never reach Obsidian's. Pass on those for quick launch and full screen.
     view.webContents.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || !input.control || input.alt || input.key.toLowerCase() !== 'k') return
+      const quickLaunch = input.control && !input.alt && input.key.toLowerCase() === 'k'
+      if (input.type !== 'keyDown' || !(quickLaunch || input.key === 'F11')) return
       event.preventDefault()
       if (input.isAutoRepeat || window.isDestroyed()) return
       window.webContents.focus()
-      window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] })
-      window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'K', modifiers: ['control'] })
+      const keys = quickLaunch ? { keyCode: 'K', modifiers: ['control' as const] } : { keyCode: 'F11' }
+      window.webContents.sendInputEvent({ type: 'keyDown', ...keys })
+      window.webContents.sendInputEvent({ type: 'keyUp', ...keys })
     })
     view.setBackgroundColor('#ffffff')
     view.setBounds(area)

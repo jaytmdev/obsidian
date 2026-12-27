@@ -23,6 +23,8 @@ export type InProcessJob = (job: JobControl) => Promise<void>
 /** A task that knows how much room its game will take up. */
 export interface SizedTask extends Task {
   needsBytes?: number
+  /** Paused by Obsidian closing, not by the user. */
+  cutOff?: boolean
 }
 
 interface ActiveJob {
@@ -60,6 +62,10 @@ export interface TaskQueueOptions {
 const KINDS: readonly string[] = [
   'install', 'update', 'repair', 'uninstall', 'move', 'sync', 'setup', 'import'
 ] satisfies TaskKind[]
+/** Stopping these halfway could leave things in a mess, even where the tool would allow it. */
+const UNPAUSABLE: readonly TaskKind[] = ['setup', 'uninstall', 'import', 'sync']
+/** These wait while the queue is suspended. */
+const SUSPENDABLE: readonly TaskKind[] = ['install', 'update', 'repair']
 const UNFINISHED: readonly unknown[] = ['queued', 'running', 'paused'] satisfies Task['status'][]
 const PROGRESS_EVERY_MS = 250
 
@@ -68,6 +74,9 @@ export class TaskQueue {
   private tasks: SizedTask[] = []
   private active: ActiveJob | null = null
   private stopping = false
+  private suspended = false
+  /** Settles when the job that suspend stopped is really gone. */
+  private stopped: Promise<void> = Promise.resolve()
   private saved = '[]'
 
   constructor(private readonly opts: TaskQueueOptions) {}
@@ -129,6 +138,7 @@ export class TaskQueue {
       throw new Error("This job can't be paused.")
     }
     task.status = 'paused'
+    delete task.cutOff
     task.speedMiB = task.eta = undefined
     if (this.active?.task === task) this.stopActive()
     this.changed()
@@ -139,6 +149,53 @@ export class TaskQueue {
     if (task.status !== 'paused' && task.status !== 'failed') return
     task.status = 'queued'
     task.error = undefined
+    delete task.cutOff
+    this.changed()
+    void this.pump()
+  }
+
+  /** Moves a waiting job among the other waiting ones. Every other job keeps its place. */
+  move(id: string, to: 'first' | 'up' | 'down'): void {
+    const task = this.find(id)
+    if (task.status !== 'queued') return // It has just started.
+    const waiting = this.tasks.filter((t) => t.status === 'queued')
+    const from = waiting.indexOf(task)
+    waiting.splice(from, 1)
+    waiting.splice(to === 'first' ? 0 : to === 'up' ? Math.max(0, from - 1) : from + 1, 0, task)
+    this.tasks = this.tasks.map((t) => (t.status === 'queued' ? waiting.shift()! : t))
+    this.changed()
+  }
+
+  /** Pauses the waiting jobs first, so that none of them starts in the place of the running one. */
+  pauseAll(): void {
+    for (const t of this.tasks) if (t.status === 'queued') t.status = 'paused'
+    const active = this.active
+    if (active?.task.status === 'running' && !UNPAUSABLE.includes(active.task.kind) && this.canStop(active)) this.pause(active.task.id)
+    else this.changed()
+  }
+
+  /**
+   * Holds back installs, updates and repairs. One that is running stops and goes back to waiting, where it
+   * was. Resolves once nothing of that one is running any more.
+   */
+  async suspend(): Promise<void> {
+    if (this.suspended) return this.stopped
+    this.suspended = true
+    const active = this.active
+    if (active?.task.status === 'running' && SUSPENDABLE.includes(active.task.kind) && this.canStop(active)) {
+      active.task.status = 'queued'
+      active.task.speedMiB = active.task.eta = undefined
+      this.stopActive()
+      this.stopped = active.settled
+    }
+    this.changed()
+    return this.stopped
+  }
+
+  /** Lets them go on. One that is still being stopped starts again once it has. */
+  unsuspend(): void {
+    if (!this.suspended) return
+    this.suspended = false
     this.changed()
     void this.pump()
   }
@@ -159,7 +216,10 @@ export class TaskQueue {
     const active = this.active
     if (!active) return
     if (!active.inProcess || active.abort) {
-      if (active.task.status === 'running') active.task.status = 'paused'
+      if (active.task.status === 'running') {
+        active.task.status = 'paused'
+        active.task.cutOff = true
+      }
       this.stopActive()
       this.changed()
     }
@@ -175,6 +235,10 @@ export class TaskQueue {
     return task
   }
 
+  private canStop(active: ActiveJob): boolean {
+    return !active.inProcess || !!active.abort
+  }
+
   private stopActive(): void {
     this.active?.abort?.abort()
     const child = this.active?.child
@@ -186,12 +250,16 @@ export class TaskQueue {
   }
 
   private changed(): void {
+    for (const t of this.tasks) {
+      if (this.suspended && t.status === 'queued' && SUSPENDABLE.includes(t.kind)) t.waitingFor = 'game'
+      else delete t.waitingFor
+    }
     this.opts.onChange(this.tasks)
     if (!this.opts.save) return
     const unfinished = this.tasks
       .filter((t) => UNFINISHED.includes(t.status))
-      .map(({ id, gameId, title, kind, status, target, options, needsBytes, percent }) =>
-        ({ id, gameId, title, kind, status, target, options, needsBytes, percent }))
+      .map(({ id, gameId, title, kind, status, target, options, needsBytes, percent, cutOff }) =>
+        ({ id, gameId, title, kind, status, target, options, needsBytes, percent, cutOff }))
     // Progress alone isn't worth writing to disk several times a second.
     const key = JSON.stringify(unfinished.map((t) => ({ ...t, percent: undefined })))
     if (key === this.saved) return
@@ -205,7 +273,7 @@ export class TaskQueue {
 
   private async pump(): Promise<void> {
     if (this.active || this.stopping) return
-    const task = this.tasks.find((t) => t.status === 'queued' && !this.opts.held?.(t))
+    const task = this.tasks.find((t) => t.status === 'queued' && !t.waitingFor && !this.opts.held?.(t))
     if (!task) return
     let settle = (): void => {}
     const active: ActiveJob = { task, settled: new Promise((r) => { settle = r }) }
@@ -320,7 +388,7 @@ export function readOptions(value: unknown): InstallOptions | undefined {
 /** One saved job, paused, or null when it isn't one Obsidian could have written. */
 function readTask(value: unknown): SizedTask | null {
   if (!value || typeof value !== 'object') return null
-  const { id, gameId, title, kind, status, target, options, needsBytes, percent } = value as Record<string, unknown>
+  const { id, gameId, title, kind, status, target, options, needsBytes, percent, cutOff } = value as Record<string, unknown>
   if (!isText(id, 100) || !isText(gameId, 500) || !isText(title, 500)) return null
   if (typeof kind !== 'string' || !KINDS.includes(kind) || !UNFINISHED.includes(status)) return null
   if (target !== undefined && !isText(target, 32_767)) return null
@@ -333,6 +401,8 @@ function readTask(value: unknown): SizedTask | null {
   }
   if (typeof needsBytes === 'number' && needsBytes > 0 && Number.isFinite(needsBytes)) task.needsBytes = needsBytes
   if (typeof percent === 'number' && percent >= 0 && percent <= 100) task.percent = percent
+  // One that was waiting or running then wasn't paused by the user.
+  if (cutOff === true || status !== 'paused') task.cutOff = true
   return task
 }
 

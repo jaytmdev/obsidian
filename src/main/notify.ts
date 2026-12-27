@@ -1,5 +1,6 @@
 import { Notification } from 'electron'
-import type { Task, TaskKind } from '../shared/types'
+import { t } from '../shared/i18n'
+import type { Task } from '../shared/types'
 
 export interface Message {
   title: string
@@ -7,20 +8,16 @@ export interface Message {
 }
 
 /** Quick jobs aren't here: the person who started one is still watching it. */
-const WORDS: Partial<Record<TaskKind, { done: string; failed: string }>> = {
-  install: { done: 'is installed', failed: "didn't install" },
-  update: { done: 'is up to date', failed: "didn't update" },
-  move: { done: 'has moved', failed: "didn't move" },
-  import: { done: 'is in your library', failed: "couldn't be added" }
-}
+const LONG = ['install', 'update', 'move', 'import'] as const
 
 /** What to say about a job that has ended, or null when it isn't worth interrupting for. */
 export function messageFor(task: Pick<Task, 'title' | 'kind' | 'status' | 'error'>): Message | null {
-  const words = WORDS[task.kind]
-  if (!words) return null
-  if (task.status === 'done') return { title: `${task.title} ${words.done}`, body: 'Open Obsidian to play.' }
+  const kind = LONG.find((k) => k === task.kind)
+  if (!kind) return null
+  const { title } = task
+  if (task.status === 'done') return { title: t(`notify.${kind}.done`, { title }), body: t('notify.openToPlay') }
   if (task.status !== 'failed') return null
-  return { title: `${task.title} ${words.failed}`, body: task.error ?? 'Open Obsidian to see what went wrong.' }
+  return { title: t(`notify.${kind}.failed`, { title }), body: task.error ?? t('notify.openToSee') }
 }
 
 export interface NotifierOptions {
@@ -30,12 +27,29 @@ export interface NotifierOptions {
   onOpen(): void
 }
 
+/** Longest list of names in a notification. Windows shows about three lines. */
+const NAMES_MAX = 150
+
+/** What to say about games that have an update, all in one. */
+export function updatesMessage(titles: string[]): Message {
+  const names = [...titles.join(', ')]
+  return {
+    title: t('notify.updates', { count: titles.length }),
+    body: names.length > NAMES_MAX ? `${names.slice(0, NAMES_MAX - 1).join('')}…` : names.join('')
+  }
+}
+
 /** Returns the function to give the job queue as `onSettled`. */
 export function createNotifier(opts: NotifierOptions): (task: Task) => void {
+  const show = createMessenger(opts)
+  return (task) => show(messageFor(task))
+}
+
+/** Shows a message, if notifications are wanted and Obsidian isn't what the user is looking at. */
+export function createMessenger(opts: NotifierOptions): (message: Message | null) => void {
   // Without a reference the object can be collected while it is on screen, and its click is lost.
   const open = new Set<Notification>()
-  return (task) => {
-    const message = messageFor(task)
+  return (message) => {
     if (!message || !opts.enabled() || opts.focused() || !Notification.isSupported()) return
     const note = new Notification(message)
     const forget = (): void => void open.delete(note)

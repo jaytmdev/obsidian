@@ -5,7 +5,7 @@ import { Dialog, errorText } from './ui'
 
 interface Props {
   onClose: () => void
-  onImported: () => void
+  onImported: (count: number) => void
 }
 
 export function ImportGames({ onClose, onImported }: Props): ReactNode {
@@ -32,7 +32,7 @@ export function ImportGames({ onClose, onImported }: Props): ReactNode {
       try {
         const found = await window.obsidian.scanFolder(picked)
         setCandidates(found)
-        setSelected(new Set(found.map((_, i) => i)))
+        setSelected(new Set(found.flatMap((c, i) => (c.alreadyIn ? [] : [i]))))
         setScanned(true)
       } finally {
         setScanning(false)
@@ -43,9 +43,12 @@ export function ImportGames({ onClose, onImported }: Props): ReactNode {
     }
   }
 
+  /** Adding a program a second time does nothing. A folder that is part of a game may still hold another one. */
+  const selectable = candidates.flatMap((c, i) => (c.alreadyIn === 'exe' ? [] : [i]))
+  const allSelected = selected.size === selectable.length
+
   const toggleAll = (): void => {
-    if (selected.size === candidates.length) setSelected(new Set())
-    else setSelected(new Set(candidates.map((_, i) => i)))
+    setSelected(allSelected ? new Set() : new Set(selectable))
   }
 
   const toggle = (i: number): void => {
@@ -80,8 +83,7 @@ export function ImportGames({ onClose, onImported }: Props): ReactNode {
           title: titles.get(i) ?? c.title,
           exe: exes.get(i) ?? c.exe,
         }))
-      await window.obsidian.importGames(games)
-      onImported()
+      onImported((await window.obsidian.importGames(games)).length)
     } catch (err) {
       setError(errorText(err))
       setImporting(false)
@@ -105,62 +107,64 @@ export function ImportGames({ onClose, onImported }: Props): ReactNode {
           </div>
         )}
 
-        {scanning && <p>{t('import.scanning')}</p>}
+        {/* Always there, as screen readers only read out changes to something they already know. */}
+        <p role="status">
+          {scanning ? t('import.scanning')
+          : !scanned ? ''
+          : candidates.length ? t('import.found', { count: candidates.length })
+          : t('import.none')}
+        </p>
 
         {scanned && candidates.length === 0 && (
-          <>
-            <p>{t('import.none')}</p>
-            <div className="row">
-              <button type="button" className="btn" onClick={() => void pickAndScan()}>{t('import.chooseFolder')}</button>
-            </div>
-          </>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => void pickAndScan()}>{t('import.chooseFolder')}</button>
+          </div>
         )}
 
         {scanned && candidates.length > 0 && (
-          <>
-            <p>{t('import.found', { count: candidates.length })}</p>
-            <ul style={{ maxHeight: 400, overflowY: 'auto', listStyle: 'none', padding: 0, margin: 0 }}>
-              {candidates.map((c, i) => (
-                <li key={i} style={{ marginBottom: 8 }}>
-                  <label className="row" style={{ alignItems: 'center', gap: 8 }}>
-                    <input type="checkbox" checked={selected.has(i)} onChange={() => toggle(i)} />
-                    <span style={{ flex: 1 }}>
-                      <input
-                        className="field"
-                        value={titles.get(i) ?? c.title}
-                        required={selected.has(i)}
-                        onChange={(e) => setTitle(i, e.target.value)}
-                      />
-                      <small className="clip">
-                        {t('import.exe')}: {fileName(exes.get(i) ?? c.exe)}
-                      </small>
-                      {c.otherExes.length > 0 && (
-                        <select
-                          className="btn small"
-                          value={exes.get(i) ?? c.exe}
-                          onChange={(e) => setExe(i, e.target.value)}
-                          aria-label={t('import.changeExe')}
-                        >
-                          <option value={c.exe}>{fileName(c.exe)}</option>
-                          {c.otherExes.map((alt) => (
-                            <option key={alt} value={alt}>{fileName(alt)}</option>
-                          ))}
-                        </select>
-                      )}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul style={{ maxHeight: 400, overflowY: 'auto', listStyle: 'none', padding: 0, margin: 0 }}>
+            {candidates.map((c, i) => (
+              <li key={i} style={{ marginBottom: 8 }}>
+                <label className="row" style={{ alignItems: 'center', gap: 8 }}>
+                  <input type="checkbox" style={{ flex: 'none' }} checked={selected.has(i)} disabled={c.alreadyIn === 'exe'} aria-label={titles.get(i) ?? c.title} onChange={() => toggle(i)} />
+                  <span style={{ flex: 1 }}>
+                    <input
+                      className="field"
+                      style={{ width: '100%' }}
+                      value={titles.get(i) ?? c.title}
+                      required={selected.has(i)}
+                      onChange={(e) => setTitle(i, e.target.value)}
+                    />
+                    {c.alreadyIn && <small style={{ display: 'block' }}><b>{t('import.alreadyIn')}</b></small>}
+                    <small className="clip" style={{ display: 'block' }}>
+                      {t('import.exe')}: {fileName(exes.get(i) ?? c.exe)}
+                    </small>
+                    {c.otherExes.length > 0 && (
+                      <select
+                        className="btn small"
+                        value={exes.get(i) ?? c.exe}
+                        onChange={(e) => setExe(i, e.target.value)}
+                        aria-label={t('import.changeExe')}
+                      >
+                        <option value={c.exe}>{fileName(c.exe)}</option>
+                        {c.otherExes.map((alt) => (
+                          <option key={alt} value={alt}>{fileName(alt)}</option>
+                        ))}
+                      </select>
+                    )}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
         )}
 
         {error && <p className="notice" role="alert">{error}</p>}
 
         <div className="row end">
           {scanned && candidates.length > 0 && (
-            <button type="button" className="btn" onClick={toggleAll}>
-              {selected.size === candidates.length ? t('import.deselectAll') : t('import.selectAll')}
+            <button type="button" className="btn" disabled={!selectable.length} onClick={toggleAll}>
+              {allSelected && selectable.length ? t('import.deselectAll') : t('import.selectAll')}
             </button>
           )}
           <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>

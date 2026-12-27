@@ -592,7 +592,7 @@ export class Gog {
       // The game's own setup tells Windows where the game is, so it has to run again.
       if (entry.setup?.steps.includes(SCRIPT_NAME)) entry.setup.pending = true
       await this.write('installed.json', installed)
-    })
+    }, signal)
     await this.saves.moved(id, local.path, path)
   }
 

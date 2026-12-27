@@ -14,8 +14,10 @@ export interface PlayHooks {
   syncSaves(game: Game): Promise<void>
   /** Copies save files to the backup folder. */
   backupSaves(game: Game): Promise<void>
-  /** Restores save files from the backup folder. */
-  restoreSaves(game: Game): Promise<void>
+  /** Tells the user about something that doesn't stop the game, without getting in front of it. */
+  note(game: Game, message: string): void
+  /** Whether the user has called the start off since. Asked just before the game itself starts. */
+  calledOff?(game: Game): boolean
   /** Tells the user about something that went wrong once the game had closed. */
   report(game: Game, message: string): void
 }
@@ -51,13 +53,29 @@ export async function finishPlaying(limitMs = 60_000): Promise<void> {
   }
 }
 
+/**
+ * Does something with a game's files while it can't be started. Closing Obsidian waits for it, as it
+ * does for a closing step.
+ */
+export async function whileBusy<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  if (closing) throw new Error('Obsidian is closing. Open it again and try once more.')
+  if (busy.has(id)) throw new Error('Obsidian is still busy with that game. Try again in a moment.')
+  busy.add(id)
+  try {
+    return await fn()
+  } finally {
+    free(id)
+  }
+}
+
 function free(id: string): void {
   busy.delete(id)
   for (const done of [...waiting]) done()
 }
 
 /**
- * Syncs saves, runs the step before, then starts the game. Any failure stops the launch.
+ * Syncs and backs up saves, runs the step before, then starts the game. Any failure stops the launch,
+ * except that of a backup.
  *
  * That includes a failed sync. Playing on old saves makes them the newest, and the next sync would
  * then replace the progress in the cloud. Without a connection, the user can turn the option off.
@@ -81,8 +99,9 @@ export async function playGame(game: Game, helpers: Helpers, hooks: PlayHooks): 
       })
     }
     if (game.options.autoBackupSaves) {
-      await hooks.restoreSaves(game).catch((err: unknown) => {
-        console.error(`Save restore for ${game.title} failed:`, err)
+      // Never a restore: the saves here may be newer than the backup.
+      await hooks.backupSaves(game).catch((err: unknown) => {
+        hooks.note(game, `Your ${game.title} saves weren't backed up before it started: ${sentence(err)}`)
       })
     }
     if (step) {
@@ -91,6 +110,7 @@ export async function playGame(game: Game, helpers: Helpers, hooks: PlayHooks): 
       })
     }
     if (closing) throw new Error(`${game.title} wasn't started, because Obsidian is closing.`)
+    if (hooks.calledOff?.(game)) throw new Error(`${game.title} wasn't started, because you stopped it.`)
     await launchGame(game, helpers)
   } finally {
     free(game.id)

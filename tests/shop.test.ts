@@ -188,6 +188,32 @@ describe('Shop', () => {
     expect(fake.views[0].bounds).toEqual({ x: 15, y: 90, width: 750, height: 600 })
   })
 
+  it('moves with the page when the text size or full screen changes its zoom', () => {
+    shop.open('gog', AREA)
+    window.webContents.getZoomFactor = () => 1.5
+    shop.move(AREA) // The page's own figures needn't change.
+    expect(fake.views[0].bounds).toEqual({ x: 15, y: 90, width: 750, height: 600 })
+    window.webContents.getZoomFactor = () => 1.875
+    window.getContentBounds = () => ({ x: 0, y: 0, width: 1920, height: 1080 })
+    shop.move({ x: 60, y: 80, width: 964, height: 496 })
+    expect(fake.views[0].bounds).toEqual({ x: 113, y: 150, width: 1807, height: 930 })
+  })
+
+  it('passes on the keys for quick launch and full screen, and no others', () => {
+    const sent: string[] = []
+    Object.assign(window.webContents, { focus: () => {}, sendInputEvent: (e: any) => sent.push(`${e.type} ${e.modifiers ?? ''} ${e.keyCode}`) })
+    shop.open('gog', AREA)
+    const press = (input: object): boolean => {
+      let stopped = false
+      page().emit('before-input-event', { preventDefault: () => { stopped = true } }, { type: 'keyDown', control: false, alt: false, isAutoRepeat: false, ...input })
+      return stopped
+    }
+    expect([press({ key: 'k', control: true }), press({ key: 'F11' })]).toEqual([true, true])
+    expect(sent).toEqual(['keyDown control K', 'keyUp control K', 'keyDown  F11', 'keyUp  F11'])
+    expect([press({ key: 'k' }), press({ key: 'c', control: true }), press({ key: 'F5' }), press({ key: 'F11', type: 'keyUp' })]).toEqual([false, false, false, false])
+    expect(sent).toHaveLength(4)
+  })
+
   it.each(['will-frame-navigate', 'will-redirect'])('keeps to the allowed hosts on %s', (event) => {
     shop.open('gog', AREA)
     expect(go('https://login.gog.com/', true, event)).toBe(true)

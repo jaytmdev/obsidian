@@ -1,58 +1,145 @@
-import { Eye, EyeOff, HardDrive, Tag } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppState, Game, ShopId, Task } from '../../shared/types'
+import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { DEFAULT_VIEW } from '../../shared/library-view'
+import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/types'
 import { Icon } from './Icon'
 import { AddGame } from './AddGame'
+import { RenameCollection } from './Collections'
 import { ImportGames } from './ImportGames'
 import { Detail } from './Detail'
+import { CrashScreen } from './ErrorBoundary'
+import { pressOnCover } from './focused'
 import { setLanguage, t } from './i18n'
+import { KeysDialog } from './KeysDialog'
+import { NameShelf } from './LibraryDialogs'
 import { LibraryPage, type Place } from './LibraryPage'
-import { useDirectionalInput } from './nav'
+import { Menu, menuSpot } from './Menu'
+import { openMenu, topDialog, useDirectionalInput, type PageAction } from './nav'
+import { PadHints } from './PadHints'
 import { AccountsPage, DownloadsPage, SettingsPage, StoragePage } from './pages'
 import { Palette } from './Palette'
 import { ShopPage } from './Shop'
+import { isTyping, matchShortcut, mayRun, PAGES, type Covering, type PageId, type ShortcutId } from './shortcuts'
+import { StatsPage } from './StatsPage'
 import { TitleBar } from './TitleBar'
-import { AttemptContext, errorText, type Attempt } from './ui'
-import { NO_FILTERS, type Filter } from './view'
+import { AttemptContext, Confirm, errorText, Notice, NoticeContext, type Attempt } from './ui'
+import { useKeptView } from './kept-view'
+import { copiesOf, knownShelf, NO_FILTERS, pickRandom, seedFilter, type Filter } from './view'
+import { Welcome } from './Welcome'
 
-type Page = 'library' | 'shops' | 'downloads' | 'storage' | 'accounts' | 'settings'
+type Page = PageId
+
+/** The slowest double click Windows can be set to is 900 ms. */
+const DOUBLE_CLICK_MS = 900
+
+/** What is open over the page, if anything. */
+function covering(): Covering {
+  if (openMenu()) return 'other'
+  const dialog = topDialog()
+  if (!dialog) return null
+  return dialog.matches('.palette') ? 'palette' : dialog.matches('.keys') ? 'help' : 'other'
+}
 
 export function App(): ReactNode {
   const [state, setState] = useState<AppState | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
   const [page, setPage] = useState<Page>('library')
   const [openId, setOpenId] = useState<string | null>(null)
-  const [overlay, setOverlay] = useState<'palette' | 'add' | 'import' | null>(null)
+  const [overlay, setOverlay] = useState<'palette' | 'add' | 'import' | 'welcome' | 'help' | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** Each stays until it is dismissed. It may be the only word that saves didn't sync. */
   const [notices, setNotices] = useState<string[]>([])
+  /** Good news. A new one gets a new number, and with it its full time on screen. */
+  const [done, setDone] = useState<{ id: number; text: string } | null>(null)
+  const [broken, setBroken] = useState<{ error: unknown } | null>(null)
   // Kept here rather than in the pages, so both last until Obsidian closes.
-  const [filter, setFilter] = useState<Filter>({ ...NO_FILTERS, sort: 'recent', shelf: 'all' })
+  const [filter, setFilter] = useState<Filter>({ ...DEFAULT_VIEW, query: '' })
+  /** Games picked to be changed together, or null when that is off. */
+  const [selection, setSelection] = useState<Set<string> | null>(null)
   const [shop, setShop] = useState<ShopId>('epic')
+  /** What is being done with a collection in the sidebar. */
+  const [collection, setCollection] = useState<{ name: string; x: number; y: number; step: 'menu' | 'rename' | 'delete' } | null>(null)
+  /** The same for a shelf made from filters. */
+  const [smart, setSmart] = useState<{ id: string; x: number; y: number; step: 'menu' | 'rename' | 'delete' } | null>(null)
+  /** The shelf to move to once the collection that had the focus has changed its name, or is gone. */
+  const [nextShelf, setNextShelf] = useState<string | null>(null)
+  /** Full screen, where everything is larger and there is no title bar. */
+  const [big, setBig] = useState(false)
+  const [padUsed, setPadUsed] = useState(false)
   const main = useRef<HTMLElement>(null)
   const returnTo = useRef<Place | null>(null)
+  /** When a game was last opened, by performance.now(). */
+  const openedAt = useRef(-Infinity)
+  /** The shelf Obsidian opened on, until it is clear whether its collection still exists. */
+  const firstShelf = useRef<string | null>(null)
+  const seeded = useRef(false)
+  const lastSurprise = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     // The language is set before React draws the state it came with, so a change shows at once.
     const show = (next: AppState): void => {
       document.documentElement.lang = setLanguage(next.settings.language, next.systemLanguage)
+      if (!seeded.current) {
+        seeded.current = true
+        const seed = seedFilter(next.settings.library, null, next.settings.savedFilters)
+        firstShelf.current = seed.shelf
+        setFilter(seed)
+      }
       setState(next)
     }
     const offState = window.obsidian.onState(show)
     const offTasks = window.obsidian.onTasks(setTasks)
     const offNotice = window.obsidian.onNotice((text) => setNotices((all) => (all.includes(text) ? all : [...all, text])))
-    void window.obsidian.getState().then(show)
+    const offOpenGame = window.obsidian.onOpenGame((id) => {
+      returnTo.current = null
+      setOpenId(id)
+    })
+    window.obsidian.getState().then((first) => {
+      show(first)
+      if (!first.settings.welcomed) setOverlay('welcome')
+    }).catch((err: unknown) => setBroken({ error: err }))
     void window.obsidian.getTasks().then(setTasks)
+    const offBig = window.obsidian.onFullScreenChange(setBig)
+    void window.obsidian.isFullScreen().then(setBig)
+    const offPalette = window.obsidian.onOpenPalette(() => {
+      if (!covering()) setOverlay('palette')
+    })
     return () => {
       offState()
       offTasks()
       offNotice()
+      offOpenGame()
+      offBig()
+      offPalette()
     }
   }, [])
+
+  useKeptView(filter, state?.settings.library, (err) => setError(errorText(err)))
+
+  // The first scan has to finish before a collection can be missed, and a store that can't be read may hold its games.
+  useEffect(() => {
+    const first = firstShelf.current
+    if (!state || first === null || state.scanning || Object.keys(state.scanErrors).length) return
+    firstShelf.current = null
+    const known = knownShelf(first, state.games.flatMap((g) => g.collections), state.settings.savedFilters)
+    setFilter((f) => (f.shelf === first && known !== first ? { ...f, shelf: known } : f))
+  }, [state])
+
+  useEffect(() => {
+    if (page !== 'library' || openId) setSelection(null)
+  }, [page, openId])
 
   useEffect(() => {
     if (state) document.documentElement.dataset['theme'] = state.settings.theme
   }, [state?.settings.theme])
+
+  useEffect(() => {
+    if (nextShelf === null) return
+    // Unless something else has been clicked since.
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-shelf="${CSS.escape(nextShelf)}"]`)?.focus()
+    setNextShelf(null)
+  }, [nextShelf])
 
   const attempt = useCallback<Attempt>(async (action) => {
     setError(null) // Not once it is done: a slow action would then clear errors that came up meanwhile.
@@ -65,21 +152,55 @@ export function App(): ReactNode {
     }
   }, [])
 
+  const notice = useCallback((text: string) => setDone((last) => ({ id: (last?.id ?? 0) + 1, text })), [])
+  const clearDone = useCallback(() => setDone(null), [])
+
+  const closeCollection = useCallback(() => setCollection((c) => (c?.step === 'menu' ? null : c)), [])
+  const closeSmart = useCallback(() => setSmart((s) => (s?.step === 'menu' ? null : s)), [])
+
   const back = useCallback(() => {
     if (overlay) setOverlay(null)
+    else if (selection) setSelection(null)
     else setOpenId(null)
-  }, [overlay])
-  useDirectionalInput(back)
+  }, [overlay, selection])
+  const run = (action: ShortcutId | PageAction): void => {
+    if (!state) return // Nothing below exists yet.
+    const reachable = PAGES.find((p) => action === `page-${p}`)
+    if (reachable) go(reachable)
+    else if (action === 'preferences') go('settings')
+    else if (action === 'palette') setOverlay((o) => (o === 'palette' ? null : 'palette'))
+    else if (action === 'help') setOverlay((o) => (o === 'help' ? null : 'help'))
+    else if (action === 'refresh') void (state.scanning || attempt(() => window.obsidian.refresh()))
+    else if (action === 'fullscreen') toggleBig()
+    else if (action === 'search') {
+      flushSync(() => go('library')) // The box may be on a page that isn't drawn yet.
+      document.querySelector<HTMLInputElement>('.search input')?.select()
+    } else if (action === 'play') {
+      if (!pressOnCover('.play-btn') && open?.installed && !open.setupPending && !state.running[open.id]) void attempt(() => window.obsidian.launch(open.id))
+    } else if (action === 'favorite') {
+      if (!pressOnCover('.star-btn') && open) void attempt(() => window.obsidian.patchGame(open.id, { favorite: !open.favorite }))
+    } else {
+      const step = action === 'next' ? 1 : PAGES.length - 1
+      flushSync(() => go(PAGES[(PAGES.indexOf(page) + step) % PAGES.length]!))
+      // What had the focus has gone. Moving on from the sidebar beats starting at the title bar.
+      document.querySelector<HTMLElement>('.side [aria-current]')?.focus()
+    }
+  }
+  const latestRun = useRef(run)
+  useEffect(() => {
+    latestRun.current = run
+  })
+  const onPadAction = useCallback((action: PageAction) => latestRun.current(action), [])
+  useDirectionalInput(back, onPadAction, setPadUsed)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+      const shortcut = e.defaultPrevented ? null : matchShortcut(e, isTyping(e.target))
+      if (shortcut) {
         e.preventDefault()
-        // Any other dialog may hold something half filled in, so it has to be closed first.
-        const dialog = document.querySelector('dialog[open]')
-        if (e.repeat || (dialog && !dialog.matches('.palette'))) return
-        setOverlay((o) => (o === 'palette' ? null : 'palette'))
-      } else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) back()
+        if (mayRun(shortcut, e, covering())) latestRun.current(shortcut)
+        // An open list of choices closes by itself.
+      } else if (e.key === 'Escape' && !document.querySelector('dialog[open], select:open')) back()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -90,21 +211,72 @@ export function App(): ReactNode {
     [state?.games]
   )
 
-  if (!state) return null
+  const copies = useMemo(() => copiesOf(state?.games ?? []), [state?.games])
+
+  if (!state) return broken && <CrashScreen error={broken.error} />
   const open = state.games.find((g) => g.id === openId)
   const go = (p: Page): void => {
     returnTo.current = null
     setPage(p)
     setOpenId(null)
   }
+  /** The second half of a double click on a game lands on the page it opened, on whatever is there. */
+  const dropDoubleClick = (e: MouseEvent): void => {
+    if (!open || e.detail < 2 || performance.now() - openedAt.current > DOUBLE_CLICK_MS) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
   const showShelf = (shelf: string): void => {
-    setFilter((f) => ({ ...f, shelf }))
+    // A shelf made from filters starts with none in the bar, which would narrow it down further.
+    setFilter((f) => ({ ...f, ...(shelf.startsWith('s:') ? NO_FILTERS : {}), shelf }))
     go('library')
+  }
+  const toggleBig = (): void => void attempt(() => window.obsidian.windowControl('fullscreen'))
+  /** However it closes, the welcome doesn't come back by itself. */
+  const leaveWelcome = (): void => {
+    setOverlay(null)
+    if (!state.settings.welcomed) void attempt(() => window.obsidian.updateSettings({ welcomed: true }))
   }
   const openGame = (g: Game): void => {
     setOverlay(null)
-    if (page === 'library' && !open) returnTo.current = { scrollTop: main.current?.scrollTop ?? 0, gameId: g.id }
+    openedAt.current = performance.now()
+    if (!open) returnTo.current = { scrollTop: main.current?.scrollTop ?? 0, gameId: g.id }
     setOpenId(g.id)
+  }
+  /** Follows the collection that is showing when it changes its name, or is gone. */
+  const followShelf = (from: string, to: string): void => {
+    setFilter((f) => (f.shelf === from ? { ...f, shelf: to } : f))
+    setNextShelf(to)
+  }
+  const { savedFilters } = state.settings
+  /** These go together with the collection. */
+  const basedOn = (name: string): SavedFilter[] => savedFilters.filter((s) => s.collection === name)
+  const deleteCollection = (name: string): void => {
+    const shelves = basedOn(name).map((s) => `s:${s.id}`)
+    void attempt(() => window.obsidian.deleteCollection(name)).then((ok) => {
+      if (!ok) return
+      followShelf(`c:${name}`, 'all')
+      setFilter((f) => (shelves.includes(f.shelf) ? { ...f, shelf: 'all' } : f))
+    })
+  }
+  const saveShelves = (list: SavedFilter[]): Promise<void> => window.obsidian.updateSettings({ savedFilters: list })
+  const addShelf = async (name: string): Promise<void> => {
+    const { query, store, installed, genre, status, duplicates, shelf } = filter
+    const id = crypto.randomUUID()
+    await saveShelves([...savedFilters, {
+      id, name, query: query.trim(), store, installed, genre, status, duplicates,
+      collection: shelf.startsWith('c:') ? shelf.slice(2) : '', favorites: shelf === 'favorites'
+    }])
+    showShelf(`s:${id}`)
+    setNextShelf(`s:${id}`)
+  }
+  const deleteShelf = (id: string): void =>
+    void attempt(() => saveShelves(savedFilters.filter((s) => s.id !== id))).then((ok) => ok && followShelf(`s:${id}`, 'all'))
+  const surprise = (shown: Game[]): void => {
+    const game = pickRandom(shown, lastSurprise.current, Math.random, state.running)
+    if (!game) return
+    lastSurprise.current = game.id
+    openGame(game)
   }
   const message = error ?? notices[0] // What was just clicked comes first. The notices wait behind it.
   const pending = tasks.filter((t) => t.status === 'queued' || t.status === 'running').length
@@ -115,22 +287,50 @@ export function App(): ReactNode {
     </button>
   )
   const shelf = (id: string, icon: ReactNode, label: string): ReactNode => (
-    <button key={id} className="nav" aria-current={page === 'library' && filter.shelf === id ? 'page' : undefined} onClick={() => showShelf(id)}>
+    <button key={id} className="nav" data-shelf={id} aria-current={page === 'library' && filter.shelf === id ? 'page' : undefined} onClick={() => showShelf(id)}>
       {icon}<span>{label}</span>
     </button>
   )
+  const collectionShelf = (name: string): ReactNode => {
+    const options = (e: MouseEvent): void => {
+      e.preventDefault()
+      setCollection({ name, ...menuSpot(e), step: 'menu' })
+    }
+    return (
+      <div key={`c:${name}`} className="shelf" onContextMenu={options}>
+        {shelf(`c:${name}`, <Tag />, name)}
+        <button className="shelf-more" aria-haspopup="menu" aria-label={t('collection.options', { name })} onClick={options}><Ellipsis /></button>
+      </div>
+    )
+  }
+
+  const smartShelf = ({ id, name }: SavedFilter): ReactNode => {
+    const options = (e: MouseEvent): void => {
+      e.preventDefault()
+      setSmart({ id, ...menuSpot(e), step: 'menu' })
+    }
+    return (
+      <div key={`s:${id}`} className="shelf" onContextMenu={options}>
+        {shelf(`s:${id}`, <ListFilter />, name)}
+        <button className="shelf-more" aria-haspopup="menu" aria-label={t('collection.options', { name })} onClick={options}><Ellipsis /></button>
+      </div>
+    )
+  }
+  const smartNow = smart && savedFilters.find((s) => s.id === smart.id)
 
   return (
-    <AttemptContext value={attempt}>
-      <div className="shell">
-        <TitleBar />
+    <AttemptContext value={attempt}><NoticeContext value={notice}>
+      <div className="shell" data-big={big || undefined}>
+        {!big && <TitleBar />}
         <aside className="side">
+          {big && <button className="nav big-exit" onClick={toggleBig}><Minimize /><span>{t('big.exit')}</span></button>}
           <Icon name="logo" className="brand" label="Obsidian" />
           <small className="nav-label">{t('nav.library')}</small>
           <nav aria-label={t('nav.library')}>
             {shelf('all', <Icon name="library" />, t('nav.allGames'))}
             {shelf('favorites', <Icon name="favorite" />, t('nav.favorites'))}
-            {collections.map((c) => shelf(`c:${c}`, <Tag />, c))}
+            {collections.map(collectionShelf)}
+            {savedFilters.map(smartShelf)}
             {(filter.shelf === 'hidden' || state.games.some((g) => g.hidden)) &&
               shelf('hidden', filter.shelf === 'hidden' ? <Eye /> : <EyeOff />, t('nav.hidden'))}
           </nav>
@@ -139,6 +339,7 @@ export function App(): ReactNode {
             {nav('shops', <Icon name="store" />, t('nav.shops'))}
             {nav('downloads', <Icon name="downloads" />, t('nav.downloads'), pending)}
             {nav('storage', <HardDrive />, t('nav.storage'))}
+            {nav('stats', <ChartColumn />, t('nav.stats'))}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'))}
             <div className="nav-sep" />
@@ -147,37 +348,104 @@ export function App(): ReactNode {
             <button className="nav" disabled={state.scanning} onClick={() => void attempt(() => window.obsidian.refresh())}>
               <Icon name="refresh" className={state.scanning ? 'spin' : ''} /><span>{state.scanning ? t('nav.refreshing') : t('nav.refresh')}</span>
             </button>
+            {!big && <button className="nav" onClick={toggleBig}><Maximize /><span>{t('big.enter')}</span></button>}
           </nav>
         </aside>
 
-        <main ref={main} key={open ? `game-${open.id}` : page}>
+        <main ref={main} key={open ? `game-${open.id}` : page} onClickCapture={dropDoubleClick}>
           {open ? (
-            <Detail game={open} state={state} task={tasks.find((t) => t.gameId === open.id)} collections={collections} onBack={() => setOpenId(null)} />
+            <Detail game={open} state={state} task={tasks.find((t) => t.gameId === open.id)} collections={collections} copies={copies} onOpen={openGame} onBack={() => setOpenId(null)} onSettings={() => go('settings')} />
           ) : page === 'library' ? (
-            <LibraryPage state={state} filter={filter} setFilter={setFilter} returnTo={returnTo.current} onOpen={openGame} onSearch={() => setOverlay('palette')} onAdd={() => setOverlay('add')} />
+            <LibraryPage state={state} tasks={tasks} filter={filter} setFilter={setFilter} returnTo={returnTo.current} onOpen={openGame} onSearch={() => setOverlay('palette')} onAdd={() => setOverlay('add')} collections={collections} copies={copies} selection={selection} setSelection={setSelection} onAccounts={() => go('accounts')} onImport={() => setOverlay('import')} onSurprise={surprise} onSaveShelf={addShelf} />
           ) : page === 'shops' ? (
-            <ShopPage shop={shop} onShop={setShop} covered={overlay !== null} />
+            <ShopPage shop={shop} onShop={setShop} covered={overlay !== null || collection !== null || smart !== null} />
           ) : page === 'downloads' ? (
-            <DownloadsPage tasks={tasks} games={state.games} />
+            <DownloadsPage tasks={tasks} games={state.games} running={state.running} />
           ) : page === 'storage' ? (
-            <StoragePage state={state} onOpen={openGame} />
+            <StoragePage state={state} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'stats' ? (
+            <StatsPage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
           ) : (
-            <SettingsPage state={state} />
+            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} />
           )}
         </main>
+        {padUsed && <PadHints selecting={selection !== null} />}
 
-        {message && (
-          <div className="toast" role="alert">
-            <span>{message}</span>
-            <button className="btn small" onClick={() => (error ? setError(null) : setNotices((all) => all.slice(1)))}>{t('app.dismiss')}</button>
-          </div>
+        <div className="toasts">
+          {/* Always there, as screen readers only read out changes to something they already know. */}
+          <div role="status">{done && <Notice key={done.id} text={done.text} onDone={clearDone} />}</div>
+          {message && (
+            <div className="toast" role="alert">
+              <span>{message}</span>
+              <button className="btn small" onClick={() => (error ? setError(null) : setNotices((all) => all.slice(1)))}>{t('app.dismiss')}</button>
+            </div>
+          )}
+        </div>
+        {collection?.step === 'menu' && (
+          <Menu x={collection.x} y={collection.y} label={collection.name} onClose={closeCollection}>
+            <button role="menuitem" onClick={() => setCollection({ ...collection, step: 'rename' })}>{t('collection.rename')}</button>
+            <button role="menuitem" onClick={() => setCollection({ ...collection, step: 'delete' })}>{t('collection.delete')}</button>
+          </Menu>
+        )}
+        {collection?.step === 'rename' && (
+          <RenameCollection
+            name={collection.name}
+            collections={collections}
+            onRenamed={(to) => followShelf(`c:${collection.name}`, `c:${to}`)}
+            onClose={() => setCollection(null)}
+          />
+        )}
+        {collection?.step === 'delete' && (
+          <Confirm
+            title={t('collection.deleteTitle', { name: collection.name })}
+            body={[
+              t('collection.deleteBody'),
+              basedOn(collection.name).length > 0 && t('collection.deleteSmart', { names: basedOn(collection.name).map((s) => s.name).join(', ') })
+            ].filter(Boolean).join(' ')}
+            action={t('collection.delete')}
+            onConfirm={() => deleteCollection(collection.name)}
+            onClose={() => setCollection(null)}
+          />
+        )}
+        {smart?.step === 'menu' && smartNow && (
+          <Menu x={smart.x} y={smart.y} label={smartNow.name} onClose={closeSmart}>
+            <button role="menuitem" onClick={() => setSmart({ ...smart, step: 'rename' })}>{t('smart.rename')}</button>
+            <button role="menuitem" onClick={() => setSmart({ ...smart, step: 'delete' })}>{t('smart.delete')}</button>
+          </Menu>
+        )}
+        {smart?.step === 'rename' && smartNow && (
+          <NameShelf
+            title={t('collection.renameTitle', { name: smartNow.name })}
+            name={smartNow.name}
+            action={t('smart.rename')}
+            onSave={(name) => saveShelves(savedFilters.map((s) => (s.id === smart.id ? { ...s, name } : s)))}
+            onClose={() => setSmart(null)}
+          />
+        )}
+        {smart?.step === 'delete' && smartNow && (
+          <Confirm
+            title={t('smart.deleteTitle', { name: smartNow.name })}
+            body={t('smart.deleteBody')}
+            action={t('smart.delete')}
+            onConfirm={() => deleteShelf(smart.id)}
+            onClose={() => setSmart(null)}
+          />
         )}
         {overlay === 'palette' && <Palette state={state} onOpen={openGame} onClose={() => setOverlay(null)} />}
+        {overlay === 'help' && <KeysDialog onClose={() => setOverlay(null)} />}
+        {overlay === 'welcome' && (
+          <Welcome
+            state={state}
+            onClose={leaveWelcome}
+            onAccounts={() => { leaveWelcome(); go('accounts') }}
+            onImport={() => { leaveWelcome(); setOverlay('import') }}
+          />
+        )}
         {overlay === 'add' && <AddGame onClose={() => setOverlay(null)} onAdded={(id) => { returnTo.current = null; setOverlay(null); setOpenId(id) }} />}
-        {overlay === 'import' && <ImportGames onClose={() => setOverlay(null)} onImported={() => { setOverlay(null); void window.obsidian.refresh() }} />}
+        {overlay === 'import' && <ImportGames onClose={() => setOverlay(null)} onImported={(count) => { setOverlay(null); notice(count ? t('notice.imported', { count }) : t('import.nothingNew')); void window.obsidian.refresh() }} />}
       </div>
-    </AttemptContext>
+    </NoticeContext></AttemptContext>
   )
 }

@@ -2,12 +2,29 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstallOptions } from '../src/shared/types'
 import { extractGogCode, parseProgress } from '../src/main/parse'
 import type { SetupStep } from '../src/main/elevate'
 import { Gog, gogLaunchTarget } from '../src/main/stores/gog'
 import { sameLanguage } from '../src/main/stores/gog-setup'
+
+/** Lets a test pretend that a folder is on another drive, and act while files are copied there. */
+const fake = vi.hoisted(() => ({ otherDrive: '', onCopy: (): void => {} }))
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    rename: async (from: string, to: string) => {
+      if (fake.otherDrive && from.startsWith(fake.otherDrive) !== to.startsWith(fake.otherDrive)) throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' })
+      return real.rename(from, to)
+    },
+    copyFile: async (from: string, to: string, mode?: number) => {
+      await real.copyFile(from, to, mode)
+      fake.onCopy()
+    }
+  }
+})
 
 const CODE = 'abcdefghijklmnop_-1234'
 let dir: string
@@ -590,6 +607,21 @@ describe('GOG jobs', () => {
     await gog.move('1', other)
     expect((await gog.scan())[0]).toMatchObject({ installed: true, installPath: join(other, 'Title One'), setupPending: true })
     expect(existsSync(path)).toBe(false)
+  })
+
+  it('stops a move to another drive when it is paused, and leaves the game where it was', async () => {
+    const path = await install()
+    const other = join(games, 'other')
+    const stop = new AbortController()
+    Object.assign(fake, { otherDrive: other, onCopy: () => stop.abort() })
+    try {
+      await expect(gog.move('1', other, stop.signal)).rejects.toThrow(/abort/i)
+    } finally {
+      Object.assign(fake, { otherDrive: '', onCopy: () => {} })
+    }
+    expect(readdirSync(other)).toEqual([])
+    expect((await gog.scan())[0]!.installPath).toBe(path)
+    expect(existsSync(join(path, 'goggame-1.info'))).toBe(true)
   })
 
   it('keeps the record when a game cannot be moved', async () => {

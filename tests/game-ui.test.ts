@@ -1,13 +1,26 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import type { Game, Task } from '../src/shared/types'
+import { DEFAULT_VIEW } from '../src/shared/library-view'
+import type { AppState, Game, SaveBackup, Task } from '../src/shared/types'
+import { ContextMenu } from '../src/renderer/src/ContextMenu'
+import { Grid, ListHead } from '../src/renderer/src/LibraryPage'
+import { menuPlace, nextItem } from '../src/renderer/src/Menu'
+import { PadHints } from '../src/renderer/src/PadHints'
+import { SelectBar } from '../src/renderer/src/SelectBar'
 import { formatReleased, primaryAction, primaryLocked, savesConflict, uninstallLabel, type PrimaryAction } from '../src/renderer/src/Detail'
+import { changedDetails, dayText, draftOf, readDay } from '../src/renderer/src/EditDetails'
+import { Notes, Rating } from '../src/renderer/src/Notes'
+import { CrashScreen, crashDetails } from '../src/renderer/src/ErrorBoundary'
 import { canPause } from '../src/renderer/src/pages'
+import { folderSize } from '../src/renderer/src/Saves'
+import { BackupList } from '../src/renderer/src/SavesDialog'
 import { cleanOptions, envProblem, takesArgs } from '../src/renderer/src/GameOptions'
 import { defaultLanguage, installOptions, languageName, parentFolder, totalSize } from '../src/renderer/src/InstallDialog'
 
 const game = (extra: Partial<Game> = {}): Game => ({
   id: 'x', store: 'steam', appId: 'x', title: 'X', installed: true, favorite: false, hidden: false,
-  collections: [], args: '', options: {}, firstSeen: 0, lastPlayed: 0, playtimeMin: 0, ...extra
+  collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, ...extra
 })
 
 it('starts with the interface language, then a close relative, then English', () => {
@@ -128,4 +141,172 @@ it('shows a release day without shifting it, and nothing when unknown', () => {
   expect(start).toBe('Dec 10, 2020')
   expect(formatReleased(undefined)).toBeNull()
   expect(formatReleased(0)).toBeNull()
+})
+
+it('keeps a day the same day in every time zone', () => {
+  const before = process.env['TZ']
+  try {
+    for (const zone of ['Pacific/Kiritimati', 'UTC', 'Pacific/Pago_Pago']) {
+      process.env['TZ'] = zone
+      expect(new Date(2020, 0, 1).getTimezoneOffset()).toBe({ 'Pacific/Kiritimati': -840, UTC: 0 }[zone] ?? 660)
+      for (const day of ['1950-01-01', '1970-01-01', '2020-02-29', '2100-12-31']) {
+        const time = readDay(day)!
+        expect(time % 86_400_000 + 0).toBe(0)
+        expect(dayText(time), zone).toBe(day)
+      }
+      expect(formatReleased(readDay('2020-12-10')!)).toBe('Dec 10, 2020')
+    }
+  } finally {
+    if (before === undefined) delete process.env['TZ']
+    else process.env['TZ'] = before
+  }
+  expect(readDay('')).toBeNull()
+  for (const bad of ['2021-02-30', '1949-12-31', '2101-01-01', 'soon']) expect(readDay(bad)).toBeUndefined()
+  expect(dayText(Date.UTC(2020, 0, 1, 15))).toBe('2020-01-01') // Some stores give a time as well.
+  expect(formatReleased(0, true)).toBe('Jan 1, 1970')
+})
+
+it('saves only the details that were changed', () => {
+  const store = draftOf(game({ developer: 'Dev ', description: 'One\r\nTwo', genres: ['RPG', 'rpg'], releasedAt: Date.UTC(2020, 0, 1, 15) }))
+  expect(changedDetails(store, { ...store, description: 'One\nTwo' })).toEqual({})
+  // Stores write 0 when they don't know. From the user it is a day.
+  expect(draftOf(game({ releasedAt: 0 })).released).toBe('')
+  expect(draftOf(game({ releasedAt: 0, custom: ['releasedAt'] })).released).toBe('1970-01-01')
+  expect(changedDetails(store, { ...store, genres: ['RPG', ' Puzzle'] })).toEqual({ genres: ['RPG', 'Puzzle'] })
+  expect(changedDetails(store, { developer: '', released: '', genres: [], description: '' }))
+    .toEqual({ developer: '', releasedAt: null, genres: [], description: '' })
+})
+
+it('shows notes as plain text', () => {
+  const html = renderToStaticMarkup(createElement(Notes, { game: game({ notes: '</textarea><img src=x onerror=alert(1)>' }) }))
+  expect(html).toContain('&lt;/textarea&gt;&lt;img src=x')
+  expect(html).not.toContain('<img')
+})
+
+it('offers a rating as one choice of six', () => {
+  const html = renderToStaticMarkup(createElement(Rating, { value: 3, onChange: () => {} }))
+  const inputs = html.match(/<input[^>]*>/g)!
+  expect(inputs).toHaveLength(6)
+  expect(inputs.map((i) => i.includes('checked'))).toEqual([false, false, true, false, false, false])
+  expect(html).toContain('aria-label="1 star"')
+  expect(html).toContain('No rating')
+})
+
+it('lists backups in the order given, and marks those made before a restore', () => {
+  const backup = (id: string, day: number, over: Partial<SaveBackup> = {}): SaveBackup =>
+    ({ id, at: Date.UTC(2026, 0, day, 12), files: 2, bytes: 3 * 1024 ** 2, beforeRestore: false, ...over })
+  const html = renderToStaticMarkup(createElement(BackupList, {
+    backups: [backup('c', 3, { files: 1 }), backup('b', 2, { beforeRestore: true }), backup('a', 1)], chosen: 'b', onChoose: () => {}
+  }))
+  const rows = html.split('<label').slice(1)
+  expect(rows.map((row) => /Jan (\d)/.exec(row)?.[1])).toEqual(['3', '2', '1'])
+  expect(rows.map((row) => row.includes('Before a restore'))).toEqual([false, true, false])
+  expect(rows.map((row) => row.includes('checked'))).toEqual([false, true, false])
+  expect(rows[0]).toMatch(/3(\.0)? MB in 1 file</)
+  expect(rows[2]).toMatch(/in 2 files</)
+})
+
+it('says when a folder was too big to measure', () => {
+  expect(folderSize({ bytes: 5 * 1024 ** 3, files: 9, tooBig: true })).toMatch(/^More than 5(\.0)? GB$/)
+})
+
+const drawn = (view: 'grid' | 'list', games: Game[], selection: Set<string> | null = null): string =>
+  renderToStaticMarkup(createElement(Grid, {
+    view, games, state: { running: { open: 'running' }, settings: { coverSize: 168, library: DEFAULT_VIEW } } as unknown as AppState, returnTo: null, selection,
+    onPress: () => {}, onMenu: () => {}, onFocus: () => {}
+  }))
+
+it('draws covers and rows without a button inside a button, each with a name', () => {
+  const games = [game({ favorite: true }), game({ id: 'open', title: 'Y', installed: false })]
+  for (const view of ['grid', 'list'] as const) {
+    const html = drawn(view, games)
+    let depth = 0
+    for (const [tag] of html.matchAll(/<\/?button/g)) {
+      depth += tag === '<button' ? 1 : -1
+      expect(depth).toBeLessThanOrEqual(1)
+    }
+    expect(html).not.toContain('role="button"')
+    const small = html.match(/<button[^>]*(star|play)-btn[^>]*>/g)!
+    expect(small).toHaveLength(3)
+    for (const tag of small) expect(tag).toMatch(/tabindex="-1".*aria-label="(Play|Favourite|Remove favourite)"|aria-label="(Play|Favourite|Remove favourite)".*tabindex="-1"/i)
+    expect(html).toContain('aria-label="X, Steam, Favourite')
+    expect(html).toContain('aria-label="Y, Steam, not installed, Playing')
+    expect(html).not.toContain('aria-pressed')
+  }
+  // While games are selected a click can't start one.
+  const html = drawn('grid', games, new Set(['x']))
+  expect(html).not.toMatch(/(star|play)-btn/)
+  expect(html.match(/aria-pressed="\w+"/g)).toEqual(['aria-pressed="true"', 'aria-pressed="false"'])
+})
+
+it('says in the headings of the list which order is on', () => {
+  const head = (reversed: boolean): string[] =>
+    renderToStaticMarkup(createElement(ListHead, { filter: { sort: 'size', reversed }, onSort: () => {} })).match(/<button[^>]*>/g)!
+  expect(head(false)).toHaveLength(5)
+  expect(head(false).filter((tag) => tag.includes('aria-pressed="true"'))).toEqual([expect.stringContaining('aria-label="Size, Normal order"')])
+  expect(head(true).filter((tag) => tag.includes('aria-label'))).toEqual([expect.stringContaining('aria-label="Size, Reversed order"')])
+})
+
+it('moves through a menu by arrows, ends and first letters', () => {
+  const labels = ['Play', 'Details', 'Hide', 'Play status…']
+  const from = (at: number, ...keys: string[]): number[] => keys.map((key) => nextItem(labels, at, key))
+  expect(from(0, 'ArrowDown', 'ArrowUp', 'Home', 'End')).toEqual([1, 3, 0, 3])
+  expect(from(3, 'ArrowDown')).toEqual([0])
+  expect(from(-1, 'ArrowDown', 'ArrowUp')).toEqual([0, 3])
+  expect(from(0, 'p', 'P', 'h', 'x', ' ', 'Enter', 'ArrowLeft')).toEqual([3, 3, 2, -1, -1, -1, -1])
+  expect(from(3, 'p')).toEqual([0])
+  expect(nextItem([], -1, 'ArrowDown')).toBe(-1)
+})
+
+it('keeps a menu on the screen', () => {
+  expect(menuPlace(100, 200, 1000)).toBe(100)
+  expect(menuPlace(900, 200, 1000)).toBe(700)
+  expect(menuPlace(1300, 200, 1000)).toBe(800) // Asked for under a cover that ends below the window.
+  expect(menuPlace(-50, 200, 1000)).toBe(0)
+  expect(menuPlace(100, 200, 150)).toBe(0)
+})
+
+it('offers in the menu of a game what can be done with it', () => {
+  const items = (extra: Partial<Game>, running = false): string[] => {
+    const nothing = (): void => {}
+    const html = renderToStaticMarkup(createElement(ContextMenu, {
+      game: game(extra), running, locked: false, x: 0, y: 0, onOpen: nothing, onUninstall: nothing, onStop: nothing, onCollections: nothing, onStatus: nothing, onClose: nothing
+    }))
+    expect(html).toContain('aria-label="Options for X"')
+    return [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]!)
+  }
+  const always = ['Details', 'Favourite', 'Hide', 'Collections…', 'Play status…']
+  expect(items({})).toEqual(['Play', ...always, 'Store page', 'Create desktop shortcut', 'Uninstall in store app'])
+  expect(items({ installed: false })).toEqual([...always, 'Store page'])
+  expect(items({ store: 'manual', installPath: 'C:\\X' })).toEqual(['Play', ...always, 'Open folder', 'Create desktop shortcut', 'Remove from Obsidian'])
+  expect(items({}, true).slice(0, 3)).toEqual(['Playing', 'Stop', 'Details'])
+  expect(items({ store: 'epic', helper: 'legendary', updateAvailable: true }).slice(-3)).toEqual(['Create desktop shortcut', 'Update', 'Uninstall'])
+})
+
+it('hints only at gamepad buttons that do something', () => {
+  const buttons = (selecting: boolean): string[] =>
+    [...renderToStaticMarkup(createElement(PadHints, { selecting })).matchAll(/<kbd>([^<]*)</g)].map((m) => m[1]!)
+  expect(buttons(false)).toEqual(['A', 'B', 'X', 'Y', 'Start', 'View', 'LB RB'])
+  expect(buttons(true)).toEqual(['A', 'B', 'Start', 'View', 'LB RB'])
+})
+
+it('turns off what does nothing for the selected games', () => {
+  const off = (chosen: Game[], hidden = false): string[] => {
+    const nothing = (): void => {}
+    const html = renderToStaticMarkup(createElement(SelectBar, { chosen, shown: 2, collections: ['A', 'B'], hidden, onAll: nothing, onNone: nothing, onDone: nothing }))
+    expect(html).toContain('role="toolbar"')
+    expect(html).toContain(hidden ? '>Unhide<' : '>Hide<')
+    return [...html.matchAll(/<button[^>]*disabled=""[^>]*>([^<]*)</g)].map((m) => m[1]!)
+  }
+  expect(off([])).toEqual(['Add to favourites', 'Remove from favourites', 'Hide', 'Set play status', 'Add to collection', 'Remove from collection', 'Clear selection'])
+  expect(off([game({ collections: ['A'] })], true)).toEqual(['Remove from favourites'])
+  expect(off([game({ favorite: true }), game()])).toEqual(['Remove from collection', 'Select all'])
+})
+
+it('shows a page that works on its own after a crash', () => {
+  const html = renderToStaticMarkup(createElement(CrashScreen, { error: new Error('boom') }))
+  for (const text of ['Obsidian ran into a problem', 'Reload', 'Copy details', 'aria-label="Minimize"', 'aria-label="Close"']) expect(html).toContain(text)
+  expect(html).not.toContain('boom')
+  expect(crashDetails(new Error('boom'))).toMatch(/Error: boom\n\s+at /)
+  expect(crashDetails('odd')).toBe('odd')
 })

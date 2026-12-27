@@ -1,11 +1,14 @@
 import { app, Menu, nativeImage, nativeTheme, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import { existsSync, writeFileSync } from 'node:fs'
+import { t } from '../shared/i18n'
 import type { Game } from '../shared/types'
 
 /** Tells an Obsidian that Windows started from one the user opened. */
 export const HIDDEN_ARG = '--hidden'
 
 const RECENT_COUNT = 5
+/** Windows cuts the text off at 127. */
+const TOOLTIP_MAX = 120
 
 type RecentGame = Pick<Game, 'id' | 'title'>
 
@@ -31,7 +34,7 @@ export interface TrayOptions {
 export function trayMenu(opts: Omit<TrayOptions, 'icon'>): MenuItemConstructorOptions[] {
   const games = opts.recent().slice(0, RECENT_COUNT)
   return [
-    { label: 'Open Obsidian', click: () => opts.onOpen() },
+    { label: t('tray.open'), click: () => opts.onOpen() },
     { type: 'separator' },
     ...games.map((g): MenuItemConstructorOptions => ({
       // A single & marks a shortcut key in Windows menus.
@@ -39,7 +42,7 @@ export function trayMenu(opts: Omit<TrayOptions, 'icon'>): MenuItemConstructorOp
       click: () => opts.onLaunch(g.id)
     })),
     ...(games.length ? [{ type: 'separator' } as const] : []),
-    { label: 'Quit', click: () => opts.onQuit() }
+    { label: t('tray.quit'), click: () => opts.onQuit() }
   ]
 }
 
@@ -86,6 +89,8 @@ export interface TrayControlOptions extends TrayOptions {
 export class TrayControl {
   private tray: Tray | null = null
   private quitting = false
+  /** What the icon says when pointed at, while there is a job. */
+  private status = ''
 
   constructor(private readonly opts: TrayControlOptions) {
     nativeTheme.on('updated', () => this.tray?.setImage(iconNow(this.opts)))
@@ -102,6 +107,7 @@ export class TrayControl {
     if (closeToTray) {
       try {
         this.tray = createTray(this.opts)
+        if (this.status) this.setStatus(this.status) // A job was running before there was an icon.
       } catch (err) {
         // Closing the window then quits as usual, which beats hiding it with no way back.
         console.error('Could not create the tray icon:', err)
@@ -110,6 +116,12 @@ export class TrayControl {
       this.tray?.destroy()
       this.tray = null
     }
+  }
+
+  /** Says what Obsidian is doing. With '' the icon goes back to its name. */
+  setStatus(text: string): void {
+    this.status = text
+    this.tray?.setToolTip([...(text || 'Obsidian')].slice(0, TOOLTIP_MAX).join(''))
   }
 
   /** Makes closing this window hide it for as long as there is a tray icon. */
@@ -131,8 +143,8 @@ export class TrayControl {
   private explainOnce(tray: Tray): void {
     if (existsSync(this.opts.hintFile)) return
     tray.displayBalloon({
-      title: 'Obsidian is still running',
-      content: 'Find it in the notification area, by the clock. To close it fully, right-click its icon and choose Quit.',
+      title: t('tray.hintTitle'),
+      content: t('tray.hintBody'),
       iconType: 'info'
     })
     try {

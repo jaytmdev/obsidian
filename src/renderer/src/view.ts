@@ -1,55 +1,73 @@
 /** Formatting, sorting and filtering for the interface. Pure functions only. */
-import type { Game, StoreId, ViewBounds } from '../../shared/types'
+import { dayKey, splitByDay } from '../../shared/days'
+import { DEFAULT_VIEW, FILTER_TEXT_MAX } from '../../shared/library-view'
+import {
+  STORE_NAMES, type Game, type History, type LibraryView, type SavedFilter, type SortId, type StoreId, type ViewBounds
+} from '../../shared/types'
 import { formatNumber, perLanguage, t } from './i18n'
 
-export const SORTS = ['recent', 'title', 'added', 'updated', 'playtime', 'size', 'released'] as const
-export type SortId = (typeof SORTS)[number]
-
-export interface Filter {
+export interface Filter extends LibraryView {
   query: string
-  store: StoreId | 'all'
-  installed: 'any' | 'yes' | 'no'
-  /** A genre as listed by genresOf, or '' for any. */
-  genre: string
-  /** '' for any, a year such as '1998', or a decade such as '1990s'. */
-  released: string
-  sort: SortId
-  /** 'all', 'favorites', 'hidden' or 'c:<collection>' */
-  shelf: string
 }
+/** The part that narrows a list down. The bar has one, and so does a shelf made from filters. */
+type Criteria = Pick<Filter, 'query' | 'store' | 'installed' | 'genre' | 'status' | 'duplicates'>
 
 /** What "Clear filters" goes back to. The shelf and the sort order are not filters. */
-export const NO_FILTERS = { query: '', store: 'all', installed: 'any', genre: '', released: '' } as const
+export const NO_FILTERS = { query: '', store: 'all', installed: 'any', genre: '', status: '', duplicates: false } as const
 
-export const isFiltered = (f: Filter): boolean =>
-  !!f.query.trim() || f.store !== 'all' || f.installed !== 'any' || !!f.genre || !!f.released
+export const isFiltered = (f: Criteria): boolean =>
+  !!f.query.trim() || f.store !== 'all' || f.installed !== 'any' || !!f.genre || !!f.status || f.duplicates
+
+/** The shelf itself, or all games when it is no longer there. `collections` is null while the games aren't all known. */
+export function knownShelf(shelf: string, collections: string[] | null, saved: SavedFilter[]): string {
+  if (shelf.startsWith('c:')) return !collections || collections.includes(shelf.slice(2)) ? shelf : 'all'
+  if (shelf.startsWith('s:')) return saved.some((s) => s.id === shelf.slice(2)) ? shelf : 'all'
+  return shelf
+}
+
+/** The library as it was left. */
+export const seedFilter = (view: LibraryView, collections: string[] | null, saved: SavedFilter[]): Filter =>
+  ({ ...view, query: '', shelf: knownShelf(view.shelf, collections, saved) })
+
+/** What to keep of it for the next start: not the search, nor a name too long to be kept. */
+export function viewToKeep({ sort, reversed, view, shelf, store, installed, genre, status, duplicates }: Filter): LibraryView {
+  const fits = (text: string, otherwise: string): string => (text.length <= FILTER_TEXT_MAX ? text : otherwise)
+  return {
+    sort, reversed, view, shelf: fits(shelf, DEFAULT_VIEW.shelf), store, installed, genre: fits(genre, DEFAULT_VIEW.genre), status, duplicates
+  }
+}
 
 // One shared collator: localeCompare with options is far slower over thousands of games.
 const collator = perLanguage((tag) => new Intl.Collator(tag, { numeric: true, sensitivity: 'base' }))
 
-const SORT_KEYS: Record<Exclude<SortId, 'title'>, (g: Game) => number> = {
+/** 0 and undefined both mean that there is no value. */
+const SORT_KEYS: Record<Exclude<SortId, 'title'>, (g: Game) => number | undefined> = {
   recent: (g) => g.lastPlayed,
   added: (g) => g.firstSeen,
-  updated: (g) => g.updatedAt ?? 0,
+  updated: (g) => g.updatedAt,
   playtime: (g) => g.playtimeMin,
-  size: (g) => g.sizeBytes ?? 0,
-  released: (g) => g.releasedAt ?? -Infinity // Undated games go last, after anything from before 1970.
+  size: (g) => g.sizeBytes,
+  released: (g) => (g.releasedAt === 0 && g.custom.includes('releasedAt') ? 1 : g.releasedAt), // From the user, 0 is a day in 1970.
+  rating: (g) => g.rating
 }
 
-export function sortGames(games: Game[], sort: SortId): Game[] {
+/** Largest or latest first, unless reversed. Games without a value come last either way. */
+export function sortGames(games: Game[], sort: SortId, reversed = false): Game[] {
   const { compare } = collator()
   const byTitle = (a: Game, b: Game): number => compare(a.title, b.title)
-  if (sort === 'title') return games.toSorted(byTitle)
+  if (sort === 'title') return games.toSorted(reversed ? (a, b) => byTitle(b, a) : byTitle)
   const key = SORT_KEYS[sort]
-  return games.toSorted((a, b) => key(b) - key(a) || byTitle(a, b))
+  const sign = reversed ? -1 : 1
+  return games.toSorted((a, b) => {
+    const x = key(a)
+    const y = key(b)
+    return Number(!x) - Number(!y) || (x && y ? (y - x) * sign : 0) || byTitle(a, b)
+  })
 }
 
 /** Marks and apostrophes go without leaving a gap, as people leave them out when typing. */
 const fold = (s: string): string =>
   s.normalize('NFD').replace(/[\u0300-\u036f'’‘ʼ´`]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-
-const releaseYear = (g: Game): number | undefined =>
-  g.releasedAt === undefined ? undefined : new Date(g.releasedAt).getUTCFullYear()
 
 /** Every genre in use. Stores differ in capitals and spacing, so the first spelling met stands for all. */
 export function genresOf(games: Game[]): string[] {
@@ -61,19 +79,6 @@ export function genresOf(games: Game[]): string[] {
     }
   }
   return [...found.values()].sort(collator().compare)
-}
-
-/** Years and decades that have games, newest first. */
-export function releasesOf(games: Game[]): { decades: string[]; years: string[] } {
-  const years = [...new Set(games.map(releaseYear))].filter((y) => y !== undefined).sort((a, b) => b - a)
-  const decades = [...new Set(years.map((y) => `${Math.floor(y / 10) * 10}s`))]
-  return { decades, years: years.map(String) }
-}
-
-function inRelease(g: Game, wanted: string): boolean {
-  const year = releaseYear(g)
-  if (year === undefined) return false
-  return wanted.endsWith('s') ? Math.floor(year / 10) * 10 === parseInt(wanted) : year === Number(wanted)
 }
 
 /** Matches on words or initials, so "rdr" finds "Red Dead Redemption". */
@@ -88,19 +93,99 @@ export function matches(title: string, query: string): boolean {
   return q.split(' ').every((w) => t.includes(w) || runsOn(w)) || initials.startsWith(q.replaceAll(' ', ''))
 }
 
-export function filterGames(games: Game[], f: Filter): Game[] {
+/** The other copies of each game that is owned on more than one store, by the game's id. */
+export type Copies = Map<string, Game[]>
+
+/** Goes by the title, as stores have no id in common. Hidden games don't count. */
+export function copiesOf(games: Game[]): Copies {
+  const groups = new Map<string, Game[]>()
+  for (const g of games) {
+    if (g.hidden) continue
+    const key = fold(g.title.replace(/[™®©]|\((?:tm|r|c)\)/gi, ''))
+    if (!key) continue
+    const group = groups.get(key)
+    if (group) group.push(g)
+    else groups.set(key, [g])
+  }
+  const out: Copies = new Map()
+  for (const group of groups.values()) {
+    if (group.every((g) => g.store === group[0]!.store)) continue
+    for (const g of group) out.set(g.id, group.filter((other) => other !== g))
+  }
+  return out
+}
+
+const STORE_ORDER = Object.keys(STORE_NAMES) as StoreId[]
+/** Which of two copies to show: the installed one, then the one played last, then by store. */
+const better = (a: Game, b: Game): number =>
+  Number(b.installed) - Number(a.installed) || b.lastPlayed - a.lastPlayed ||
+  STORE_ORDER.indexOf(a.store) - STORE_ORDER.indexOf(b.store) || (a.id < b.id ? -1 : 1)
+
+/** Leaves one game of each group of copies, out of those that are in the list. */
+export function oneOfEach(games: Game[], copies: Copies): Game[] {
+  const here = new Set(games.map((g) => g.id))
+  return games.filter((g) => !copies.get(g.id)?.some((other) => here.has(other.id) && better(other, g) < 0))
+}
+
+function meets(f: Criteria, copies: Copies): (g: Game) => boolean {
   const genre = fold(f.genre)
-  const kept = games.filter((g) => {
-    if (g.hidden !== (f.shelf === 'hidden')) return false
-    if (f.shelf === 'favorites' && !g.favorite) return false
-    if (f.shelf.startsWith('c:') && !g.collections.includes(f.shelf.slice(2))) return false
+  return (g) => {
     if (f.store !== 'all' && g.store !== f.store) return false
     if (f.installed !== 'any' && g.installed !== (f.installed === 'yes')) return false
     if (genre && !g.genres?.some((x) => fold(x) === genre)) return false
-    if (f.released && !inRelease(g, f.released)) return false
+    if (f.status === 'unplayed' ? g.playtimeMin > 0 || g.lastPlayed > 0 : f.status && g.status !== f.status) return false
+    if (f.duplicates && !copies.has(g.id)) return false
     return matches(g.title, f.query)
+  }
+}
+
+/** `saved` is what the shelf is made from when it is one made from filters. The bar narrows it down further. */
+export function filterGames(games: Game[], f: Filter, saved?: SavedFilter, copies?: Copies): Game[] {
+  const groups = copies ?? (f.duplicates || saved?.duplicates ? copiesOf(games) : new Map<string, Game[]>())
+  const inBar = meets(f, groups)
+  const inShelf = saved && meets(saved, groups)
+  const kept = games.filter((g) => {
+    if (g.hidden !== (f.shelf === 'hidden')) return false
+    if ((f.shelf === 'favorites' || saved?.favorites) && !g.favorite) return false
+    if (f.shelf.startsWith('c:') && !g.collections.includes(f.shelf.slice(2))) return false
+    if (saved?.collection && !g.collections.includes(saved.collection)) return false
+    return inBar(g) && (!inShelf || inShelf(g))
   })
-  return sortGames(kept, f.sort)
+  return sortGames(kept, f.sort, f.reversed)
+}
+
+/**
+ * A game to play next. Those that can be played now come first, and of them the ones that were played
+ * little or long ago are likelier. Never the last one again when there is another.
+ */
+export function pickRandom(
+  games: Game[], last?: string, rng: () => number = Math.random, open: Partial<Record<string, unknown>> = {}
+): Game | undefined {
+  const ready = games.filter((g) => g.installed && !open[g.id] && !g.missing && !g.setupPending)
+  const away = games.filter((g) => !g.installed)
+  const pool = ready.length ? ready : away.length ? away : games
+  const fresh = pool.filter((g) => g.id !== last)
+  const from = fresh.length ? fresh : pool
+  const weights = from.map((g) => {
+    const years = g.lastPlayed ? Math.min(1, Math.max(0, Date.now() - g.lastPlayed) / (365 * 86_400_000)) : 1
+    return 1 + 2 / (1 + g.playtimeMin / 60) + 2 * years
+  })
+  let left = rng() * weights.reduce((sum, w) => sum + w, 0)
+  return from.find((_, i) => (left -= weights[i]!) < 0) ?? from.at(-1)
+}
+
+/** The ids from one game to another, both included, in the order they are shown. */
+export function selectRange(shown: string[], from: string, to: string): string[] {
+  const [a, b] = [shown.indexOf(from), shown.indexOf(to)]
+  if (b < 0) return []
+  return a < 0 ? [to] : shown.slice(Math.min(a, b), Math.max(a, b) + 1)
+}
+
+/** Drops games that are no longer shown. The same set comes back when there are none. */
+export function pruneSelection(selected: Set<string>, shown: string[]): Set<string> {
+  const here = new Set(shown)
+  const kept = [...selected].filter((id) => here.has(id))
+  return kept.length === selected.size ? selected : new Set(kept)
 }
 
 /** Whole pixels inside an area of the page, or null while it has no size. */
@@ -117,6 +202,7 @@ const inUnit = (unit: string, decimals: number): (() => Intl.NumberFormat) =>
     style: 'unit', unit, unitDisplay: 'short', useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: decimals
   }))
 const megabytes = inUnit('megabyte', 0)
+const kilobytes = inUnit('kilobyte', 0)
 const gigabytes = inUnit('gigabyte', 0)
 const fewGigabytes = inUnit('gigabyte', 1)
 const terabytes = inUnit('terabyte', 2)
@@ -129,6 +215,10 @@ export function formatSize(bytes: number | undefined): string {
   if (gb >= 1) return (gb >= 100 ? gigabytes() : fewGigabytes()).format(gb)
   return megabytes().format(Math.max(1, bytes / 1024 ** 2))
 }
+
+/** For saves, which are often tiny. */
+export const formatSmallSize = (bytes: number): string =>
+  bytes > 0 && bytes < 1024 ** 2 ? kilobytes().format(Math.max(1, bytes / 1024)) : formatSize(bytes)
 
 export type SpaceCheck = 'unknown' | 'fits' | 'tight' | 'short'
 
@@ -205,4 +295,90 @@ export function gridWindow(count: number, m: GridMetrics | null): GridWindow {
     before: firstRow * m.rowHeight,
     after: (rows - endRow) * m.rowHeight
   }
+}
+
+// Statistics. What was played on which day comes from Obsidian's history, and totals from the games themselves.
+export { dayKey, splitByDay }
+
+/** The first day of the week where the user is: 1 for Monday to 7 for Sunday. */
+const firstWeekday = perLanguage((tag) => {
+  const locale = new Intl.Locale(tag) as Intl.Locale & { getWeekInfo?(): { firstDay: number } }
+  return locale.getWeekInfo?.().firstDay ?? 1
+})
+
+/** The local midnight a week, month or year began with. */
+export function startOf(what: 'week' | 'month' | 'year', now = Date.now(), firstDay = firstWeekday()): number {
+  const d = new Date(now)
+  if (what === 'week') return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() - firstDay + 7) % 7)).getTime()
+  return new Date(d.getFullYear(), what === 'month' ? d.getMonth() : 0, 1).getTime()
+}
+
+/** Minutes played on each day that has any. */
+export function minutesPerDay({ sessions, days }: Pick<History, 'sessions' | 'days'>): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const { day, minutes } of [...days, ...sessions.flatMap(splitByDay)]) out.set(day, (out.get(day) ?? 0) + minutes)
+  return out
+}
+
+/** Minutes played since the week, month or year began. */
+export function playedIn(what: 'week' | 'month' | 'year', perDay: Map<string, number>, now = Date.now(), firstDay?: number): number {
+  const from = dayKey(startOf(what, now, firstDay))
+  const to = dayKey(now)
+  let sum = 0
+  for (const [day, minutes] of perDay) if (day >= from && day <= to) sum += minutes
+  return sum
+}
+
+export interface PlayBar {
+  /** Local midnight of the day, or of the first day of the month. */
+  time: number
+  minutes: number
+}
+
+export function lastDays(perDay: Map<string, number>, now = Date.now(), count = 30): PlayBar[] {
+  const d = new Date(now)
+  return Array.from({ length: count }, (_, i) => {
+    const time = new Date(d.getFullYear(), d.getMonth(), d.getDate() - count + 1 + i).getTime()
+    return { time, minutes: perDay.get(dayKey(time)) ?? 0 }
+  })
+}
+
+export function lastMonths(perDay: Map<string, number>, now = Date.now(), count = 12): PlayBar[] {
+  const months = new Map<string, number>()
+  for (const [day, minutes] of perDay) months.set(day.slice(0, 7), (months.get(day.slice(0, 7)) ?? 0) + minutes)
+  const d = new Date(now)
+  return Array.from({ length: count }, (_, i) => {
+    const time = new Date(d.getFullYear(), d.getMonth() - count + 1 + i, 1).getTime()
+    return { time, minutes: months.get(dayKey(time).slice(0, 7)) ?? 0 }
+  })
+}
+
+/** Hidden games are left out, as this names them. */
+export const topGames = (games: Game[], count = 10): Game[] =>
+  sortGames(games.filter((g) => g.playtimeMin > 0 && !g.hidden), 'playtime').slice(0, count)
+
+const mostFirst = (sums: Map<string, number>): { name: string; minutes: number }[] =>
+  [...sums].map(([name, minutes]) => ({ name, minutes })).sort((a, b) => b.minutes - a.minutes)
+
+export function playtimeByStore(games: Game[]): { name: string; minutes: number }[] {
+  const sums = new Map<StoreId, number>()
+  for (const g of games) if (g.playtimeMin > 0) sums.set(g.store, (sums.get(g.store) ?? 0) + g.playtimeMin)
+  return mostFirst(sums)
+}
+
+/** A game counts in full for each of its genres, so these add up to more than was played. */
+export function playtimeByGenre(games: Game[], count = 8): { name: string; minutes: number }[] {
+  const sums = new Map<string, number>()
+  for (const g of games) {
+    if (g.playtimeMin <= 0) continue
+    for (const key of new Set(g.genres?.map(fold))) if (key) sums.set(key, (sums.get(key) ?? 0) + g.playtimeMin)
+  }
+  const names = new Map(genresOf(games).map((name) => [fold(name), name]))
+  return mostFirst(sums).slice(0, count).map(({ name, minutes }) => ({ name: names.get(name) ?? name, minutes }))
+}
+
+/** How many games of the library were never played, by any account of it. */
+export function neverPlayed(games: Game[]): { count: number; total: number } {
+  const shown = games.filter((g) => !g.hidden)
+  return { count: shown.filter((g) => g.playtimeMin <= 0 && !g.lastPlayed).length, total: shown.length }
 }

@@ -1,0 +1,173 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { AppState, Game, History, StoreId } from '../../shared/types'
+import { formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
+import type { Place } from './LibraryPage'
+import { useReturnTo } from './return-to'
+import './stats.css'
+import { Confirm, useAttempt } from './ui'
+import {
+  formatPlaytime, lastDays, lastMonths, minutesPerDay, neverPlayed, playedIn, playtimeByGenre, playtimeByStore, topGames, type PlayBar
+} from './view'
+
+const RECENT = 20
+const RECENT_OF_GAME = 5
+
+const dayLabel = perLanguage((tag) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short' }))
+const monthLabel = perLanguage((tag) => new Intl.DateTimeFormat(tag, { month: 'short', year: 'numeric' }))
+const fullDate = perLanguage((tag) => new Intl.DateTimeFormat(tag, { dateStyle: 'long' }))
+
+/** The play history, read again each time a game opens or closes. */
+function useHistory(state: AppState, gameId?: string): [History | null, () => void] {
+  const [history, setHistory] = useState<History | null>(null)
+  const [round, setRound] = useState(0)
+  const open = Object.keys(state.running).sort().join('\n')
+  useEffect(() => {
+    let current = true
+    // Not through useAttempt, which would take away the message of a start that has just failed.
+    window.obsidian.getHistory(gameId).then(
+      (next) => current && setHistory(next),
+      (err: unknown) => console.error('The play history could not be read:', err)
+    )
+    return () => { current = false }
+  }, [open, gameId, round])
+  return [history, () => setRound((n) => n + 1)]
+}
+
+export function StatsPage({ state, returnTo, onOpen }: { state: AppState; returnTo: Place | null; onOpen: (g: Game) => void }): ReactNode {
+  const attempt = useAttempt()
+  const [history, reload] = useHistory(state)
+  const [clearing, setClearing] = useState(false)
+  useReturnTo(returnTo, !!history)
+  const perDay = useMemo(() => history && minutesPerDay(history), [history])
+  if (!history || !perDay) return <div className="page"><h1>{t('stats.title')}</h1></div>
+
+  const { games } = state
+  const byId = new Map(games.map((g) => [g.id, g]))
+  const unplayed = neverPlayed(games)
+  const top = topGames(games)
+  const recent = history.sessions.filter((s) => !byId.get(s.gameId)?.hidden).slice(-RECENT).reverse()
+  const nothing = !perDay.size
+  const name = (g: Game | undefined): ReactNode =>
+    g ? <button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button> : t('stats.removedGame')
+  const tile = (label: string, value: string): ReactNode => <div><dt>{label}</dt><dd>{value}</dd></div>
+  return (
+    <div className="page">
+      <h1>{t('stats.title')}</h1>
+      <p className="lede">{t('stats.since', { date: fullDate().format(history.since) })} {t('stats.sources')}</p>
+      <dl className="facts">
+        {tile(t('stats.week'), formatPlaytime(playedIn('week', perDay)))}
+        {tile(t('stats.month'), formatPlaytime(playedIn('month', perDay)))}
+        {tile(t('stats.year'), formatPlaytime(playedIn('year', perDay)))}
+        {tile(t('stats.allTime'), formatPlaytime(games.reduce((sum, g) => sum + g.playtimeMin, 0)))}
+        {unplayed.total > 0 && tile(t('stats.unplayed'), formatPercent((unplayed.count / unplayed.total) * 100))}
+      </dl>
+      {nothing ? <p className="empty">{t('stats.none')}</p> : <PlayChart perDay={perDay} />}
+      <div className="stats-lists">
+        <Ranking heading={t('stats.top')} rows={top.map((g) => ({ key: g.id, label: name(g), minutes: g.playtimeMin }))} />
+        <Ranking heading={t('stats.byStore')} rows={playtimeByStore(games).map((s) => ({ key: s.name, label: storeName(s.name as StoreId), minutes: s.minutes }))} />
+        <Ranking heading={t('stats.byGenre')} rows={playtimeByGenre(games).map((s) => ({ key: s.name, label: s.name, minutes: s.minutes }))} />
+      </div>
+      {recent.length > 0 && (
+        <section className="stats-part">
+          <h2>{t('stats.recent')}</h2>
+          <table>
+            <tbody>
+              {recent.map((s) => (
+                <tr key={`${s.gameId} ${s.start}`}>
+                  <td>{name(byId.get(s.gameId))}</td>
+                  <td>{formatDateTime(s.start)}</td>
+                  <td className="num">{formatPlaytime(s.minutes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {!nothing && <div className="row"><button className="btn danger" onClick={() => setClearing(true)}>{t('stats.clear')}</button></div>}
+      {clearing && (
+        <Confirm
+          title={t('stats.clearTitle')}
+          body={t('stats.clearBody')}
+          action={t('stats.clear')}
+          onConfirm={() => void attempt(() => window.obsidian.clearHistory()).then(reload)}
+          onClose={() => setClearing(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function PlayChart({ perDay }: { perDay: Map<string, number> }): ReactNode {
+  const [by, setBy] = useState<'days' | 'months'>('days')
+  const [pointed, setPointed] = useState<{ time: number; x: number } | null>(null)
+  const bars: PlayBar[] = by === 'days' ? lastDays(perDay) : lastMonths(perDay)
+  const label = (time: number): string => (by === 'days' ? dayLabel() : monthLabel()).format(time)
+  const most = Math.max(...bars.map((b) => b.minutes))
+  const under = pointed && bars.find((b) => b.time === pointed.time)
+  return (
+    <section className="stats-part">
+      <div className="chips">
+        <button className="chip" aria-pressed={by === 'days'} onClick={() => setBy('days')}>{t('stats.days')}</button>
+        <button className="chip" aria-pressed={by === 'months'} onClick={() => setBy('months')}>{t('stats.months')}</button>
+      </div>
+      {/* For the eye only. The table after it says the same. */}
+      <div className="play-chart" aria-hidden="true">
+        <small>{most > 0 ? formatPlaytime(most) : ''}</small>
+        <div className="play-bars" onMouseLeave={() => setPointed(null)}>
+          {bars.map((b) => (
+            <span key={b.time} onMouseEnter={({ currentTarget: el }) => setPointed({ time: b.time, x: el.offsetLeft + el.offsetWidth / 2 })}>
+              <i style={{ height: b.minutes ? `max(3px, ${(b.minutes / most) * 100}%)` : 0 }} />
+            </span>
+          ))}
+        </div>
+        <div className="play-ends"><small>{label(bars[0]!.time)}</small><small>{label(bars.at(-1)!.time)}</small></div>
+        {under && (
+          <div className="drive-tip" style={{ left: `clamp(70px, ${pointed.x}px, calc(100% - 70px))` }}>
+            <b>{formatPlaytime(under.minutes)}</b>
+            <small>{label(under.time)}</small>
+          </div>
+        )}
+      </div>
+      <table className="unseen">
+        <caption>{t(by === 'days' ? 'stats.days' : 'stats.months')}</caption>
+        <tbody>
+          {bars.map((b) => <tr key={b.time}><th scope="row">{label(b.time)}</th><td>{formatPlaytime(b.minutes)}</td></tr>)}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Ranking({ heading, rows }: { heading: string; rows: { key: string; label: ReactNode; minutes: number }[] }): ReactNode {
+  if (!rows.length) return null
+  return (
+    <section className="stats-part">
+      <h2>{heading}</h2>
+      <ol className="ranking">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <span className="clip">{r.label}</span>
+            <span>{formatPlaytime(r.minutes)}</span>
+            <i aria-hidden="true" style={{ width: `${(r.minutes / rows[0]!.minutes) * 100}%` }} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+/** The last few times a game was open, for its own page. */
+export function GameSessions({ game, state }: { game: Game; state: AppState }): ReactNode {
+  const [history] = useHistory(state, game.id)
+  if (!history?.sessions.length) return null
+  return (
+    <section>
+      <h2>{t('game.sessions')}</h2>
+      <ul className="game-sessions">
+        {history.sessions.slice(-RECENT_OF_GAME).reverse().map((s) => (
+          <li key={s.start}><span>{formatDateTime(s.start)}</span><span>{formatPlaytime(s.minutes)}</span></li>
+        ))}
+      </ul>
+    </section>
+  )
+}

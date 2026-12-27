@@ -100,6 +100,16 @@ describe('library', () => {
     expect(toGame({ ...base, updatedAt: 9 }, { updatedAt: 5 }).updatedAt).toBe(9)
   })
 
+  it("prefers the user's own details, and goes back to the store's without them", () => {
+    const store = { ...base, cover: 'c', hero: 'h', logo: 'l', developer: 'Dev', description: 'Text', genres: ['RPG'], releasedAt: 86_400_000 }
+    const own = { cover: 'C', hero: 'H', logo: 'L', developer: 'Me', description: 'Mine', genres: ['Puzzle'], releasedAt: 0 }
+    expect(toGame(store, own)).toMatchObject({ ...own, custom: ['cover', 'hero', 'logo', 'developer', 'description', 'genres', 'releasedAt'] })
+    const { id: _id, store: _store, ...shown } = store
+    for (const none of [{}, { cover: '', hero: '', logo: '', genres: [] }]) expect(toGame(store, none)).toMatchObject({ ...shown, custom: [] })
+    expect(toGame(store, { genres: ['Puzzle'] })).toMatchObject({ developer: 'Dev', custom: ['genres'] })
+    expect(toGame({ ...base, store: 'manual', cover: 'c' }, {}).custom).toEqual(['cover'])
+  })
+
   it('checks unchecked Epic files before updating them', () => {
     const game = { helper: 'legendary' as const, appId: 'x', title: 'X' }
     expect(taskArgs(game, 'update')).toContain('update')

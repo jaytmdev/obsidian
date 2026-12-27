@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Task, UpdateStatus } from '../src/shared/types'
+import type { Game, Task, UpdateStatus } from '../src/shared/types'
 
 /** Stands in for the parts of Electron these files use. */
 const fake = vi.hoisted(() => {
@@ -19,15 +19,20 @@ const fake = vi.hoisted(() => {
   }
   const state = {
     trays: [] as Tray[], notes: [] as Notification[], iconMissing: false,
-    app: { isPackaged: true, openAtLogin: false, written: [] as unknown[] }
+    app: { isPackaged: true, openAtLogin: false, written: [] as unknown[] },
+    blockers: new Set<number>(), blocked: 0, desktop: '', links: {} as Record<string, { target: string; args: string }>,
+    jumps: [] as any[], removed: [] as { args: string }[], jumpResult: 'ok',
+    keys: new Map<string, () => void>(), taken: [] as string[]
   }
   class Tray extends Emitter {
     balloons = 0
     destroyed = false
     constructor() { super(); state.trays.push(this) }
-    setToolTip(): void {}
+    tip = ''
+    setToolTip(text: string): void { this.tip = text }
     popUpContextMenu(): void {}
-    displayBalloon(): void { this.balloons++ }
+    said = ''
+    displayBalloon(balloon: { title: string; content: string }): void { this.balloons++; this.said = `${balloon.title}: ${balloon.content}` }
     destroy(): void { this.destroyed = true }
   }
   class Notification extends Emitter {
@@ -42,10 +47,28 @@ const fake = vi.hoisted(() => {
     state, Emitter,
     electron: {
       Tray, Notification,
+      globalShortcut: {
+        register: (keys: string, fn: () => void) => {
+          if (keys === 'bad') throw new TypeError('conversion failure')
+          return !state.taken.includes(keys) && !!state.keys.set(keys, fn)
+        },
+        unregister: (keys: string) => void state.keys.delete(keys)
+      },
       Menu: { buildFromTemplate: (t: unknown) => t },
       nativeImage: { createFromPath: () => image, createEmpty: () => image },
     nativeTheme: { on: () => {}, shouldUseDarkColorsForSystemIntegratedUI: true },
+      powerSaveBlocker: {
+        start: () => { state.blockers.add(++state.blocked); return state.blocked },
+        stop: (id: number) => { if (!state.blockers.delete(id)) throw new Error('not started') }
+      },
+      shell: {
+        readShortcutLink: (path: string) => { if (!state.links[path]) throw new Error('no link'); return state.links[path] },
+        writeShortcutLink: (path: string, _how: string, link: { target: string; args: string }) => { state.links[path] = link; writeFileSync(path, ''); return true }
+      },
       app: {
+        getPath: () => state.desktop,
+        getJumpListSettings: () => ({ removedItems: state.removed }),
+        setJumpList: (list: unknown) => { state.jumps.push(list); return state.jumpResult },
         get isPackaged() { return state.app.isPackaged },
         getLoginItemSettings: () => ({ openAtLogin: state.app.openAtLogin }),
         setLoginItemSettings: (s: unknown) => void state.app.written.push(s)
@@ -55,7 +78,14 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('electron', () => fake.electron)
 
-import { createNotifier, messageFor } from '../src/main/notify'
+import { Activity, activityOf } from '../src/main/activity'
+import { checkSettings } from '../src/main/data'
+import { Hotkey } from '../src/main/hotkey'
+import { JumpList, jumpItems } from '../src/main/jump-list'
+import { playArg, readPlay } from '../src/main/launch-args'
+import { createNotifier, messageFor, updatesMessage } from '../src/main/notify'
+import { createShortcut, safeName } from '../src/main/shortcut'
+import { setLanguage } from '../src/shared/i18n'
 import {
   HIDDEN_ARG, loginItem, recentGames, setStartWithWindows, startsHidden, TrayControl, trayMenu
 } from '../src/main/tray'
@@ -64,12 +94,72 @@ import { canUpdate, updateError, Updater, type AutoUpdater } from '../src/main/u
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'obsidian-desktop-'))
-  Object.assign(fake.state, { trays: [], notes: [], iconMissing: false })
+  Object.assign(fake.state, { trays: [], notes: [], iconMissing: false, blocked: 0, desktop: dir, links: {}, jumps: [], removed: [], jumpResult: 'ok' })
+  fake.state.blockers.clear()
+  vi.stubEnv('OBSIDIAN_DATA_DIR', '')
   fake.state.app = { isPackaged: true, openAtLogin: false, written: [] }
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  setLanguage('en', 'en')
+})
+
+describe('the system-wide shortcut', () => {
+  const { keys, taken } = fake.state
+  let presses = 0
+  let playing = false
+  const make = (): Hotkey => new Hotkey({ onPress: () => void presses++, playing: () => playing })
+  beforeEach(() => {
+    keys.clear()
+    taken.length = presses = 0
+    playing = false
+  })
+
+  it('is registered, swapped and cleared', () => {
+    const hotkey = make()
+    expect(hotkey.set('')).toBe(true)
+    expect(keys.size).toBe(0)
+    expect(hotkey.set('Ctrl+K')).toBe(true)
+    expect(hotkey.set('Ctrl+K')).toBe(true)
+    keys.get('Ctrl+K')!()
+    expect(presses).toBe(1)
+    expect(hotkey.set('Alt+Space')).toBe(true)
+    expect([...keys.keys()]).toEqual(['Alt+Space'])
+    expect(hotkey.set('')).toBe(true)
+    expect(keys.size).toBe(0)
+  })
+
+  it('keeps the old keys when the new ones are taken', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const hotkey = make()
+    hotkey.set('Ctrl+K')
+    taken.push('Ctrl+L')
+    expect([hotkey.set('Ctrl+L'), hotkey.set('bad')]).toEqual([false, false])
+    expect([...keys.keys()]).toEqual(['Ctrl+K'])
+    taken.length = 0
+    expect(hotkey.set('Ctrl+L')).toBe(true)
+  })
+
+  it('does nothing while a game runs, and stops with Obsidian', () => {
+    const hotkey = make()
+    hotkey.set('Ctrl+K')
+    playing = true
+    keys.get('Ctrl+K')!()
+    expect(presses).toBe(0)
+    hotkey.stop()
+    expect(keys.size).toBe(0)
+  })
+
+  it('has to be keys that no one types by accident', () => {
+    for (const good of ['', 'Ctrl+K', 'Alt+Space', 'Ctrl+Alt+Shift+F24', 'Ctrl+Shift+9', 'Alt+F1']) {
+      expect(checkSettings({ globalShortcut: good })).toEqual({ globalShortcut: good })
+    }
+    for (const bad of ['K', 'F5', 'Shift+K', 'Shift+F5', 'Ctrl', 'Ctrl+', 'Ctrl+k', 'Ctrl+F25', 'Ctrl+F0', 'Alt+Ctrl+K', 'Ctrl+Ctrl+K', 'Super+K', 'Ctrl+Enter', 'Ctrl+K ', 'Ctrl+K\n', 5, null]) {
+      expect(() => checkSettings({ globalShortcut: bad }), String(bad)).toThrow(/setting/)
+    }
+  })
 })
 
 describe('tray', () => {
@@ -130,6 +220,19 @@ describe('tray', () => {
     expect(fake.state.trays[1]!.balloons).toBe(0)
   })
 
+  it('follows a change of language the next time the menu opens', () => {
+    const tray = control()
+    const window = fakeWindow()
+    tray.attach(window as unknown as Attachable)
+    tray.apply(true)
+    setLanguage('de', 'en')
+    expect(trayMenu({ ...options, recent: () => [] }).map((i) => i.label)).toEqual(['Obsidian öffnen', undefined, 'Beenden'])
+    close(window)
+    expect(fake.state.trays[0]!.said).toMatch(/^Obsidian läuft weiter: .*„Beenden“\.$/)
+    setLanguage('system', 'ja') // A language Obsidian doesn't have.
+    expect(trayMenu(options)[0]!.label).toBe('Open Obsidian')
+  })
+
   it('lets the window close when quitting', () => {
     const tray = control()
     const window = fakeWindow()
@@ -188,6 +291,15 @@ describe('notifications', () => {
     })
     expect(messageFor(task({ status: 'paused' }))).toBeNull()
     expect(messageFor(task({ kind: 'sync' }))).toBeNull()
+  })
+
+  it('says it in the chosen language, as whole sentences', () => {
+    expect(messageFor(task({ kind: 'import' }))).toEqual({ title: 'Hades is in your library', body: 'Open Obsidian to play.' })
+    setLanguage('de', 'en')
+    expect(messageFor(task())).toEqual({ title: 'Hades ist installiert', body: 'Öffne Obsidian, um zu spielen.' })
+    expect(messageFor(task({ kind: 'update', status: 'failed' }))).toEqual({
+      title: 'Hades wurde nicht aktualisiert', body: 'Öffne Obsidian, um zu sehen, was schiefgelaufen ist.'
+    })
   })
 
   it('shows one only when it is wanted and Obsidian is in the background', () => {
@@ -311,5 +423,165 @@ describe('updates', () => {
     expect(updateError(Object.assign(new Error('x'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' }))).toMatch(/no published version/)
     expect(updateError(new Error('sha512 checksum mismatch, expected a, got b'))).toMatch(/didn't match/)
     expect(updateError('odd')).toMatch(/Try again later/)
+  })
+})
+
+describe('a game named on the command line', () => {
+  it('reads back what a shortcut says', () => {
+    for (const id of ['steam:570', 'epic:Some Name', 'manual:a-b', "x'%&\"ü", 'x'.repeat(500)]) expect(readPlay(['Obsidian.exe', '--hidden', playArg(id)])).toBe(id)
+    expect(playArg('epic:A B')).toBe('--play=epic%3AA%20B')
+  })
+
+  it('takes nothing that is not clear', () => {
+    for (const argv of [[], ['steam:570'], ['--play=a', '--play=a'], ['--play=%E0%A4%A'], ['--play='], [playArg('x'.repeat(501))], ['--play'], ['obsidian://play/a']]) {
+      expect(readPlay(argv), String(argv)).toBeNull()
+    }
+  })
+})
+
+describe('desktop shortcuts', () => {
+  const game = { id: 'epic:A B', title: 'Rock: "Roll"?', store: 'epic', exe: undefined } as const
+  it('makes a name Windows allows', () => {
+    expect(['A: B/C', 'Dots...', '???', 'CON', 'com1.txt', 'Console', ' \u0007x\u0000 ', '', '..', 'Ü™ 7'].map(safeName))
+      .toEqual(['A B C', 'Dots', 'Game', 'Game', 'Game', 'Console', 'x', 'Game', 'Game', 'Ü™ 7'])
+    expect([...safeName('🎮'.repeat(150))]).toHaveLength(100)
+    expect(safeName(`${'x'.repeat(99)}. y`)).toBe('x'.repeat(99))
+  })
+
+  it('uses one that is there already, and never writes over another', async () => {
+    const names = (): string[] => Object.keys(fake.state.links).map((path) => path.slice(dir.length + 1))
+    writeFileSync(join(dir, 'Rock Roll.lnk'), 'something else')
+    await createShortcut(game)
+    await createShortcut(game)
+    expect(names()).toEqual(['Rock Roll (2).lnk'])
+    expect(Object.values(fake.state.links)).toMatchObject([{ target: process.execPath, args: '--play=epic%3AA%20B', icon: process.execPath }])
+    await createShortcut({ ...game, id: 'epic:other' })
+    expect(names()).toEqual(['Rock Roll (2).lnk', 'Rock Roll (3).lnk'])
+  })
+
+  it('starts the portable file, and shows the icon of the game', async () => {
+    vi.stubEnv('PORTABLE_EXECUTABLE_FILE', 'E:\\Obsidian.exe')
+    const exe = join(dir, 'game.exe')
+    writeFileSync(exe, '')
+    await createShortcut({ ...game, exe })
+    await createShortcut({ ...game, id: 'steam:1', title: 'Steam one', store: 'steam', exe })
+    expect(Object.values(fake.state.links)).toMatchObject([{ target: 'E:\\Obsidian.exe', icon: exe }, { icon: 'E:\\Obsidian.exe' }])
+  })
+
+  it('refuses in a development copy, and in one with its data elsewhere', async () => {
+    fake.state.app.isPackaged = false
+    await expect(createShortcut(game)).rejects.toThrow(/can't make shortcuts/)
+    fake.state.app.isPackaged = true
+    vi.stubEnv('OBSIDIAN_DATA_DIR', dir)
+    await expect(createShortcut(game)).rejects.toThrow(/can't make shortcuts/)
+    expect(fake.state.links).toEqual({})
+  })
+})
+
+describe('the taskbar menu', () => {
+  const games = [
+    { id: 'a:1', title: 'A', lastPlayed: 3 }, { id: 'b', title: 'B', lastPlayed: 2 }, { id: 'c', title: 'C', lastPlayed: 1, hidden: true }
+  ].map((g) => ({ store: 'epic', installed: true, hidden: false, ...g })) as Game[]
+
+  it('lists recent games without hidden ones and ones taken off it', async () => {
+    expect(await jumpItems(games, [])).toMatchObject([{ title: 'A', args: '--play=a%3A1', description: 'Play A' }, { title: 'B' }])
+    expect((await jumpItems(games, [{ args: playArg('a:1') }])).map((i) => i.title)).toEqual(['B'])
+  })
+
+  it('asks Windows only when the list or the language has changed', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const list = new JumpList()
+    await list.update(games)
+    await list.update(games.map((g) => ({ ...g, playtimeMin: 5 })))
+    expect(fake.state.jumps).toHaveLength(1)
+    setLanguage('de', 'en')
+    fake.state.jumpResult = 'error'
+    await list.update(games)
+    expect(fake.state.jumps[1]).toMatchObject([{ type: 'custom', name: 'Zuletzt gespielt', items: [{}, {}] }])
+    expect(errors).toHaveBeenCalledTimes(1)
+    await list.update([])
+    expect(fake.state.jumps[2]).toBeNull()
+    vi.stubEnv('OBSIDIAN_DATA_DIR', dir)
+    await list.update(games)
+    expect(fake.state.jumps).toHaveLength(3)
+  })
+})
+
+describe('what Windows shows of the jobs', () => {
+  const job = (over: Partial<Task> = {}): Task => ({ id: '1', gameId: 'a', title: 'Hades', kind: 'install', status: 'running', ...over })
+  const setup = () => {
+    const window = { bars: [] as [number, unknown][], focused: false, gone: false, isDestroyed: () => window.gone, isFocused: () => window.focused,
+      setProgressBar: (value: number, options?: { mode: string }) => void window.bars.push([value, options?.mode]) }
+    const said: string[] = []
+    const settings = { awake: true }
+    const activity = new Activity({ window: () => window as never, tray: { setStatus: (text) => void said.push(text) }, keepAwake: () => settings.awake })
+    return { window, said, settings, activity, blockers: () => fake.state.blockers.size }
+  }
+
+  it('goes by the state of the queue', () => {
+    const of = (...tasks: Partial<Task>[]) => activityOf(tasks.map(job))
+    expect(of()).toEqual({ awake: false, mode: 'none', value: 0, title: '' })
+    expect(of({ percent: 45.4 })).toEqual({ awake: true, mode: 'normal', value: 0.45, title: 'Hades' })
+    expect(of({})).toMatchObject({ awake: true, mode: 'indeterminate' })
+    expect(of({ status: 'failed' }, { percent: 5 })).toMatchObject({ awake: true, mode: 'normal' })
+    expect(of({ status: 'failed' }, { status: 'queued' })).toMatchObject({ awake: false, mode: 'error' })
+    expect(of({ status: 'paused', percent: 30 })).toMatchObject({ awake: false, mode: 'paused', value: 0.3, title: '' })
+    expect(of({ status: 'queued', percent: 30, waitingFor: 'game' })).toMatchObject({ awake: false, mode: 'paused' })
+    for (const status of ['queued', 'paused', 'done'] as const) expect(of({ status })).toMatchObject({ awake: false, mode: 'none' })
+  })
+
+  it('keeps the PC awake once, and always lets it go', () => {
+    const { activity, blockers, settings } = setup()
+    for (const end of [{ status: 'failed' }, { status: 'paused' }, { status: 'done' }, { status: 'queued', waitingFor: 'game' }] as Partial<Task>[]) {
+      for (const percent of [1, 2, 3]) activity.update([job({ percent })])
+      expect(blockers()).toBe(1)
+      activity.update([job(end)])
+      expect(blockers()).toBe(0)
+    }
+    expect(fake.state.blocked).toBe(4)
+    activity.update([job()])
+    settings.awake = false
+    activity.update()
+    expect(blockers()).toBe(0)
+    settings.awake = true
+    activity.update()
+    expect(blockers()).toBe(1)
+    activity.stop()
+    activity.update([job()])
+    expect(blockers()).toBe(0)
+  })
+
+  it('tells Windows only what is new, and shows a failure until it is seen', () => {
+    const { activity, window, said } = setup()
+    for (const percent of [45, 45.1, 45.2]) activity.update([job({ percent })])
+    expect(window.bars).toEqual([[0.45, 'normal']])
+    expect(said).toEqual(['Obsidian: Hades, 45%'])
+    activity.shown()
+    expect(window.bars).toHaveLength(2)
+    activity.update([job({ status: 'failed' })])
+    expect([window.bars.at(-1), said.at(-1)]).toEqual([[1, 'error'], ''])
+    activity.focused()
+    expect(window.bars.at(-1)).toEqual([-1, undefined])
+    activity.update([job()])
+    activity.update([job({ status: 'failed' })]) // Failed anew.
+    expect(window.bars.at(-1)).toEqual([1, 'error'])
+    window.gone = true
+    expect(() => activity.update([job({ percent: 9 })])).not.toThrow()
+    activity.stop()
+  })
+
+  it('gives a tray icon that comes later the present text, and never one too long', () => {
+    const tray = new TrayControl({ onOpen() {}, onLaunch() {}, onQuit() {}, recent: () => [], icon: { onDark: '', onLight: '' }, hintFile: join(dir, 'hint') })
+    tray.setStatus('x'.repeat(200))
+    tray.apply(true)
+    expect(fake.state.trays[0]!.tip).toBe('x'.repeat(120))
+    tray.setStatus('')
+    expect(fake.state.trays[0]!.tip).toBe('Obsidian')
+  })
+
+  it('names the games that have an update in one message', () => {
+    expect(updatesMessage(['A'])).toEqual({ title: '1 game has an update', body: 'A' })
+    expect(updatesMessage(['A', 'B'])).toEqual({ title: '2 games have an update', body: 'A, B' })
+    expect(updatesMessage(Array(50).fill('Long name')).body).toHaveLength(150)
   })
 })

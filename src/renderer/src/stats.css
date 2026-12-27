@@ -1,0 +1,25 @@
+.stats-part { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.play-chart { position: relative; display: grid; gap: 4px; }
+.play-bars { display: flex; gap: 2px; height: 160px; border-bottom: 1px solid var(--line); }
+/* The whole height answers to the pointer, not only the bar. */
+.play-bars span { flex: 1; display: flex; align-items: end; justify-content: center; min-width: 0; }
+.play-bars i { width: min(100%, 24px); border-radius: 4px 4px 0 0; background: var(--accent); }
+.play-bars span:hover { background: var(--raised); }
+.play-ends { display: flex; justify-content: space-between; }
+.stats-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px; }
+.ranking { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ranking li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-variant-numeric: tabular-nums; }
+.ranking .link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ranking i { grid-column: 1 / -1; height: 6px; min-width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.game-sessions { display: grid; gap: 6px; width: 100%; max-width: 420px; }
+.game-sessions li { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+/* There for screen readers only. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.btn[aria-disabled='true'] { cursor: default; opacity: 0.55; }
+
+/* Windows high contrast takes backgrounds away, and a bar is nothing but that. The pointed one gets an outline. */
+@media (forced-colors: active) {
+  .play-bars i, .ranking i { forced-color-adjust: none; background: CanvasText; }
+  .play-bars span:hover { outline: 2px solid Highlight; outline-offset: -2px; }
+  .btn[aria-disabled='true'] { color: GrayText; opacity: 1; }
+}

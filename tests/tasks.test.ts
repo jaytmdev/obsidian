@@ -333,3 +333,183 @@ describe('room for games in the queue', () => {
     expect(queuedBytes([], 'D:\\')).toBe(0)
   })
 })
+
+describe('the order of the queue', () => {
+  const ids = (q: TaskQueue): string => q.list().map((t) => t.gameId).join('')
+
+  it('moves waiting jobs among themselves, and remembers it', async () => {
+    let saved: Task[] = []
+    let finish = (): void => {}
+    const q = queue({ command: async () => () => new Promise<void>((r) => { finish = r }), save: (l) => { saved = structuredClone(l) } })
+    const [a, b, , d] = ['a', 'b', 'c', 'd'].map((id) => q.add(id, id, 'update'))
+    const p = q.add('p', 'P', 'update')
+    const e = q.add('e', 'E', 'update')
+    await until(() => a!.status === 'running')
+    q.pause(p.id)
+    q.move(d!.id, 'first')
+    expect(ids(q)).toBe('adbcpe')
+    q.move(d!.id, 'up') // First already.
+    q.move(e.id, 'down') // Last already.
+    q.move(a!.id, 'down') // Running.
+    q.move(p.id, 'first') // Paused.
+    expect(ids(q)).toBe('adbcpe')
+    q.move(e.id, 'up')
+    expect(ids(q)).toBe('adbepc')
+    q.move(b!.id, 'down')
+    expect(ids(q)).toBe('adebpc')
+    expect(() => q.move('nope', 'up')).toThrow(/no longer in the queue/)
+    const next = queue({})
+    next.restore(saved)
+    expect(ids(next)).toBe('adebpc')
+    finish()
+    await until(() => d!.status === 'running')
+    q.pauseAll()
+    finish()
+  })
+
+  it('pauses everything without starting anything', async () => {
+    const started: string[] = []
+    const q = queue({ command: async (t) => stoppable(() => started.push(t.gameId)) })
+    for (const id of ['a', 'b', 'c']) q.add(id, id, 'update')
+    await until(() => started.length === 1)
+    q.pauseAll()
+    await until(() => !q.busy)
+    await soon()
+    expect(started).toEqual(['a'])
+    expect(q.list().map((t) => t.status)).toEqual(['paused', 'paused', 'paused'])
+  })
+
+  it.each([['that cannot stop', 'move'], ['that should not be stopped', 'uninstall']] as const)('leaves a job running %s', async (_name, kind) => {
+    let finish = (): void => {}
+    let runs = 0
+    const q = queue({ command: async () => (kind === 'move' ? () => new Promise<void>((r) => { runs++; finish = r }) : stoppable((f) => { runs++; finish = f })) })
+    const a = q.add('a', 'A', kind)
+    const b = q.add('b', 'B', 'update')
+    await until(() => runs === 1)
+    q.pauseAll()
+    expect([a.status, b.status]).toEqual(['running', 'paused'])
+    finish()
+    await until(() => a.status === 'done')
+    await soon()
+    expect(runs).toBe(1)
+  })
+})
+
+describe('waiting while a game is open', () => {
+  /** Counts how many jobs run at once. */
+  const counting = () => {
+    const seen = { starts: [] as string[], now: 0, most: 0, finish: (): void => {} }
+    const q = queue({
+      command: async (t) => (job) => new Promise<void>((resolve, reject) => {
+        seen.starts.push(t.gameId)
+        seen.most = Math.max(seen.most, ++seen.now)
+        const end = (fn: () => void): void => { seen.now--; fn() }
+        // Stopping takes a moment, as it does for a real tool.
+        job.signal.addEventListener('abort', () => setTimeout(() => end(() => reject(new Error('stopped'))), 20))
+        seen.finish = () => end(resolve)
+      })
+    })
+    return { q, seen }
+  }
+
+  it('stops a download, keeps its place, and goes on afterwards', async () => {
+    const { q, seen } = counting()
+    const a = q.add('a', 'A', 'install')
+    const b = q.add('b', 'B', 'update')
+    const byHand = q.add('c', 'C', 'repair')
+    q.pause(byHand.id)
+    await until(() => seen.now === 1)
+    q.suspend()
+    expect([a.status, a.waitingFor, b.waitingFor, byHand.waitingFor]).toEqual(['queued', 'game', 'game', undefined])
+    await until(() => !q.busy)
+    q.wake()
+    q.pause(b.id) // Stays paused afterwards.
+    const d = q.add('d', 'D', 'update')
+    expect([b.waitingFor, d.waitingFor]).toEqual([undefined, 'game'])
+    await soon()
+    expect(seen.starts).toEqual(['a'])
+    q.unsuspend()
+    await until(() => seen.starts.length === 2)
+    expect(seen.starts).toEqual(['a', 'a'])
+    expect([a.status, a.waitingFor, b.status, byHand.status]).toEqual(['running', undefined, 'paused', 'paused'])
+    seen.finish()
+    await until(() => seen.starts.length === 3)
+    seen.finish()
+    await until(() => d.status === 'done')
+  })
+
+  it('says when a download that had to stop is really gone', async () => {
+    let gone = (): void => {}
+    const q = queue({ command: async () => (job) => new Promise<void>((_, reject) => { void job.signal; gone = () => reject(new Error('stopped')) }) })
+    q.add('a', 'A', 'install')
+    await soon()
+    let told = 0
+    void q.suspend().then(() => told++)
+    void q.suspend().then(() => told++) // Asked again meanwhile.
+    await soon()
+    expect([told, q.busy]).toEqual([0, true])
+    gone()
+    await until(() => told === 2)
+    expect(q.busy).toBe(false)
+  })
+
+  it('tells jobs cut off by closing from those the user paused', async () => {
+    let saved: SizedTask[] = []
+    const q = queue({ command: async () => stoppable(() => {}), save: (l) => { saved = structuredClone(l) } })
+    for (const id of ['a', 'b', 'c']) q.add(id, id, 'update')
+    await soon()
+    q.pause(q.list()[2]!.id)
+    await q.stopAll()
+    const next = queue({})
+    next.restore(saved)
+    expect(next.list().map((t) => [t.gameId, t.status, !!t.cutOff])).toEqual([['a', 'paused', true], ['b', 'paused', true], ['c', 'paused', false]])
+    next.resume(next.list()[0]!.id)
+    expect(next.list()[0]!.cutOff).toBeUndefined()
+  })
+
+  it('lets other work carry on, and work that cannot stop', async () => {
+    let finish = (): void => {}
+    let runs = 0
+    const q = queue({ command: async () => () => new Promise<void>((r) => { runs++; finish = r }) })
+    const a = q.add('a', 'A', 'install')
+    const b = q.add('b', 'B', 'sync')
+    await until(() => runs === 1)
+    q.suspend()
+    expect(a.status).toBe('running')
+    finish()
+    await until(() => runs === 2)
+    expect([a.status, b.status]).toEqual(['done', 'running'])
+    finish()
+  })
+
+  it('counts a job as done that finished as it was being stopped', async () => {
+    let finish = (): void => {}
+    const q = queue({ command: async () => (job) => new Promise<void>((r) => { void job.signal; finish = r }) })
+    const t = q.add('a', 'A', 'install')
+    await soon()
+    q.suspend()
+    finish()
+    await until(() => t.status === 'done')
+    expect(t.waitingFor).toBeUndefined()
+    q.unsuspend()
+    await soon()
+    expect(t.status).toBe('done')
+  })
+
+  it('never runs two at once when a game opens and closes quickly', async () => {
+    const { q, seen } = counting()
+    const a = q.add('a', 'A', 'install')
+    q.add('b', 'B', 'install')
+    await until(() => seen.now === 1)
+    for (let i = 0; i < 3; i++) { q.suspend(); q.unsuspend() }
+    await until(() => seen.starts.length === 2)
+    await soon()
+    expect([seen.starts, seen.most, a.status]).toEqual([['a', 'a'], 1, 'running'])
+    q.suspend()
+    let saved: SizedTask[] = []
+    ;(q as unknown as { opts: TaskQueueOptions }).opts.save = (l) => { saved = structuredClone(l) }
+    q.move(q.list()[1]!.id, 'first')
+    await q.stopAll()
+    expect(saved.map((t) => [t.gameId, t.status, t.waitingFor])).toEqual([['b', 'queued', undefined], ['a', 'queued', undefined]])
+  })
+})

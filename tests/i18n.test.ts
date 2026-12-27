@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatNumber, formatPercent, formatTag, LOCALES, matchLanguage, perLanguage, rich, setLanguage, storeName, t } from '../src/renderer/src/i18n'
-import { LANGUAGES, type LanguageCode } from '../src/renderer/src/languages'
-import { en, type Locale } from '../src/renderer/src/locales/en'
+import { LANGUAGES, type LanguageCode } from '../src/shared/languages'
+import { en, type Locale } from '../src/shared/locales/en'
 
 const PLACEHOLDER = /\{(\w+)\}/g
 const names = (text: string): string[] => [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]!))].sort()

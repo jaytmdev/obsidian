@@ -1,0 +1,53 @@
+import { useState, type ReactNode } from 'react'
+import type { BulkPatch, Game } from '../../shared/types'
+import { t } from './i18n'
+import { PickCollection, StatusDialog } from './LibraryDialogs'
+import { useAttempt } from './ui'
+
+interface Props {
+  /** The selected games, drawn or not. */
+  chosen: Game[]
+  /** How many could be selected. */
+  shown: number
+  collections: string[]
+  /** The Hidden shelf is showing, where games can only come back from. */
+  hidden: boolean
+  onAll: () => void
+  onNone: () => void
+  onDone: () => void
+}
+
+/** What can be done with the selected games. Uninstalling many at once is left out on purpose. */
+export function SelectBar({ chosen, shown, collections, hidden, onAll, onNone, onDone }: Props): ReactNode {
+  const attempt = useAttempt()
+  const [asking, setAsking] = useState<'status' | 'add' | 'remove' | null>(null)
+  const none = !chosen.length
+  const patch = (change: BulkPatch): Promise<void> => window.obsidian.patchGames(chosen.map((g) => g.id), change)
+  const now = (change: BulkPatch) => () => void attempt(() => patch(change))
+  const theirs = collections.filter((c) => chosen.some((g) => g.collections.includes(c)))
+  const close = (): void => setAsking(null)
+
+  return (
+    <>
+      <div className="select-bar" role="toolbar" aria-label={t('select.start')}>
+        <b role="status">{t('select.count', { count: chosen.length })}</b>
+        <button className="btn small" disabled={none || chosen.every((g) => g.favorite)} onClick={now({ favorite: true })}>{t('select.favorite')}</button>
+        <button className="btn small" disabled={none || !chosen.some((g) => g.favorite)} onClick={now({ favorite: false })}>{t('select.unfavorite')}</button>
+        {hidden
+          ? <button className="btn small" disabled={none} onClick={now({ hidden: false })}>{t('select.unhide')}</button>
+          : <button className="btn small" disabled={none} onClick={now({ hidden: true })}>{t('select.hide')}</button>}
+        <button className="btn small" disabled={none} onClick={() => setAsking('status')}>{t('select.status')}</button>
+        <button className="btn small" disabled={none} onClick={() => setAsking('add')}>{t('select.addTo')}</button>
+        <button className="btn small" disabled={!theirs.length} onClick={() => setAsking('remove')}>{t('select.removeFrom')}</button>
+        <span className="select-end">
+          <button className="btn small" disabled={chosen.length >= shown} onClick={onAll}>{t('select.all')}</button>
+          <button className="btn small" disabled={none} onClick={onNone}>{t('select.none')}</button>
+          <button className="btn small primary" onClick={onDone}>{t('select.done')}</button>
+        </span>
+      </div>
+      {asking === 'status' && <StatusDialog title={t('select.status')} onSave={(status) => patch({ status })} onClose={close} />}
+      {asking === 'add' && <PickCollection title={t('select.addTo')} list={collections} create onPick={(c) => patch({ addCollection: c })} onClose={close} />}
+      {asking === 'remove' && <PickCollection title={t('select.removeFrom')} list={theirs} onPick={(c) => patch({ removeCollection: c })} onClose={close} />}
+    </>
+  )
+}
