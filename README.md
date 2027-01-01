@@ -31,7 +31,6 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 - Search recorded sessions by game or initials, sort by duration and see combined time for all matches. Earlier history retained only as daily totals stays in the charts.
 - Select games in the library to see combined playtime and reported size.
 - Desktop shortcuts for games, and your recent games in the menu of Obsidian's taskbar button.
-- Tells you above the page when a new version of Obsidian is ready, with what's new in it, and looks for one every few hours while it stays open.
 
 ### Search and saved shelves
 
