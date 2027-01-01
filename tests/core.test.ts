@@ -119,6 +119,11 @@ describe('library', () => {
   it('prefers playtime reported by the store', () => {
     expect(toGame({ ...base, storePlaytimeMin: 90 }, { playtimeMin: 5 }).playtimeMin).toBe(90)
     expect(toGame(base, { playtimeMin: 5 }).playtimeMin).toBe(5)
+    // Obsidian's own count is to the second. A store's is in minutes, and says so.
+    expect(toGame(base, { playtimeMin: 5, playtimeSec: 359 })).toMatchObject({ playtimeMin: 5, playtimeSec: 359 })
+    expect(toGame(base, { playtimeMin: 9, playtimeSec: 359 })).toMatchObject({ playtimeMin: 9, playtimeSec: 540 })
+    expect(toGame(base, {})).not.toHaveProperty('playtimeFromStore')
+    expect(toGame({ ...base, storePlaytimeMin: 90 }, { playtimeSec: 7 })).toMatchObject({ playtimeMin: 90, playtimeSec: 5400, playtimeFromStore: true })
   })
 
   it('matches running programs by folder, not by name prefix', () => {

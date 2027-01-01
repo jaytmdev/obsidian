@@ -18,7 +18,8 @@ import { SetupDialog } from './SetupDialog'
 import { GameSessions } from './StatsPage'
 import { StopButton, useStopGame } from './StopGame'
 import { Art, Confirm, playLabel, useAttempt, useNotice } from './ui'
-import { formatAgo, formatPlaytime, formatSize, type Copies } from './view'
+import { LivePlaytime, PlayClock } from './Playtime'
+import { formatAgo, formatSize, type Copies } from './view'
 
 export type PrimaryAction = 'play' | 'setup' | 'install' | 'store-install' | 'none'
 
@@ -189,7 +190,8 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       )}
 
       <dl className="facts">
-        <div><dt>{t('game.playtime')}</dt><dd>{formatPlaytime(game.playtimeMin)}</dd></div>
+        <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>
+        {running === 'running' && <div><dt>{t('game.thisSession')}</dt><dd><PlayClock id={game.id} /></dd></div>}
         <div><dt>{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
         <div><dt>{t('game.size')}</dt><dd>{game.installed ? formatSize(game.sizeBytes || undefined) : t('common.notInstalled')}</dd></div>
         <div><dt>{t('game.store')}</dt><dd>{storeName(game.store)}</dd></div>

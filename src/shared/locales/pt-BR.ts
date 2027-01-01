@@ -23,6 +23,9 @@ export const ptBR: Locale = {
   'playtime.none': 'Não jogado',
   'playtime.minutes': '{n} min',
   'playtime.hours': '{n} h',
+  'playtime.seconds': '{s} s',
+  'playtime.minutesSeconds': '{m} min {s} s',
+  'playtime.hoursMinutesSeconds': '{h} h {m} min {s} s',
   'time.never': 'Nunca',
 
   // The sidebar.
@@ -239,6 +242,7 @@ export const ptBR: Locale = {
   'game.keepLocalSaves': 'Manter os saves deste PC',
   'game.keepCloudSaves': 'Manter os saves da nuvem',
   'game.playtime': 'Tempo de jogo',
+  'game.thisSession': 'Esta sessão',
   'game.lastPlayed': 'Última sessão',
   'game.size': 'Tamanho',
   'game.store': 'Loja',

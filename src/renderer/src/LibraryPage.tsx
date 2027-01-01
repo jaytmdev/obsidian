@@ -14,6 +14,7 @@ import { formatNumber, storeName, t, type Key } from './i18n'
 import { CollectionsDialog, NameShelf, StatusDialog } from './LibraryDialogs'
 import { menuSpot } from './Menu'
 import { SearchTools } from './SearchTools'
+import { PlayClock } from './Playtime'
 import { SelectBar } from './SelectBar'
 import { StopButton, useStopGame } from './StopGame'
 import { Art, useAttempt } from './ui'
@@ -165,7 +166,7 @@ export function LibraryPage({
           <Art className="resume-art" src={resume.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
           <div className="resume-text">
             <h2>{resume.title}</h2>
-            <p>{lastPlayedText(resume)}</p>
+            <p>{lastPlayedText(resume)}<PlayClock id={resume.id} before=" · " /></p>
             <div className="row">
               <button className="btn primary" disabled={!!state.running[resume.id]} onClick={() => void attempt(() => window.obsidian.launch(resume.id))}>
                 <Play fill="currentColor" /> {state.running[resume.id] ? t('common.playing') : t('library.resume')}
@@ -480,7 +481,9 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
           >
             <Art className="cover" src={g.cover} title={view === 'list' ? '' : g.title} />
             {(state.running[g.id] || g.missing || g.updateAvailable) && (
-              <span className={`flag ${g.missing && !state.running[g.id] ? 'gone' : ''}`}>{flagText(g, !!state.running[g.id])}</span>
+              <span className={`flag ${g.missing && !state.running[g.id] ? 'gone' : ''}`}>
+                {flagText(g, !!state.running[g.id])}{view !== 'list' && <PlayClock id={g.id} before=" " />}
+              </span>
             )}
             <span className="cover-title">{g.title}</span>
             <span className="cover-sub">{storeText(g)}</span>

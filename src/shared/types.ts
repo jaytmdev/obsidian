@@ -130,6 +130,8 @@ export interface GameMeta {
   updatedAt?: number
   lastPlayed?: number
   playtimeMin?: number
+  /** What Obsidian itself counted, to the second. The minutes stay beside it, for whatever only knows those. */
+  playtimeSec?: number
 }
 
 /** The merged record the interface shows. */
@@ -150,6 +152,9 @@ export interface Game extends Omit<ScannedGame, 'storePlaytimeMin' | 'storeLastP
   firstSeen: number
   lastPlayed: number
   playtimeMin: number
+  playtimeSec: number
+  /** The store counted it, and stores only count minutes. */
+  playtimeFromStore?: true
 }
 
 export type TaskKind = 'install' | 'update' | 'repair' | 'uninstall' | 'move' | 'sync' | 'setup' | 'import'
@@ -263,6 +268,8 @@ export interface PlaySession {
   end: number
   /** Fewer than between start and end when the PC slept. */
   minutes: number
+  /** The same to the second. Sessions from before Obsidian counted those have none. */
+  seconds?: number
 }
 
 /** What is left of sessions from long ago. */
@@ -340,6 +347,8 @@ export interface AppState {
   version: string
   games: Game[]
   running: Record<string, 'starting' | 'running'>
+  /** Seconds each open game has been running. The page hears of every further one through onPlayed. */
+  played: Record<string, number>
   settings: Settings
   helpers: HelperStatus[]
   storeAccounts: StoreAccount[]
@@ -416,6 +425,8 @@ export interface ObsidianApi {
   onTasks(cb: (t: Task[]) => void): () => void
   /** Problems that turn up when nothing was being clicked, such as a sync after a game closes. */
   onNotice(cb: (message: string) => void): () => void
+  /** About once a second while a game is open: the seconds each open game has been running. */
+  onPlayed(cb: (played: Record<string, number>) => void): () => void
   refresh(): Promise<void>
   launch(id: string, skipSetup?: boolean): Promise<void>
   patchGame(id: string, patch: MetaPatch): Promise<void>

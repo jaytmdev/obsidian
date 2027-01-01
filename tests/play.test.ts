@@ -41,7 +41,7 @@ const { regQuery, run, startTool: realStartTool, ToolError, withEnv } = await vi
 const game = (over: Partial<Game> = {}): Game => ({
   id: 'manual:1', store: 'manual', appId: '1', title: 'Foo', installed: true,
   exe: 'C:\\Games\\Foo\\foo.exe', installPath: 'C:\\Games\\Foo',
-  favorite: false, hidden: false, collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0,
+  favorite: false, hidden: false, collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, playtimeSec: 0,
   ...over
 })
 const helpers = {
@@ -434,6 +434,11 @@ describe('session tracking', () => {
   let onKill: (args: string) => void
   let denied: number[]
   let tracker: SessionTracker
+  /** What was told, in order. */
+  let told: string[]
+  let ticks: number
+  /** Processes that are gone, though no look has found out yet. Undefined for a PC that can't be asked. */
+  let dead: Set<number> | undefined
   const pass = (seconds: number): Promise<unknown> => vi.advanceTimersByTimeAsync(seconds * 1000)
   /** Playtime in seconds, which polling can put out by a few. */
   const about = (seconds: number): unknown =>
@@ -450,11 +455,15 @@ describe('session tracking', () => {
     next = []
     onKill = () => {}
     denied = []
+    told = []
+    ticks = 0
+    dead = undefined
     stop = vi.fn<() => void>()
     tracker = new SessionTracker(
       {
-        onChange: () => {},
-        onEnd: (id, from, to) => ended.push([id, (to - from) / 1000]),
+        onChange: () => void told.push('change'),
+        onTick: () => void ticks++,
+        onEnd: (id, from, to) => { told.push('end'); ended.push([id, (to - from) / 1000]) },
         onLost: (id) => lost.push(id),
         installPaths: () => roots
       },
@@ -465,7 +474,10 @@ describe('session tracking', () => {
           return now
         },
         steamApp: async () => steam,
-        stop
+        stop,
+        get alive() {
+          return dead && ((pids: Iterable<number>) => [...pids].some((pid) => !dead!.has(pid)))
+        }
       },
       {
         taskkill: async (args) => { kills.push(args.join(' ')); onKill(args.join(' ')) },
@@ -512,6 +524,58 @@ describe('session tracking', () => {
     tracker.begin(store({ id: 'epic:2', installPath: 'C:\\Games\\Bar' }))
     await pass(1_000)
     expect(lost).toEqual(['epic:2'])
+  })
+
+  it('knows to the second how long a game has been open, and when it closed', async () => {
+    dead = new Set()
+    now = [proc('C:\\Games\\Foo\\foo.exe', 7)]
+    tracker.begin(store())
+    expect(tracker.played()).toEqual({})
+    await pass(1)
+    const from = Date.now()
+    expect(tracker.played()).toEqual({ 'epic:1': 0 })
+    expect(tracker.opened()).toEqual({ 'epic:1': from })
+    await pass(42)
+    expect(tracker.played()).toEqual({ 'epic:1': 42 })
+    expect(ticks).toBe(42)
+    await pass(0.5) // Never ahead of the last time the game was found.
+    expect(tracker.played()).toEqual({ 'epic:1': 42 })
+    await pass(60.5)
+    dead.add(7) // Gone, three seconds before the next look.
+    now = []
+    await pass(60)
+    expect(ended).toEqual([['epic:1', 103]])
+    expect(tracker.played()).toEqual({})
+    // Whoever hears that it closed can already count its time.
+    expect(told.slice(-2)).toEqual(['end', 'change'])
+    const before = ticks
+    await pass(10)
+    expect(ticks).toBe(before)
+  })
+
+  it('counts on between looks for a game whose processes cannot be asked after', async () => {
+    now = [proc('C:\\Games\\Foo\\foo.exe')]
+    tracker.begin(store())
+    await pass(1)
+    await pass(23.5) // By now it looks every five seconds, and the last look was a while ago.
+    expect(tracker.played()).toEqual({ 'epic:1': 23 })
+    expect(ticks).toBe(23)
+  })
+
+  it('leaves out time asleep second by second too', async () => {
+    dead = new Set()
+    now = [proc('C:\\Games\\Foo\\foo.exe')]
+    tracker.begin(store())
+    await pass(301)
+    vi.setSystemTime(Date.now() + 8 * 3600_000)
+    await pass(1) // The first pulse after waking counts nothing, as only a look can tell what happened meanwhile.
+    expect(tracker.played()['epic:1']).toBeLessThan(306)
+    await pass(299)
+    expect(tracker.played()).toEqual({ 'epic:1': about(600) })
+    now = []
+    dead.add(100)
+    await pass(30)
+    expect(ended).toEqual([['epic:1', about(600)]])
   })
 
   it('leaves out time asleep', async () => {

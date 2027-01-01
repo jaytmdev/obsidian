@@ -28,6 +28,9 @@ export const en = {
   'playtime.none': 'Not played',
   'playtime.minutes': '{n} min',
   'playtime.hours': '{n} h',
+  'playtime.seconds': '{s} s',
+  'playtime.minutesSeconds': '{m} min {s} s',
+  'playtime.hoursMinutesSeconds': '{h} h {m} min {s} s',
   'time.never': 'Never',
 
   // The sidebar.
@@ -248,6 +251,7 @@ export const en = {
   'game.keepLocalSaves': "Keep this PC's saves",
   'game.keepCloudSaves': "Keep the cloud's saves",
   'game.playtime': 'Playtime',
+  'game.thisSession': 'This session',
   'game.lastPlayed': 'Last played',
   'game.size': 'Size',
   'game.store': 'Store',

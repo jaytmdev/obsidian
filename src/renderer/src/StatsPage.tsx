@@ -5,6 +5,7 @@ import { formatNumber, formatDateTime, formatPercent, perLanguage, storeName, t 
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
 import { Pager } from './Pager'
+import { formatSession } from './Playtime'
 import { sessionList } from './session-list'
 import './stats.css'
 import { Confirm, useAttempt } from './ui'
@@ -112,7 +113,7 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
                 <tr key={`${s.gameId} ${s.start}`}>
                   <td>{name(byId.get(s.gameId))}</td>
                   <td>{formatDateTime(s.start)}</td>
-                  <td className="num">{formatPlaytime(s.minutes)}</td>
+                  <td className="num">{formatSession(s)}</td>
                 </tr>
               ))}
             </tbody>
@@ -210,7 +211,7 @@ export function GameSessions({ game, state }: { game: Game; state: AppState }): 
       <h2>{t('game.sessions')}</h2>
       <ul className="game-sessions">
         {history.sessions.slice(-RECENT_OF_GAME).reverse().map((s) => (
-          <li key={s.start}><span>{formatDateTime(s.start)}</span><span>{formatPlaytime(s.minutes)}</span></li>
+          <li key={s.start}><span>{formatDateTime(s.start)}</span><span>{formatSession(s)}</span></li>
         ))}
       </ul>
     </section>

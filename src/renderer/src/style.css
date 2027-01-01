@@ -345,6 +345,8 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 .game .play-btn:hover { background: color-mix(in srgb, var(--accent) 80%, transparent); scale: 1.08; }
 .flag { position: absolute; top: 8px; left: 8px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 7px; }
 
+/* Figures of one width, so that a running clock doesn't shake what stands beside it. */
+.play-clock { font-variant-numeric: tabular-nums; }
 .flag.gone { background: var(--bad); color: var(--bg); }
 
 .select-bar { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 28px 18px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--raised); box-shadow: 0 4px 24px rgb(0 0 0 / 0.3); }

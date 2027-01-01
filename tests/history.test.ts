@@ -26,12 +26,13 @@ afterEach(() => {
 it('remembers since when it is kept, and what is added', async () => {
   const history = await open()
   expect(saved()).toEqual({ version: 1, since: NOW, sessions: [], days: [] })
-  history.add('a', NOW - HOUR, NOW, 59.6, NOW)
-  history.add('b', NOW - 20_000, NOW, 0.3, NOW) // Never less than a minute.
-  history.add('c', NOW, NOW - HOUR, 5, NOW) // The clock was put back meanwhile.
+  history.add('a', NOW - HOUR, NOW, 3576.4, NOW)
+  history.add('b', NOW - 20_000, NOW, 18, NOW) // Never less than a minute, though it says how many seconds.
+  history.add('c', NOW, NOW - HOUR, 300, NOW) // The clock was put back meanwhile.
   const again = await PlayHistory.open(dir, () => {}, NOW + HOUR)
   expect(again.read()).toEqual({ since: NOW, days: [], sessions: [
-    session({ gameId: 'a' }), session({ gameId: 'b', start: NOW - 20_000, minutes: 1 }), session({ gameId: 'c', start: NOW, minutes: 5 })
+    session({ gameId: 'a', seconds: 3576 }), session({ gameId: 'b', start: NOW - 20_000, minutes: 1, seconds: 18 }),
+    session({ gameId: 'c', start: NOW, minutes: 5, seconds: 300 })
   ] })
   expect(again.read('b').sessions).toHaveLength(1)
 })
@@ -41,10 +42,16 @@ it('drops entries that make no sense and keeps the rest', async () => {
   write({
     version: 1, since: 5,
     sessions: [good, null, 'x', session({ end: NOW - 2 * HOUR }), session({ start: Number.NaN }), session({ minutes: 0 }), session({ minutes: 100_001 }),
-      session({ start: 0 }), { ...good, gameId: '' }, { ...good, gameId: 7 }, { ...good, minutes: '5' }],
+      session({ start: 0 }), { ...good, gameId: '' }, { ...good, gameId: 7 }, { ...good, minutes: '5' },
+      // Seconds that can't belong to the minutes are dropped, and the session stays.
+      session({ start: NOW - HOUR + 1, seconds: 3601 }), session({ start: NOW - HOUR + 2, seconds: 5 }), { ...good, start: NOW - HOUR + 3, seconds: '3600' },
+      session({ start: NOW - HOUR + 4, seconds: 3600.5 })],
     days: [{ gameId: 'a', day: '2020-02-01', minutes: 5 }, { gameId: 'a', day: '2020-13-01', minutes: 5 }, { gameId: 'a', day: 'x', minutes: 5 }, { gameId: 'a', day: '2020-02-01', minutes: -1 }, 5]
   })
-  expect((await open()).read()).toEqual({ since: 5, sessions: [good], days: [{ gameId: 'a', day: '2020-02-01', minutes: 5 }] })
+  expect((await open()).read()).toEqual({
+    since: 5, days: [{ gameId: 'a', day: '2020-02-01', minutes: 5 }],
+    sessions: [good, session({ start: NOW - HOUR + 1, seconds: 3601 }), ...[2, 3, 4].map((ms) => session({ start: NOW - HOUR + ms }))]
+  })
 })
 
 it.each([['half a file', '{"version":1,'], ['a list', '[]'], ['a later version', '{"version":2}']])('puts %s aside and starts again', async (_name, text) => {
@@ -58,7 +65,7 @@ it.each([['half a file', '{"version":1,'], ['a list', '[]'], ['a later version',
 it('leaves a file alone that cannot be read now', async () => {
   mkdirSync(file())
   const history = await open()
-  history.add('a', NOW - HOUR, NOW, 60, NOW)
+  history.add('a', NOW - HOUR, NOW, 3600, NOW)
   await history.settle()
   expect(readdirSync(dir)).toEqual(['history.json'])
 })

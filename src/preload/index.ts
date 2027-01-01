@@ -20,6 +20,7 @@ const api: ObsidianApi = {
   onState: listen('state'),
   onTasks: listen('tasks'),
   onNotice: listen('notice'),
+  onPlayed: listen('played'),
   refresh: call('refresh'),
   launch: call('launch'),
   patchGame: call('patchGame'),

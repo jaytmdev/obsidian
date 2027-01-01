@@ -22,10 +22,11 @@ import { StoreAccounts } from './accounts'
 import { Activity } from './activity'
 import { Covers, IMAGE_TYPES } from './covers'
 import {
-  applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, readWhenFree, SavedFile
+  applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
 } from './data'
 import { HelperInstaller } from './helper-install'
 import { PlayHistory } from './history'
+import { OpenPlays, type OpenPlay } from './open-play'
 import { JumpList } from './jump-list'
 import { Hotkey } from './hotkey'
 import { installUri, storePage, uninstallUri } from './launch'
@@ -274,6 +275,7 @@ async function start(): Promise<void> {
     version: app.getVersion(),
     games: library.games().map(withArtUrls),
     running: sessions.state(),
+    played: sessions.played(),
     settings,
     helpers: helperStatus,
     storeAccounts: accounts.status(),
@@ -291,30 +293,46 @@ async function start(): Promise<void> {
   const known = (id: string): Game | undefined => library.games().find((g) => g.id === id)
   /** Games whose closing step or save sync is still going. */
   const tidying = new Set<string>()
-  /** Minutes each open game has run, in case Obsidian closes first. A timer stands still while the PC sleeps. */
-  const openMinutes = new Map<string, number>()
   let playtimeKept = false
-  setInterval(() => {
-    for (const [id, status] of Object.entries(sessions.state())) {
-      if (status === 'running') openMinutes.set(id, (openMinutes.get(id) ?? 0) + 1)
-    }
-  }, 60_000)
-  const addPlaytime = (id: string, minutes: number, endedAt: number): void => {
+  const addPlaytime = (id: string, seconds: number, endedAt: number): void => {
     const meta = store.meta(id)
-    meta.playtimeMin = (meta.playtimeMin ?? 0) + minutes
+    Object.assign(meta, playtimeOf(playedSeconds(meta) + Math.max(0, Math.round(seconds))))
     meta.lastPlayed = endedAt
+  }
+  /** The games that are open and how long for, as of now. */
+  const openNow = (): OpenPlay[] => {
+    const now = Date.now()
+    const opened = sessions.opened()
+    return Object.entries(sessions.played(now)).map(([gameId, seconds]) =>
+      ({ gameId, start: opened[gameId] ?? now - seconds * 1000, at: now, seconds }))
+  }
+  /** Written every so often while a game is open. Should Obsidian be gone before the game, the next start counts it. */
+  const openPlays = new OpenPlays(join(store.dir, 'playing.json'))
+  const CHECKPOINT_TICKS = 30
+  let ticks = 0
+  const checkpoint = (): void => {
+    if (!playtimeKept) openPlays.write(openNow())
+  }
+  const lastRun = openPlays.read()
+  for (const { gameId, start, at, seconds } of lastRun) {
+    addPlaytime(gameId, seconds, at)
+    history.add(gameId, start, at, seconds)
+  }
+  if (lastRun.length) {
+    store.save()
+    openPlays.write([]) // After the save, as counting it twice is the lesser evil.
   }
   /** Obsidian won't see these games close. */
   const keepOpenPlaytime = (): void => {
+    if (playtimeKept) return
+    const open = openNow().filter((p) => p.seconds >= 1)
     playtimeKept = true
-    if (!openMinutes.size) return
-    const now = Date.now()
-    for (const [id, minutes] of openMinutes) {
-      addPlaytime(id, minutes, now)
-      history.add(id, now - minutes * 60_000, now, minutes)
+    for (const { gameId, start, at, seconds } of open) {
+      addPlaytime(gameId, seconds, at)
+      history.add(gameId, start, at, seconds)
     }
-    openMinutes.clear()
-    store.save()
+    if (open.length) store.save()
+    openPlays.write([])
   }
   const places = usualPlaces({
     home: app.getPath('home'), documents: app.getPath('documents'), roaming: app.getPath('appData')
@@ -344,6 +362,11 @@ async function start(): Promise<void> {
     }
   }
   const sessions = new SessionTracker({
+    onTick: () => {
+      // A window nobody sees has no use for it, and hears within a second of being shown.
+      if (window && !window.isDestroyed() && window.isVisible() && !window.isMinimized()) send('played', sessions.played())
+      if (++ticks % CHECKPOINT_TICKS === 0) checkpoint()
+    },
     onChange: () => {
       pushState()
       setImmediate(() => { // After onEnd, which may still need the game's files.
@@ -359,10 +382,11 @@ async function start(): Promise<void> {
       if (game) lostGame(game, { ...hooks, report: (_game, message) => send('notice', message) })
     },
     onEnd: (id, startedAt, endedAt, openedAt) => {
-      openMinutes.delete(id)
       if (!playtimeKept) {
-        addPlaytime(id, Math.round((endedAt - startedAt) / 60_000), endedAt)
-        history.add(id, openedAt, endedAt, (endedAt - startedAt) / 60_000)
+        const seconds = (endedAt - startedAt) / 1000
+        addPlaytime(id, seconds, endedAt)
+        history.add(id, openedAt, endedAt, seconds)
+        checkpoint() // Without this one, so that it isn't counted again after a crash.
       }
       store.save()
       if (window && !window.isDestroyed() && window.isMinimized()) window.restore()

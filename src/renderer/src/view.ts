@@ -262,6 +262,23 @@ export function formatPlaytime(minutes: number): string {
   return t('playtime.hours', { n: formatNumber(hours, hours < 10 ? 1 : 0) })
 }
 
+/** The same to the second: "42 s", "12 min 5 s", "1,204 h 0 min 18 s". */
+export function formatPlaytimeExact(seconds: number): string {
+  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
+  if (whole < 1) return t('playtime.none')
+  const [h, m, s] = [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
+  if (h > 0) return t('playtime.hoursMinutesSeconds', { h: formatNumber(h), m, s })
+  return m > 0 ? t('playtime.minutesSeconds', { m, s }) : t('playtime.seconds', { s })
+}
+
+/** A running clock, which is the same in every language: "00:42", "12:05", "1:04:18". */
+export function formatClock(seconds: number): string {
+  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
+  const two = (n: number): string => String(n).padStart(2, '0')
+  const [h, m, s] = [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
+  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${two(m)}:${two(s)}`
+}
+
 const namedDay = perLanguage((tag) => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }))
 const elapsed = perLanguage((tag) => new Intl.RelativeTimeFormat(tag))
 

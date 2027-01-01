@@ -197,6 +197,7 @@ function fill(mine: GameMeta, theirs: GameMeta): GameMeta {
   const filled: GameMeta = { ...mine, ...Object.fromEntries(missing) }
   if (theirs.collections) filled.collections = [...new Set([...(mine.collections ?? []), ...theirs.collections])]
   if (theirs.playtimeMin !== undefined) filled.playtimeMin = Math.max(mine.playtimeMin ?? 0, theirs.playtimeMin)
+  if (theirs.playtimeSec !== undefined) filled.playtimeSec = Math.max(mine.playtimeSec ?? 0, theirs.playtimeSec)
   return filled
 }
 

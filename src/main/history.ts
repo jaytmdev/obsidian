@@ -12,11 +12,13 @@ const isMinutes = (v: unknown): v is number => typeof v === 'number' && v >= 1 &
 
 function readSession(value: unknown): PlaySession[] {
   if (!isObject(value)) return []
-  const { gameId, start, end, minutes } = value
+  const { gameId, start, end, minutes, seconds } = value
   if (!isId(gameId) || !isTime(start) || !isTime(end) || !isMinutes(minutes)) return []
   // One of many years would be cut into thousands of days.
   if (end < start || end - start > MINUTES_MAX * 60_000) return []
-  return [{ gameId, start, end, minutes }]
+  // Seconds that can't be right are left out, and the session is still good for its minutes.
+  const exact = typeof seconds === 'number' && Number.isInteger(seconds) && seconds >= 1 && Math.abs(seconds / 60 - minutes) <= 1
+  return [{ gameId, start, end, minutes, ...(exact && { seconds }) }]
 }
 
 function readDay(value: unknown): PlayDay[] {
@@ -139,9 +141,12 @@ export class PlayHistory {
     return { since, sessions: sessions.filter((s) => s.gameId === gameId), days: days.filter((d) => d.gameId === gameId) }
   }
 
-  add(gameId: string, start: number, end: number, minutes: number, now = Date.now()): void {
+  /** `seconds` is how long it ran, which is less than from start to end when the PC slept. */
+  add(gameId: string, start: number, end: number, seconds: number, now = Date.now()): void {
     // Checked like a loaded one, as a clock that was changed can give any figures.
-    const [session] = readSession({ gameId, start, end: Math.max(start, end), minutes: Math.max(1, Math.round(minutes)) })
+    const [session] = readSession({
+      gameId, start, end: Math.max(start, end), minutes: Math.max(1, Math.round(seconds / 60)), seconds: Math.max(1, Math.round(seconds))
+    })
     if (!session) return
     this.data.sessions.push(session)
     fold(this.data, now)

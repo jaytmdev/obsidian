@@ -23,6 +23,9 @@ export const es: Locale = {
   'playtime.none': 'Sin jugar',
   'playtime.minutes': '{n} min',
   'playtime.hours': '{n} h',
+  'playtime.seconds': '{s} s',
+  'playtime.minutesSeconds': '{m} min {s} s',
+  'playtime.hoursMinutesSeconds': '{h} h {m} min {s} s',
   'time.never': 'Nunca',
 
   // The sidebar.
@@ -238,6 +241,7 @@ export const es: Locale = {
   'game.keepLocalSaves': 'Conservar las partidas guardadas en este PC',
   'game.keepCloudSaves': 'Conservar las partidas guardadas en la nube',
   'game.playtime': 'Tiempo de juego',
+  'game.thisSession': 'Esta sesión',
   'game.lastPlayed': 'Última sesión',
   'game.size': 'Tamaño',
   'game.store': 'Tienda',

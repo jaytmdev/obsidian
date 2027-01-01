@@ -23,6 +23,7 @@ import { Palette } from './Palette'
 import { ShopPage } from './Shop'
 import { isTyping, matchShortcut, mayRun, PAGES, type Covering, type PageId, type ShortcutId } from './shortcuts'
 import { StatsPage } from './StatsPage'
+import { setPlayed } from './played'
 import { TitleBar } from './TitleBar'
 import { AttemptContext, Confirm, errorText, Notice, NoticeContext, type Attempt } from './ui'
 import { useKeptView } from './kept-view'
@@ -87,9 +88,11 @@ export function App(): ReactNode {
         firstShelf.current = seed.shelf
         setFilter(seed)
       }
+      setPlayed(next.played)
       setState(next)
     }
     const offState = window.obsidian.onState(show)
+    const offPlayed = window.obsidian.onPlayed(setPlayed)
     const offTasks = window.obsidian.onTasks(setTasks)
     const offNotice = window.obsidian.onNotice((text) => setNotices((all) => (all.includes(text) ? all : [...all, text])))
     const offOpenGame = window.obsidian.onOpenGame((id) => {
@@ -108,6 +111,7 @@ export function App(): ReactNode {
     })
     return () => {
       offState()
+      offPlayed()
       offTasks()
       offNotice()
       offOpenGame()

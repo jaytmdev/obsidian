@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { stat, statfs } from 'node:fs/promises'
 import { dirname, isAbsolute, parse, resolve } from 'node:path'
 import type { Drive, Game, GameMeta, ManualGameInput, ScannedGame, StoreId } from '../shared/types'
-import type { DataStore, ManualGame } from './data'
+import { playedSeconds, type DataStore, type ManualGame } from './data'
 import { scanBattlenet } from './stores/battlenet'
 import { scanEa } from './stores/ea'
 import { answers, scanEpicClient, scanGog, scanUbisoft } from './stores/local'
@@ -224,6 +224,7 @@ function ownDetails(scan: ScannedGame, meta: GameMeta): string[] {
 
 export function toGame(scan: ScannedGame, meta: GameMeta): Game {
   const { storePlaytimeMin, storeLastPlayed, aliases: _aliases, ...rest } = scan
+  const seconds = storePlaytimeMin === undefined ? playedSeconds(meta) : storePlaytimeMin * 60
   return {
     ...rest,
     title: meta.title || scan.title,
@@ -247,7 +248,9 @@ export function toGame(scan: ScannedGame, meta: GameMeta): Game {
     firstSeen: meta.firstSeen ?? 0,
     updatedAt: scan.updatedAt ?? meta.updatedAt,
     lastPlayed: Math.max(storeLastPlayed ?? 0, meta.lastPlayed ?? 0),
-    playtimeMin: storePlaytimeMin ?? meta.playtimeMin ?? 0
+    playtimeMin: Math.floor(seconds / 60),
+    playtimeSec: seconds,
+    ...(storePlaytimeMin !== undefined && { playtimeFromStore: true as const })
   }
 }
 

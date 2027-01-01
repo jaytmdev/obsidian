@@ -22,6 +22,10 @@ const GONE_EARLY_MS = 45_000
 const SHORT_RUN_MS = 60_000
 /** A longer gap between looks means the PC was asleep. */
 const SLEEP_MS = 60_000
+/** How often an open game's own processes are asked after, which costs next to nothing. A look at all of them costs more. */
+const PULSE_MS = 1_000
+/** A pulse this late means the PC slept or Obsidian hung, and only a look can tell how long the game really ran. */
+const PULSE_LATE_MS = 5_000
 
 export interface RunningProcess {
   pid: number
@@ -53,10 +57,14 @@ interface Session {
   pids: Set<number>
   /** The user has stopped it and it is gone, so there is nothing more to wait for. */
   stopped?: boolean
+  /** The last pulse could ask after its processes, so lastSeen is right to the second. */
+  pulsed?: boolean
 }
 
 export interface SessionEvents {
   onChange(): void
+  /** About once a second while a game is open, for whoever shows its time running. */
+  onTick?(): void
   /** Time asleep is left out: endedAt - startedAt is time the PC was awake. `openedAt` is the real start. */
   onEnd(gameId: string, startedAt: number, endedAt: number, openedAt: number): void
   /** The game was started, but Obsidian never saw it running. */
@@ -70,6 +78,8 @@ export interface Probe {
   processes(): Promise<RunningProcess[]>
   steamApp(): Promise<string | null>
   stop(): void
+  /** Whether any of these processes is still there. Asked every second, so it has to be cheap. */
+  alive?(pids: Iterable<number>): boolean
 }
 
 /** What closing a game needs from Windows. Tests supply their own. */
@@ -97,6 +107,10 @@ export class SessionTracker {
   private timer: NodeJS.Timeout | null = null
   private polling = false
   private lastPoll = 0
+  private pulse: NodeJS.Timeout | null = null
+  private lastPulse = 0
+  /** A pulse came late. Until the next look has put the times right, pulses change nothing. */
+  private late = false
 
   constructor(
     private readonly events: SessionEvents,
@@ -111,6 +125,26 @@ export class SessionTracker {
         .filter(([, s]) => s.runningSince || s.launchedAt === null || now - s.launchedAt <= START_SHOWN_MS)
         .map(([id, s]) => [id, s.runningSince ? 'running' : 'starting'])
     )
+  }
+
+  /**
+   * Seconds each open game has been running, without time asleep. Only what is known counts: up to the last
+   * pulse that found the game, or for a game whose processes can't be asked after, at most one look ahead of
+   * the last. So this never runs ahead of what the session comes to when it ends.
+   */
+  played(now = Date.now()): Record<string, number> {
+    const out: Record<string, number> = {}
+    for (const [id, s] of this.sessions) {
+      if (!s.runningSince) continue
+      const until = s.pulsed ? s.lastSeen : Math.min(now, s.lastSeen + POLL_MS)
+      out[id] = Math.max(0, Math.floor((until - s.runningSince) / 1000))
+    }
+    return out
+  }
+
+  /** When each open game was first seen running, by the clock. */
+  opened(): Record<string, number> {
+    return Object.fromEntries([...this.sessions].flatMap(([id, s]) => (s.runningSince ? [[id, s.openedAt ?? s.runningSince]] : [])))
   }
 
   /**
@@ -256,6 +290,7 @@ export class SessionTracker {
   private schedule(): void {
     if (this.timer || this.polling) return
     const list = this.watched()
+    this.beat(list.some((s) => s.runningSince))
     if (list.length === 0) {
       this.lastPoll = 0
       return this.probe.stop()
@@ -275,6 +310,41 @@ export class SessionTracker {
     }, early ? EARLY_POLL_MS : POLL_MS)
   }
 
+  /** Keeps the pulse going for as long as a game is open. */
+  private beat(on: boolean): void {
+    if (!on) {
+      if (this.pulse) clearInterval(this.pulse)
+      this.pulse = null
+      return
+    }
+    if (this.pulse) return
+    this.lastPulse = Date.now()
+    this.late = false
+    this.pulse = setInterval(() => this.feel(), PULSE_MS)
+  }
+
+  /**
+   * Between looks, asks after the processes each open game had at the last one. That says to the second how long
+   * a game has been open, and when it closed. What belongs to a game is still only worked out by a look.
+   */
+  private feel(): void {
+    const now = Date.now()
+    const gap = now - this.lastPulse
+    this.lastPulse = now
+    if (gap < 0 || gap > PULSE_LATE_MS) this.late = true
+    for (const s of this.watched()) {
+      if (!s.runningSince) continue
+      s.pulsed = !!this.probe.alive && s.pids.size > 0
+      if (!s.pulsed || this.late) continue
+      try {
+        if (this.probe.alive!(s.pids)) s.lastSeen = now
+      } catch {
+        s.pulsed = false // The next look says more.
+      }
+    }
+    this.events.onTick?.()
+  }
+
   private async poll(): Promise<void> {
     const list = this.watched()
     const [processes, steamApp] = await Promise.all([
@@ -283,6 +353,8 @@ export class SessionTracker {
     ])
     const now = Date.now()
     this.skipSleep(now)
+    this.late = false
+    this.lastPulse = now
     const roots = this.roots()
     void followLinks(list.flatMap((s) => pathsOf(s.game)))
     const ended: Session[] = []
@@ -311,8 +383,9 @@ export class SessionTracker {
       }
     }
     for (const s of [...ended, ...lost]) this.sessions.delete(s.game.id)
-    if (changed || ended.length || lost.length) this.events.onChange()
+    // Before anyone is told that it closed, so that its time is never shown without the session that just ended.
     for (const s of ended) this.events.onEnd(s.game.id, s.runningSince!, s.lastSeen, Math.min(s.openedAt ?? s.runningSince!, s.runningSince!))
+    if (changed || ended.length || lost.length) this.events.onChange()
     for (const s of lost) this.events.onLost?.(s.game.id)
   }
 
@@ -529,6 +602,19 @@ export class WindowsProbe implements Probe {
   stop(): void {
     this.leave()
     this.failures = 0 // Whatever was wrong may have passed by the next game.
+  }
+
+  alive(pids: Iterable<number>): boolean {
+    for (const pid of pids) {
+      try {
+        process.kill(pid, 0) // Sends nothing, and only asks whether it is there.
+        return true
+      } catch (err) {
+        // One running as administrator is there, but won't be asked by Obsidian.
+        if (['EPERM', 'EACCES'].includes((err as NodeJS.ErrnoException).code ?? '')) return true
+      }
+    }
+    return false
   }
 
   private leave(): void {

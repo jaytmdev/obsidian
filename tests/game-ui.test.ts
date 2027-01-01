@@ -7,6 +7,8 @@ import { ContextMenu } from '../src/renderer/src/ContextMenu'
 import { Grid, ListHead } from '../src/renderer/src/LibraryPage'
 import { menuPlace, nextItem } from '../src/renderer/src/Menu'
 import { PadHints } from '../src/renderer/src/PadHints'
+import { setPlayed } from '../src/renderer/src/played'
+import { formatSession, LivePlaytime } from '../src/renderer/src/Playtime'
 import { SelectBar } from '../src/renderer/src/SelectBar'
 import { formatReleased, primaryAction, primaryLocked, savesConflict, uninstallLabel, type PrimaryAction } from '../src/renderer/src/Detail'
 import { changedDetails, dayText, draftOf, readDay } from '../src/renderer/src/EditDetails'
@@ -20,7 +22,7 @@ import { defaultLanguage, installOptions, languageName, parentFolder, totalSize 
 
 const game = (extra: Partial<Game> = {}): Game => ({
   id: 'x', store: 'steam', appId: 'x', title: 'X', installed: true, favorite: false, hidden: false,
-  collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, ...extra
+  collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, playtimeSec: 0, ...extra
 })
 
 it('starts with the interface language, then a close relative, then English', () => {
@@ -233,6 +235,12 @@ it('draws covers and rows without a button inside a button, each with a name', (
     expect(html).toContain('aria-label="Y, Steam, not installed, Playing')
     expect(html).not.toContain('aria-pressed')
   }
+  // A running clock on the cover of an open game, which a screen reader is spared. The list has no room for one.
+  setPlayed({ open: 3858 })
+  expect(drawn('grid', games)).toContain('Playing<span class="play-clock" aria-hidden="true"> 1:04:18</span>')
+  expect(drawn('list', games)).not.toContain('play-clock')
+  setPlayed({})
+  expect(drawn('grid', games)).not.toContain('play-clock')
   // While games are selected a click can't start one.
   const html = drawn('grid', games, new Set(['x']))
   expect(html).not.toMatch(/(star|play)-btn/)
@@ -309,4 +317,20 @@ it('shows a page that works on its own after a crash', () => {
   expect(html).not.toContain('boom')
   expect(crashDetails(new Error('boom'))).toMatch(/Error: boom\n\s+at /)
   expect(crashDetails('odd')).toBe('odd')
+})
+
+it('shows playtime to the second, counting up while the game is open', () => {
+  const show = (g: Game): string => renderToStaticMarkup(createElement(LivePlaytime, { game: g }))
+  const mine = game({ id: 'mine', playtimeMin: 61, playtimeSec: 3700 })
+  const steam = game({ id: 'steam', playtimeMin: 90, playtimeSec: 5400, playtimeFromStore: true })
+  expect(show(mine)).toBe('<span class="play-clock">1 h 1 min 40 s</span>')
+  expect(show(game({ id: 'new' }))).toBe('<span class="play-clock">Not played</span>')
+  // A store says minutes only, so no seconds are made up until Obsidian has some of its own to add.
+  expect(show(steam)).toBe('1.5 h')
+  setPlayed({ mine: 25, steam: 7 })
+  expect(show(mine)).toBe('<span class="play-clock">1 h 2 min 5 s</span>')
+  expect(show(steam)).toBe('<span class="play-clock">1 h 30 min 7 s</span>')
+  setPlayed({})
+  expect(show(mine)).toBe('<span class="play-clock">1 h 1 min 40 s</span>')
+  expect([formatSession({ minutes: 1, seconds: 18 }), formatSession({ minutes: 90 })]).toEqual(['18 s', '1.5 h'])
 })

@@ -245,7 +245,8 @@ export class DataStore {
     if (!old || from === to) return
     const now = this.data.meta[to] ?? {}
     const joined: GameMeta = { ...old, ...now }
-    if (old.playtimeMin && now.playtimeMin) joined.playtimeMin = old.playtimeMin + now.playtimeMin
+    const [before, since] = [playedSeconds(old), playedSeconds(now)]
+    if (before && since) Object.assign(joined, playtimeOf(before + since))
     if (old.lastPlayed && now.lastPlayed) joined.lastPlayed = Math.max(old.lastPlayed, now.lastPlayed)
     if (old.firstSeen && now.firstSeen) joined.firstSeen = Math.min(old.firstSeen, now.firstSeen)
     this.data.meta[to] = joined
@@ -322,6 +323,16 @@ export const isObject = (value: unknown): value is Record<string, unknown> =>
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= 32_767
 const isFlag = (value: unknown): boolean => typeof value === 'boolean'
 const isCount = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0
+/**
+ * How long a game was played by Obsidian's own count. Whichever figure says more wins, as the minutes can
+ * have grown by themselves: in a library file from an older version, or when two records were put together.
+ */
+export const playedSeconds = (meta: GameMeta): number => Math.max(meta.playtimeSec ?? 0, (meta.playtimeMin ?? 0) * 60)
+
+/** Both figures for a playtime, so that they never disagree. */
+export const playtimeOf = (seconds: number): Pick<GameMeta, 'playtimeMin' | 'playtimeSec'> =>
+  ({ playtimeMin: Math.floor(seconds / 60), playtimeSec: Math.floor(seconds) })
+
 /** Dates end at this one, and writing out a later one would fail. */
 export const isTime = (value: unknown): value is number => isCount(value) && (value as number) <= 8.64e15
 /** Names every object already has. A game by such a name would change all of them. */
@@ -410,7 +421,8 @@ const META: Record<keyof GameMeta, (value: unknown) => boolean> = {
   firstSeen: isTime,
   updatedAt: isTime,
   lastPlayed: isTime,
-  playtimeMin: isCount
+  playtimeMin: isCount,
+  playtimeSec: isCount
 }
 
 /** The details the page may change. The rest is Obsidian's own bookkeeping. */

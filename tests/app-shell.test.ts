@@ -143,13 +143,23 @@ vi.mock('../src/main/play', async (original) => ({
 vi.mock('../src/main/sessions', () => ({
   SessionTracker: class {
     open: Record<string, string> = {}
+    /** Seconds each open game has run, as a test says. */
+    seconds: Record<string, number> = {}
     constructor(readonly events: any) { s.sessions = this }
     state = () => this.open
+    played = () => Object.fromEntries(Object.entries(this.seconds).filter(([id]) => this.open[id] === 'running'))
+    opened = () => ({})
     prepare(g: { id: string }): void { this.open[g.id] = 'starting'; this.events.onChange() }
     begin(g: { id: string }): void { this.open[g.id] = 'running'; this.events.onChange() }
     stop = (id: string, force: boolean) => s.stop(id, force)
-    cancel(id: string): void { delete this.open[id]; this.events.onChange() }
-    end(id: string, from: number, to: number): void { this.cancel(id); this.events.onEnd(id, from, to, from) }
+    cancel(id: string): void { delete this.open[id]; delete this.seconds[id]; this.events.onChange() }
+    /** In the tracker's order: the session is counted before anyone hears that the game closed. */
+    end(id: string, from: number, to: number): void {
+      delete this.open[id]
+      delete this.seconds[id]
+      this.events.onEnd(id, from, to, from)
+      this.events.onChange()
+    }
     async detectRunning(): Promise<boolean> { return s.listed }
   }
 }))
@@ -306,7 +316,12 @@ describe('the data file', () => {
     } }))
     const store = await (await load()).open(s.dir, settings, () => {})
     store.moveMeta('a', 'b')
-    expect(store.data.meta).toEqual({ b: { playtimeMin: 720, lastPlayed: 50, firstSeen: 1, title: 'New', notes: 'Kept' } })
+    expect(store.data.meta).toEqual({ b: { playtimeMin: 720, playtimeSec: 43_200, lastPlayed: 50, firstSeen: 1, title: 'New', notes: 'Kept' } })
+    // Seconds count in full, and minutes that say more than the seconds beside them win.
+    store.data.meta = { a: { playtimeMin: 2, playtimeSec: 150 }, b: { playtimeMin: 10, playtimeSec: 45 }, c: { playtimeSec: 30 } }
+    store.moveMeta('a', 'b')
+    store.moveMeta('c', 'd')
+    expect(store.data.meta).toEqual({ b: { playtimeMin: 12, playtimeSec: 750 }, d: { playtimeSec: 30 } })
   })
 
   it('keeps one copy a day, for seven days', async () => {
@@ -852,12 +867,68 @@ describe('closing', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     await boot()
     await call('launch', 'a')
-    vi.advanceTimersByTime(3 * 60_000)
+    s.sessions.seconds.a = 185
+    expect((await state()).played).toEqual({ a: 185 })
     quit()
     await until(() => s.quits === 1)
-    expect(saved().meta.a.playtimeMin).toBe(3)
-    s.sessions.end('a', 0, 180_000) // Already counted.
-    expect(saved().meta.a.playtimeMin).toBe(3)
+    expect(saved().meta.a).toMatchObject({ playtimeMin: 3, playtimeSec: 185 })
+    s.sessions.end('a', 0, 185_000) // Already counted.
+    expect(saved().meta.a.playtimeSec).toBe(185)
+  })
+
+  const playing = (): string => join(s.dir, 'playing.json')
+
+  it('counts to the second, and adds seconds to minutes from before it did', async () => {
+    writeFileSync(file(), JSON.stringify({ meta: { a: { playtimeMin: 2 } } }))
+    await boot()
+    await call('launch', 'a')
+    s.sessions.end('a', 1_000_000, 1_061_400)
+    expect(saved().meta.a).toMatchObject({ playtimeMin: 3, playtimeSec: 181, lastPlayed: 1_061_400 })
+    await call('launch', 'a')
+    s.sessions.end('a', 0, 59_000)
+    expect(saved().meta.a).toMatchObject({ playtimeMin: 4, playtimeSec: 240 })
+    expect((await state()).games.find((g) => g.id === 'a')).toMatchObject({ playtimeMin: 4, playtimeSec: 240 })
+  })
+
+  it('writes down every so often how long open games have run, and no longer once they close', async () => {
+    await boot()
+    await call('launch', 'a')
+    s.sessions.seconds.a = 29
+    for (let i = 0; i < 29; i++) s.sessions.events.onTick()
+    expect(existsSync(playing())).toBe(false)
+    s.sessions.events.onTick()
+    expect(JSON.parse(readFileSync(playing(), 'utf8'))).toEqual({
+      version: 1, games: [{ gameId: 'a', start: expect.any(Number), at: expect.any(Number), seconds: 29 }]
+    })
+    s.sessions.end('a', 0, 40_000)
+    expect(existsSync(playing())).toBe(false)
+    expect(saved().meta.a.playtimeSec).toBe(40)
+  })
+
+  it('tells the page each second how long open games have run, unless nobody can see it', async () => {
+    await boot()
+    await call('launch', 'a')
+    s.sessions.seconds.a = 7
+    const sent = (): unknown[] => s.sent.filter(([channel]) => channel === 'played')
+    s.sessions.events.onTick()
+    expect(sent()).toEqual([['played', { a: 7 }]])
+    s.windows[0].visible = false
+    s.sessions.events.onTick()
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('counts at the next start what a crash left uncounted, once', async () => {
+    const at = Date.now() - 60_000
+    writeFileSync(file(), JSON.stringify({ meta: { a: { playtimeMin: 1, playtimeSec: 100 } } }))
+    writeFileSync(playing(), JSON.stringify({ version: 1, games: [
+      { gameId: 'a', start: at - 500_000, at, seconds: 400 }, { gameId: 'b', start: at, at: at + 5_000, seconds: 900 }, { gameId: '__proto__', start: at - 9_000, at, seconds: 5 }, 'x'
+    ] }))
+    await boot()
+    expect(saved().meta).toMatchObject({ a: { playtimeMin: 8, playtimeSec: 500, lastPlayed: at }, b: { playtimeSec: 5 } })
+    expect(existsSync(playing())).toBe(false)
+    expect((await call('getHistory')).sessions).toMatchObject([
+      { gameId: 'a', start: at - 500_000, end: at, minutes: 7, seconds: 400 }, { gameId: 'b', minutes: 1, seconds: 5 }
+    ])
   })
 })
 
@@ -1391,14 +1462,14 @@ describe('the play history', () => {
     await call('launch', 'a')
     s.sessions.end('a', 60_000, 660_000)
     await call('launch', 'b')
-    vi.advanceTimersByTime(3 * 60_000)
+    s.sessions.seconds.b = 180
     quit()
     await until(() => s.quits === 1)
     s.sessions.end('b', 0, 180_000)
     const { sessions, days } = JSON.parse(readFileSync(join(s.dir, 'history.json'), 'utf8'))
     // The first was in 1970, so only its minutes are kept.
     expect(days).toEqual([{ gameId: 'a', day: expect.any(String), minutes: 10 }])
-    expect(sessions).toEqual([{ gameId: 'b', start: expect.any(Number), end: expect.any(Number), minutes: 3 }])
+    expect(sessions).toEqual([{ gameId: 'b', start: expect.any(Number), end: expect.any(Number), minutes: 3, seconds: 180 }])
     expect(sessions[0].end - sessions[0].start).toBe(180_000)
   })
 

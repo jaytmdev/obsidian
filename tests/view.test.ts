@@ -4,14 +4,14 @@ import { DEFAULT_VIEW } from '../src/shared/library-view'
 import { SORTS, type Game, type SavedFilter } from '../src/shared/types'
 import { setLanguage } from '../src/renderer/src/i18n'
 import {
-  agoPhrase, checkSpace, copiesOf, filterGames, formatAgo, formatPlaytime, formatSize, formatSmallSize, genresOf, gridWindow, isFiltered, matches, NO_FILTERS,
+  agoPhrase, checkSpace, copiesOf, filterGames, formatAgo, formatClock, formatPlaytime, formatPlaytimeExact, formatSize, formatSmallSize, genresOf, gridWindow, isFiltered, matches, NO_FILTERS,
   dayKey, lastDays, lastMonths, minutesPerDay, neverPlayed, playedIn, playtimeByGenre, playtimeByStore, splitByDay, startOf, topGames,
   canQuickLaunch, quickResults, oneOfEach, pickRandom, pruneSelection, seedFilter, selectRange, shopBounds, sortGames, viewToKeep, type Filter
 } from '../src/renderer/src/view'
 
 const game = (title: string, extra: Partial<Game> = {}): Game => ({
   id: title, store: 'steam', appId: title, title, installed: true, favorite: false, hidden: false,
-  collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, ...extra
+  collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, playtimeSec: 0, ...extra
 })
 const all: Filter = { ...DEFAULT_VIEW, query: '', sort: 'title' }
 const titles = (games: Game[], f: Partial<Filter>): string[] => filterGames(games, { ...all, ...f }).map((g) => g.title)
@@ -70,6 +70,10 @@ it('writes sizes and times in English as before', () => {
   const gb = 1024 ** 3
   expect([7.2 * gb, 12 * gb, 900_000 * gb, 5 * 1024 ** 2, 10].map(formatSize)).toEqual(['7.2 GB', '12.0 GB', '878.91 TB', '5 MB', '1 MB'])
   expect([0, 59, 60, 90_000].map(formatPlaytime)).toEqual(['Not played', '59 min', '1.0 h', '1,500 h'])
+  expect([0, 0.9, 42, 60, 725, 3600, 4_334_418, Number.NaN, -5].map(formatPlaytimeExact)).toEqual([
+    'Not played', 'Not played', '42 s', '1 min 0 s', '12 min 5 s', '1 h 0 min 0 s', '1,204 h 0 min 18 s', 'Not played', 'Not played'
+  ])
+  expect([0, 42.9, 725, 3858, 360_000, Number.NaN].map(formatClock)).toEqual(['00:00', '00:42', '12:05', '1:04:18', '100:00:00', '00:00'])
   const daysAgo = (n: number): string => formatAgo(1, 1 + n * 86_400_000)
   expect([-1, 0, 1, 2, 29, 59, 60, 364, 365, 800].map(daysAgo)).toEqual([
     'Today', 'Today', 'Yesterday', '2 days ago', '29 days ago', '1 month ago', '2 months ago', '12 months ago', '1 year ago', '2 years ago'
