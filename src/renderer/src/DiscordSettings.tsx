@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { DISCORD_APP_ID, DISCORD_ASSET, isDiscordAppId } from '../../shared/discord'
 import type { Settings } from '../../shared/types'
 import { rich, t } from './i18n'
+import { controlId, hintId, SettingRow, Switch } from './SettingRow'
 
 /** Whether Discord is told which game is open. While Obsidian has no application of its own there, the user names one. */
 export function DiscordSettings({ settings, set }: { settings: Settings; set: (patch: Partial<Settings>) => void }): ReactNode {
@@ -14,28 +15,19 @@ export function DiscordSettings({ settings, set }: { settings: Settings; set: (p
   }
   return (
     <section className="card">
-      <h2>{t('settings.discord')}</h2>
-      <label className="check">
-        <input type="checkbox" checked={settings.discordPresence} aria-describedby="discord-hint" onChange={(e) => set({ discordPresence: e.target.checked })} />
-        {t('settings.discordPresence')}
-      </label>
-      <p id="discord-hint" className="hint">{t('settings.discordPresenceHint')}</p>
-      <label className="check">
-        <input type="checkbox" checked={settings.discordShowPlaytime} onChange={(e) => set({ discordShowPlaytime: e.target.checked })} />
-        {t('settings.discordPlaytime')}
-      </label>
+      <h3>{t('settings.discord')}</h3>
+      <Switch id="discordPresence" on={settings.discordPresence} hint={t('settings.discordPresenceHint')} onChange={(discordPresence) => set({ discordPresence })} />
+      <Switch id="discordPlaytime" on={settings.discordShowPlaytime} onChange={(discordShowPlaytime) => set({ discordShowPlaytime })} />
       {!DISCORD_APP_ID && (
         <>
-          <label className="field">
-            {t('settings.discordAppId')}
+          <SettingRow id="discordAppId" labels hint={rich('settings.discordAppIdHint', { asset: <code>{DISCORD_ASSET}</code> })}>
             <input
-              value={draft} inputMode="numeric" autoComplete="off" spellCheck={false} aria-invalid={bad} aria-describedby="discord-id-hint"
+              id={controlId('discordAppId')} value={draft} inputMode="numeric" autoComplete="off" spellCheck={false} aria-invalid={bad} aria-describedby={hintId('discordAppId')}
               onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }}
             />
-          </label>
+          </SettingRow>
           {bad && <p role="alert" className="bad">{t('settings.discordAppIdBad')}</p>}
           {!bad && settings.discordPresence && !settings.discordAppId && <p className="warn">{t('settings.discordNeedsId')}</p>}
-          <p id="discord-id-hint" className="hint">{rich('settings.discordAppIdHint', { asset: <code>{DISCORD_ASSET}</code> })}</p>
         </>
       )}
     </section>

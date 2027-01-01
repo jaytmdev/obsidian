@@ -35,6 +35,8 @@ export function moveFocus(dir: Direction): void {
   const horizontal = dir === 'left' || dir === 'right'
   const sign = dir === 'left' || dir === 'up' ? -1 : 1
   const side = from.closest('.side')
+  // In a list of rows, the control at the right end of the next row is next, however far to the side it is.
+  const rows = horizontal ? null : from.closest('[data-rows]')
   let best: HTMLElement | null = null
   let bestScore = Infinity
   for (const el of targets) {
@@ -47,8 +49,9 @@ export function moveFocus(dir: Direction): void {
     const dy = b.y + b.height / 2 - (a.y + a.height / 2)
     const along = (horizontal ? dx : dy) * sign
     if (along <= 4) continue
-    // Sideways drift costs more, so rows and columns hold together.
-    const score = along + Math.abs(horizontal ? dy : dx) * 2.5
+    const within = !!rows?.contains(el)
+    // Sideways drift costs more, so rows and columns hold together. A list of rows is only left at its ends.
+    const score = along + Math.abs(horizontal ? dy : dx) * (within ? 0.02 : 2.5) + (rows && !within ? 1e6 : 0)
     if (score < bestScore) {
       best = el
       bestScore = score

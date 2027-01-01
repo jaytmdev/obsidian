@@ -67,7 +67,7 @@ export function sortGames(games: Game[], sort: SortId, reversed = false): Game[]
 }
 
 /** Marks and apostrophes go without leaving a gap, as people leave them out when typing. */
-const fold = (s: string): string =>
+export const fold = (s: string): string =>
   s.normalize('NFD').replace(/[\u0300-\u036f'’‘ʼ´`]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /** Every genre in use. Stores differ in capitals and spacing, so the first spelling met stands for all. */
@@ -88,13 +88,14 @@ export function matches(title: string, query: string): boolean {
   return !q || matchesFolded(fold(title), q)
 }
 
+/** "spiderman" for "Spider-Man". Only from the start of a word, or short queries would match by chance. */
+export const runsOn = (words: string[], w: string): boolean => words.some((_, i) => words.slice(i).join('').startsWith(w))
+
 function matchesFolded(t: string, q: string): boolean {
   if (!q) return true
   const words = t.split(' ')
   const initials = words.map((w) => w[0]).join('')
-  // "spiderman" for "Spider-Man". Only from the start of a word, or short queries would match by chance.
-  const runsOn = (w: string): boolean => words.some((_, i) => words.slice(i).join('').startsWith(w))
-  return q.split(' ').every((w) => t.includes(w) || runsOn(w)) || initials.startsWith(q.replaceAll(' ', ''))
+  return q.split(' ').every((w) => t.includes(w) || runsOn(words, w)) || initials.startsWith(q.replaceAll(' ', ''))
 }
 
 type Running = AppState['running']

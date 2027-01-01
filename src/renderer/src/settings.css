@@ -1,0 +1,76 @@
+/* Settings: the search and the groups stay in sight on the left, and the settings scroll past on the right. */
+.page.settings { grid-template-columns: 200px minmax(0, 1fr); gap: 22px 28px; align-items: start; }
+.settings > h1 { grid-column: 1 / -1; }
+.settings-side { position: sticky; top: 28px; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.settings-groups { display: grid; gap: 2px; }
+.settings-list { grid-column: 2; container: settings / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.settings-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-top: 28px; }
+.settings .card { grid-template-columns: minmax(0, 1fr); }
+/* Only read out. Each setting shows its own. */
+.settings-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.setting { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 24px; width: 100%; min-height: 36px; }
+.setting.wide { grid-template-columns: minmax(0, 1fr); }
+.setting + .setting { padding-top: 12px; border-top: 1px solid var(--line); }
+.setting-text :is(label, strong) { font-weight: 600; }
+.setting-control { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.setting-control > :is(select, input:not([type='checkbox'])) { width: 240px; max-width: 100%; }
+.setting.wide .setting-control { display: block; }
+.setting-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.setting-part { display: grid; gap: 12px; width: 100%; padding-top: 12px; border-top: 1px solid var(--line); }
+/* Over whatever is there, so that nothing moves for it. */
+.saved { position: absolute; right: calc(100% + 10px); top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--raised); color: var(--text); white-space: nowrap; pointer-events: none; animation: saved-in var(--t-fast) var(--ease); }
+.saved svg { width: 14px; height: 14px; color: var(--accent); stroke-width: 3; }
+.setting.wide .setting-control { position: static; }
+.setting.wide .saved { right: 0; top: 0; translate: none; }
+@keyframes saved-in { from { opacity: 0; } }
+
+/* A checkbox drawn as a switch. */
+.setting .switch { appearance: none; position: relative; width: 42px; height: 24px; margin: 0; border: 1px solid var(--soft); border-radius: 12px; background: var(--side); cursor: pointer; transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.setting .switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: translate var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.setting .switch:checked { background: var(--accent); border-color: var(--accent); }
+.setting .switch:checked::before { translate: 18px; background: var(--on-accent); }
+.setting .switch:hover:not(:disabled) { border-color: var(--text); }
+.setting .switch:disabled { cursor: default; opacity: 0.55; }
+
+/* The one that was looked for. */
+[data-found] { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--r-m); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent); }
+.setting[data-found] { border-top-color: transparent; }
+.btn[data-found] { outline-offset: 3px; box-shadow: none; }
+
+.settings-search { flex: none; z-index: 1; }
+/* Wider than the column, over the settings beside it. */
+.settings-found { position: absolute; top: calc(100% + 6px); left: 0; width: min(440px, calc(100vw - 300px)); padding: 6px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--raised); box-shadow: 0 8px 32px rgb(0 0 0 / 0.4); }
+.settings-found ul { max-height: min(380px, 55vh); overflow-y: auto; }
+.settings-found li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 10px; border-radius: var(--r-m); cursor: pointer; }
+.settings-found li small { flex: none; }
+.settings-found li[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 20%, var(--raised)); }
+.settings-found .hint:not(:empty) { padding: 7px 10px; }
+
+/* Full screen turns the side bar into tiles. These stay a list. */
+.shell[data-big] .settings-groups .nav { flex-direction: row; justify-content: flex-start; padding: 8px 10px; border-bottom: 0; font-size: inherit; text-align: left; }
+
+/* Little room: the groups go above the settings, and what changes a setting goes below its name. */
+@media (max-width: 1000px) {
+  .page.settings { grid-template-columns: minmax(0, 1fr); }
+  .settings-side { position: static; }
+  .settings-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+  .settings-groups .nav { border-left: 0; }
+  .settings-list { grid-column: 1; }
+  .settings-found { width: 100%; }
+}
+@container settings (max-width: 480px) {
+  .setting:not(:has(.switch)) { grid-template-columns: minmax(0, 1fr); }
+  .setting:not(:has(.switch)) .setting-control { position: static; justify-content: flex-start; }
+  .setting:not(:has(.switch)) .saved { right: 0; top: 0; translate: none; }
+}
+@media (forced-colors: active) {
+  .setting .switch { border-color: ButtonText; background: Canvas; }
+  .setting .switch::before { forced-color-adjust: none; background: ButtonText; }
+  .setting .switch:checked { border-color: Highlight; background: Highlight; forced-color-adjust: none; }
+  .setting .switch:checked::before { background: HighlightText; }
+  .setting .switch:disabled { border-color: GrayText; }
+  .settings-found li { border: 2px solid transparent; }
+  .settings-found li[aria-selected='true'] { border-color: Highlight; }
+  [data-found] { outline-color: Highlight; }
+}
