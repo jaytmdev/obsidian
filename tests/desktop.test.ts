@@ -89,7 +89,7 @@ import { setLanguage } from '../src/shared/i18n'
 import {
   HIDDEN_ARG, loginItem, recentGames, setStartWithWindows, startsHidden, TrayControl, trayMenu
 } from '../src/main/tray'
-import { canUpdate, updateError, Updater, type AutoUpdater } from '../src/main/updater'
+import { canUpdate, CHECK_EVERY_MS, CHECK_TRY_MS, updateError, Updater, type AutoUpdater } from '../src/main/updater'
 
 let dir: string
 beforeEach(() => {
@@ -423,6 +423,112 @@ describe('updates', () => {
     expect(updateError(Object.assign(new Error('x'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' }))).toMatch(/no published version/)
     expect(updateError(new Error('sha512 checksum mismatch, expected a, got b'))).toMatch(/didn't match/)
     expect(updateError('odd')).toMatch(/Try again later/)
+  })
+
+  it('passes on what the release says about itself, as text and never as HTML', async () => {
+    const found = (releaseNotes: unknown) => async () => ({ isUpdateAvailable: true, updateInfo: { version: '2.0.0', releaseNotes } })
+    const html = setup({ checkForUpdates: found('<h2>New</h2>\n<ul>\n<li>Faster <b>scans</b></li>\n</ul><script>alert(1)</script><img src=x onerror=alert(2)>') })
+    await html.updater.check()
+    expect(html.seen.at(-1)).toEqual({ state: 'ready', version: '2.0.0', notes: '## New\n\n- Faster **scans**' })
+    expect(html.seen.find((s) => s.state === 'downloading')).toMatchObject({ notes: '## New\n\n- Faster **scans**' })
+    for (const nothing of ['', '  ', null, 7, {}, [], '<script>alert(1)</script>']) {
+      const { updater } = setup({ checkForUpdates: found(nothing) })
+      await updater.check()
+      expect(updater.status).toEqual({ state: 'ready', version: '2.0.0' })
+    }
+  })
+
+  describe('a copy that stays open', () => {
+    /** Counts the looks, each of which finds nothing new unless told otherwise. */
+    const watched = (canInstall = (): boolean => true, available = true) => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      const looks = { count: 0, fail: false }
+      const updater = new Updater({
+        available, canInstall, onChange: () => {},
+        load: async () => ({
+          ...setup().auto,
+          checkForUpdates: async () => {
+            looks.count++
+            if (looks.fail) throw new Error('net::ERR_INTERNET_DISCONNECTED')
+            return { isUpdateAvailable: false, updateInfo: { version: '1.0.0' } }
+          }
+        })
+      })
+      updater.watch()
+      /** How many looks that many half hours bring. */
+      const after = async (halfHours: number): Promise<number> => {
+        const before = looks.count
+        for (let i = 0; i < halfHours; i++) {
+          vi.advanceTimersByTime(CHECK_TRY_MS)
+          await vi.waitFor(() => expect(['checking', 'downloading']).not.toContain(updater.status.state))
+        }
+        return looks.count - before
+      }
+      return { updater, looks, after }
+    }
+    const EVERY = CHECK_EVERY_MS / CHECK_TRY_MS
+    afterEach(() => void vi.useRealTimers())
+
+    it('looks again every few hours, but not during a game or a job', async () => {
+      let free = true
+      const { after } = watched(() => free)
+      expect(EVERY).toBeGreaterThan(1)
+      expect(await after(EVERY - 1)).toBe(0)
+      expect(await after(1)).toBe(1)
+      expect(await after(EVERY)).toBe(1)
+      free = false
+      expect(await after(EVERY + 3)).toBe(0)
+      free = true
+      expect(await after(1)).toBe(1) // As soon as the game has closed, not hours later.
+      expect(await after(EVERY - 1)).toBe(0)
+    })
+
+    it('tries a failed look again at the next half hour, but only once', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { updater, looks, after } = watched()
+      looks.fail = true
+      await updater.check()
+      expect(updater.status.state).toBe('failed')
+      expect(await after(1)).toBe(1)
+      expect(await after(EVERY - 1)).toBe(0) // It failed again, so now it waits like any other look.
+      expect(await after(1)).toBe(1)
+      looks.fail = false
+      expect(await after(EVERY)).toBe(1)
+      expect(updater.status).toEqual({ state: 'current' })
+      looks.fail = true
+      expect(await after(EVERY)).toBe(1)
+      expect(await after(1)).toBe(1) // A new failure gets its own second try.
+    })
+
+    it('waits with the second try while a game is open', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      let free = true
+      const { updater, looks, after } = watched(() => free)
+      looks.fail = true
+      await updater.check()
+      free = false
+      expect(await after(3)).toBe(0)
+      free = true
+      expect(await after(1)).toBe(1)
+    })
+
+    it('leaves a downloaded update alone', async () => {
+      const { updater, auto } = setup()
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      const checks = vi.spyOn(auto, 'checkForUpdates')
+      await updater.check()
+      updater.watch()
+      vi.advanceTimersByTime(CHECK_EVERY_MS * 3)
+      expect(checks).toHaveBeenCalledTimes(1)
+      expect(updater.status).toEqual({ state: 'ready', version: '2.0.0' })
+    })
+
+    it('never looks where updating is unavailable', async () => {
+      const { looks, after } = watched(() => true, false)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(await after(EVERY * 2)).toBe(0)
+      expect(looks.count).toBe(0)
+    })
   })
 })
 

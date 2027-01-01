@@ -337,8 +337,11 @@ function parseData(text: string): Record<string, unknown> | null {
   }
 }
 
-/** For data that is already there, even if damaged. Whoever it belongs to knows Obsidian, so only a new user is welcomed. */
-const known = (defaults: Settings): Settings => ({ ...defaults, welcomed: true })
+/**
+ * For data that is already there, even if damaged. Whoever it belongs to knows Obsidian, so only a new user is welcomed,
+ * and only they have nothing to be told about what is new.
+ */
+const known = (defaults: Settings): Settings => ({ ...defaults, welcomed: true, seenVersion: '' })
 
 /** Leaves out what makes no sense, as one bad value would otherwise cause trouble at every start. */
 export function complete(loaded: Record<string, unknown>, defaults: Settings): DataFile {
@@ -453,7 +456,8 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   startFullScreen: isFlag,
   library: isLibraryView,
   savedFilters: isSavedFilters,
-  showOneCopy: isFlag
+  showOneCopy: isFlag,
+  seenVersion: (v) => typeof v === 'string' && /^[\w.+-]{0,40}$/.test(v)
 }
 
 export const isSetting = (key: string, value: unknown): boolean =>
