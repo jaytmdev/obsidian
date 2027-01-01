@@ -476,7 +476,7 @@ try {
   await page.getByText('Feb 29, 2020').or(page.getByText('29 Feb 2020')).waitFor()
   assert.deepEqual((await smokeGame()).genres, ['Testing games'])
 
-  const banner = join(import.meta.dirname, '..', 'src', 'renderer', 'src', 'brand', 'no-hero.jpg')
+  const banner = join(import.meta.dirname, '..', 'docs', 'banner.jpg')
   await page.getByRole('button', { name: 'Cover, banner and logo' }).click()
   await pickNext(banner)
   for (const kind of ['Cover', 'Banner', 'Logo']) await dialog.getByRole('group', { name: kind }).getByRole('button', { name: 'Choose image' }).click()
