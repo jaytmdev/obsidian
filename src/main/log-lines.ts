@@ -109,7 +109,7 @@ export class Journal {
 
   sessions(now: Running, title: (id: string) => string): void {
     for (const line of sessionLines(this.running, now, title)) this.note(line)
-    this.running = now
+    this.running = { ...now } // A copy, in case the tracker hands out the list it goes on changing.
   }
 
   /** `ms` is the time the PC was awake with the game open. */

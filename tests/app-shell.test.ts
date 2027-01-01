@@ -1275,6 +1275,51 @@ describe('a library file', () => {
   })
 })
 
+describe('the console', () => {
+  it('is told what Obsidian does, a few lines at a time and without names, while there is a window', async () => {
+    Object.assign(s, { account: 'SomePlayer', sync: async () => { throw new Error('SomePlayer (some.player@example.com) has no licence') } })
+    await boot()
+    await until(async () => !(await state()).scanning)
+    await call('launch', 'a')
+    s.sessions.end('a', 0, 600_000)
+    await call('enqueue', 'b', 'update')
+    await until(async () => (await job())?.status === 'done')
+    const kept: { id: number; time: number; level: string; text: string }[] = await call('getLog')
+    const lines = kept.map((e) => `${e.level} ${e.text}`)
+    expect(lines[0]).toMatch(/^info Obsidian 1 started on Windows /)
+    expect(lines).toContain('info Looking for games on this PC and asking the stores that are signed in.')
+    expect(lines.filter((l) => /^info The library scan took \d+ s\. Games: Epic 2\. Installed: 2 of 2\.$/.test(l)).length).toBeGreaterThan(0)
+    expect(lines).toContain('error Epic could not be read: [account] ([e-mail]) has no licence')
+    const order = ['info A is starting.', 'info A is running.', 'info A closed after 10 min.', 'info The update job for B started.', 'info The update job for B finished.']
+    expect(lines.filter((l) => order.includes(l))).toEqual(order)
+    expect(JSON.stringify(kept)).not.toMatch(/some.?player/i)
+    expect(kept.map((e) => e.id)).toEqual(kept.map((_e, i) => i + 1))
+    // The window gets the same lines, none of them twice, and not one message for each.
+    // Earlier starts of index.ts are still around and send to the same list, so go by the lines that are this one's.
+    const batches = async (from = 0): Promise<(typeof kept)[]> => {
+      const own: typeof kept = await call('getLog')
+      return s.sent.slice(from).filter(([channel]) => channel === 'log')
+        .map(([, batch]) => (batch as typeof kept).filter((e) => own.includes(e))).filter((batch) => batch.length > 0)
+    }
+    await until(async () => (await batches()).flat().some((e) => e.text === 'The update job for B finished.'))
+    const sent = (await batches()).flat()
+    expect(new Set(sent.map((e) => e.id)).size).toBe(sent.length)
+    expect(sent.map((e) => e.id)).toEqual(sent.map((e) => e.id).sort((a, b) => a - b))
+    expect((await batches()).length).toBeLessThan(sent.length)
+    // Only Obsidian's own page may ask.
+    expect(() => s.handlers['getLog']!({ sender: {} })).toThrow(/Unknown caller/)
+    // Without a window there is nobody to send to.
+    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+    await wait(300) // What was still on its way has arrived.
+    const before = s.sent.length
+    s.windows[0].emit('closed')
+    await call('refresh')
+    await wait(400)
+    expect((await call('getLog')).length).toBeGreaterThan(kept.length)
+    expect(await batches(before)).toEqual([])
+  })
+})
+
 describe('when things go wrong', () => {
   it('gives out diagnostics without saying who anyone is', async () => {
     Object.assign(s, { account: 'SomePlayer', sync: async () => { throw new Error('SomePlayer (some.player@example.com) has no licence') } })

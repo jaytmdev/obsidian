@@ -33,6 +33,7 @@ describe('a key press', () => {
     expect(matchShortcut(press('f'), false)).toBe('favorite')
     expect(matchShortcut(press('F1'), false)).toBe('help')
     expect(matchShortcut(press('?', { shiftKey: true }), false)).toBe('help')
+    expect(matchShortcut(press('F12'), false)).toBe('console')
     expect(matchShortcut(ctrl('&', { code: 'Digit1' }), false)).toBe('page-library') // A French keyboard.
   })
 
@@ -48,6 +49,7 @@ describe('a key press', () => {
     expect(matchShortcut(press('?', { shiftKey: true }), true)).toBeNull()
     expect(matchShortcut(ctrl('f'), true)).toBe('search')
     expect(matchShortcut(press('F1'), true)).toBe('help')
+    expect(matchShortcut(press('F12'), true)).toBe('console')
   })
 })
 
