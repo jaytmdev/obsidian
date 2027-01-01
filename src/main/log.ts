@@ -82,7 +82,8 @@ export class LogBuffer {
   constructor(private readonly max = MAX_ENTRIES, private readonly everyMs = BATCH_MS) {}
 
   add(kind: Kind, clean: string, time = Date.now()): void {
-    const text = clean.length > MAX_ENTRY_CHARS ? `${clean.slice(0, MAX_ENTRY_CHARS)}…` : clean
+    // Well formed, as the cut may fall in the middle of a character made of two.
+    const text = clean.length > MAX_ENTRY_CHARS ? `${clean.slice(0, MAX_ENTRY_CHARS).toWellFormed()}…` : clean
     const entry: LogEntry = { id: ++this.lastId, time, level: LEVELS[kind], text }
     this.list.push(entry)
     if (this.list.length > this.max) this.list.splice(0, this.list.length - this.max)
