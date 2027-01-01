@@ -578,6 +578,16 @@ export class Helpers {
     return result
   }
 
+  /**
+   * Asks legendary for a game's achievements, which it can from version 0.21. It waits its turn behind
+   * a sync or a move, and gives null during a download, when legendary's records are spoken for.
+   */
+  async epicAchievements(id: string): Promise<RunResult | null> {
+    if (this.epicJobRunning) return null
+    // Saves sync in the same line when a game closes, so this mustn't hold it up for long.
+    return this.withEpic(() => this.exec('legendary', ['achievements', id, '--json'], 45_000))
+  }
+
   /** Syncs a game's saves both ways, without asking anything. */
   async syncSaves(game: ScannedGame): Promise<void> {
     if (game.helper === 'gogdl') return this.gog.syncSaves(game.appId)

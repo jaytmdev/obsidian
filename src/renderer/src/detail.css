@@ -9,3 +9,14 @@
 .install .field .chips { max-height: 128px; overflow-y: auto; padding: 4px; margin: 0 -4px; }
 .install .steps { max-height: 24vh; color: var(--text); }
 .install .steps input { width: 16px; flex: none; }
+
+.achievements-progress { display: grid; gap: 6px; width: 100%; font-variant-numeric: tabular-nums; }
+/* A count, not a job under way, so it stands still. */
+.achievements progress::-webkit-progress-value { background: var(--accent); animation: none; }
+.achievements ul { display: grid; gap: 12px; width: 100%; }
+.achievements li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 12px; align-content: start; overflow-wrap: anywhere; }
+.achievements li > :not(.achievement-icon) { grid-column: 2; }
+.achievement-icon { grid-row: 1 / span 3; width: 40px; height: 40px; border-radius: 6px; background: var(--raised); object-fit: cover; }
+.achievements .locked .achievement-icon { filter: grayscale(1); opacity: 0.55; }
+.achievements .locked b { color: var(--soft); }
+.achievements li span { font-size: 13px; }

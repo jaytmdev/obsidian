@@ -193,6 +193,12 @@ export class Gog {
     return token
   }
 
+  /** The sign-in, for what Obsidian asks GOG beside the library, such as achievements. */
+  async access(): Promise<{ token: string; userId: string }> {
+    const { access_token: token, user_id: userId } = await this.token()
+    return { token, userId: String(userId) }
+  }
+
   private async getJson<T>(url: string, token?: Token, headers: Record<string, string> = {}): Promise<T> {
     const response = await this.deps.fetch(url, {
       headers: { ...headers, ...(token && { Authorization: `Bearer ${token.access_token}` }) },

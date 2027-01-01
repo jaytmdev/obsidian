@@ -267,6 +267,8 @@ export interface Settings {
   discordShowPlaytime: boolean
   /** The version of Obsidian whose "What's new" has been shown, or needed no showing. Empty when none has. */
   seenVersion: string
+  /** Say so when an achievement is unlocked in an open game. On unless it is false. */
+  achievementPopups?: boolean
 }
 
 /** One time a game was open. */
@@ -295,6 +297,38 @@ export interface History {
   /** Oldest first. */
   sessions: PlaySession[]
   days: PlayDay[]
+}
+
+/** One achievement of a game, as its store describes it. */
+export interface Achievement {
+  id: string
+  name: string
+  description?: string
+  /** The store's pictures, as https addresses. */
+  icon?: string
+  iconLocked?: string
+  /** The store keeps its name and description secret until it is unlocked. */
+  hidden?: boolean
+  unlocked: boolean
+  /** Missing when the store doesn't say when. */
+  unlockedAt?: number
+  /** The part of all players who have it, from 0 to 100. */
+  rarity?: number
+}
+
+/** A game's achievements as they were last read. */
+export interface GameAchievements {
+  gameId: string
+  total: number
+  unlocked: number
+  achievements: Achievement[]
+}
+
+/** A game's achievements were read again and have changed. */
+export interface AchievementsChange {
+  gameId: string
+  /** Good news to show, when something was unlocked just now. */
+  notice?: string
 }
 
 export interface HelperStatus {
@@ -550,4 +584,7 @@ export interface ObsidianApi {
   getLog(): Promise<LogEntry[]>
   /** Lines written since, a few at a time. */
   onLog(cb: (entries: LogEntry[]) => void): () => void
+  /** What the game's store says there is to unlock in it, as last read. Null when that was never known. */
+  getAchievements(id: string): Promise<GameAchievements | null>
+  onAchievements(cb: (change: AchievementsChange) => void): () => void
 }

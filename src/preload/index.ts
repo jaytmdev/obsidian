@@ -78,6 +78,8 @@ const api: ObsidianApi = {
   exportLibrary: call('exportLibrary'),
   readLibraryFile: call('readLibraryFile'),
   applyLibraryFile: call('applyLibraryFile'),
+  getAchievements: call('getAchievements'),
+  onAchievements: listen('achievements'),
   windowControl: call('windowControl'),
   isMaximized: call('isMaximized'),
   onMaximizedChange: listen('maximized-change'),

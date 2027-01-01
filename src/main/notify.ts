@@ -1,10 +1,11 @@
-import { Notification } from 'electron'
+import { Notification, type NativeImage } from 'electron'
 import { t } from '../shared/i18n'
-import type { Task } from '../shared/types'
+import type { Achievement, Task } from '../shared/types'
 
 export interface Message {
   title: string
   body: string
+  icon?: NativeImage
 }
 
 /** Quick jobs aren't here: the person who started one is still watching it. */
@@ -30,13 +31,32 @@ export interface NotifierOptions {
 /** Longest list of names in a notification. Windows shows about three lines. */
 const NAMES_MAX = 150
 
+const short = (text: string): string => {
+  const letters = [...text]
+  return letters.length > NAMES_MAX ? `${letters.slice(0, NAMES_MAX - 1).join('')}…` : text
+}
+
 /** What to say about games that have an update, all in one. */
 export function updatesMessage(titles: string[]): Message {
-  const names = [...titles.join(', ')]
-  return {
-    title: t('notify.updates', { count: titles.length }),
-    body: names.length > NAMES_MAX ? `${names.slice(0, NAMES_MAX - 1).join('')}…` : names.join('')
+  return { title: t('notify.updates', { count: titles.length }), body: short(titles.join(', ')) }
+}
+
+/** Achievements that each get a notification of their own. Any more were unlocked at once, and share one. */
+export const ACHIEVEMENTS_EACH_MAX = 3
+
+/** What to say about achievements unlocked just now in a game. */
+export function achievementMessages(game: string, fresh: Pick<Achievement, 'name' | 'description'>[]): Message[] {
+  if (fresh.length > ACHIEVEMENTS_EACH_MAX) {
+    return [{ title: t('achievements.unlockedMany', { count: fresh.length }), body: short(`${game} · ${fresh.map((a) => a.name).join(', ')}`) }]
   }
+  return fresh.map(({ name, description }) => ({ title: name, body: short(description ? `${game} · ${description}` : game) }))
+}
+
+/** The same for Obsidian's own window, in one line. */
+export function achievementNotice(game: string, fresh: Pick<Achievement, 'name'>[]): string {
+  return fresh.length === 1
+    ? t('achievements.unlockedOne', { game, name: fresh[0]!.name })
+    : t('achievements.unlockedIn', { count: fresh.length, game })
 }
 
 /** Returns the function to give the job queue as `onSettled`. */

@@ -473,7 +473,8 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   discordPresence: isFlag,
   discordAppId: isDiscordAppId,
   discordShowPlaytime: isFlag,
-  seenVersion: (v) => typeof v === 'string' && /^[\w.+-]{0,40}$/.test(v)
+  seenVersion: (v) => typeof v === 'string' && /^[\w.+-]{0,40}$/.test(v),
+  achievementPopups: isFlag
 }
 
 export const isSetting = (key: string, value: unknown): boolean =>

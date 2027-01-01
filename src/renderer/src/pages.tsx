@@ -418,6 +418,11 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole
           <input type="checkbox" checked={settings.pauseWhilePlaying} onChange={(e) => set({ pauseWhilePlaying: e.target.checked })} />
           {t('settings.pauseWhilePlaying')}
         </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.achievementPopups !== false} aria-describedby="achievement-popups-hint" onChange={(e) => set({ achievementPopups: e.target.checked })} />
+          {t('settings.achievementPopups')}
+        </label>
+        <p id="achievement-popups-hint" className="hint">{t('settings.achievementPopupsHint')}</p>
       </section>
       <DiscordSettings settings={settings} set={set} />
       <section className="card">

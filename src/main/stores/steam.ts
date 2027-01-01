@@ -112,19 +112,25 @@ async function scanLibrary(
   return games.filter((g): g is ScannedGame => g !== null)
 }
 
-/** Playtime lives in the signed-in user's local config; use the most recently written one. */
-async function playHistory(steam: string): Promise<PlayHistory> {
-  const history: PlayHistory = new Map()
+/** The user whose local config was written last, which is the one signed in. Named by its folder in userdata. */
+export async function steamUser(steam: string): Promise<{ id: string; config: string } | null> {
   const users = await readdir(join(steam, 'userdata')).catch(() => [])
   const configs = await Promise.all(
-    users.map(async (u) => {
-      const file = join(steam, 'userdata', u, 'config', 'localconfig.vdf')
-      return { file, mtime: (await stat(file).catch(() => null))?.mtimeMs ?? 0 }
+    users.map(async (id) => {
+      const config = join(steam, 'userdata', id, 'config', 'localconfig.vdf')
+      return { id, config, mtime: (await stat(config).catch(() => null))?.mtimeMs ?? 0 }
     })
   )
   const newest = configs.filter((c) => c.mtime).sort((a, b) => b.mtime - a.mtime)[0]
+  return newest ? { id: newest.id, config: newest.config } : null
+}
+
+/** Playtime lives in the signed-in user's local config. */
+async function playHistory(steam: string): Promise<PlayHistory> {
+  const history: PlayHistory = new Map()
+  const newest = await steamUser(steam)
   if (!newest) return history
-  const vdf = parseVdf(await readFile(newest.file, 'utf8'))
+  const vdf = parseVdf(await readFile(newest.config, 'utf8'))
   const apps = vdfNode(vdf, 'UserLocalConfigStore', 'Software', 'Valve', 'Steam', 'apps')
   for (const [id, app] of Object.entries(apps ?? {})) {
     if (typeof app !== 'object') continue

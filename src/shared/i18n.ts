@@ -53,6 +53,9 @@ export function setLanguage(chosen: string, system: string): LanguageCode {
   return language
 }
 
+/** The language the texts are in now. */
+export const currentLanguage = (): LanguageCode => language
+
 /** The language tag for dates and numbers, such as en-GB. */
 export const formatTag = (): string => tag
 
