@@ -3,12 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkSettings, isSetting } from '../src/main/data'
 import { DiscordPresence, encodeFrame, FrameReader, OP, presenceFor, type PresenceActivity } from '../src/main/discord'
 import { DISCORD_ASSET, isDiscordAppId } from '../src/shared/discord'
-import { setLanguage } from '../src/shared/i18n'
-import type { Game } from '../src/shared/types'
+import { setLanguage, t } from '../src/shared/i18n'
+import { DEFAULT_VIEW } from '../src/shared/library-view'
+import type { Game, Settings } from '../src/shared/types'
 
 const APP = '123456789012345678'
 const OTHER = '876543210987654321'
@@ -525,5 +528,45 @@ describe('the application id', () => {
     for (const bad of [{ discordPresence: 'yes' }, { discordAppId: 'obsidian' }, { discordShowPlaytime: 1 }, { discordAppId: 5 }]) {
       expect(() => checkSettings(bad), JSON.stringify(bad)).toThrow(/setting/)
     }
+  })
+})
+
+describe('the Discord settings', () => {
+  const settings: Settings = {
+    theme: 'obsidian', coverSize: 168, installDir: 'C:\\Games', minimizeOnLaunch: true, closeToTray: false, startWithWindows: false,
+    notifications: true, language: 'system', helperPaths: {}, saveBackupDir: '', pauseWhilePlaying: false, keepAwake: true, autoUpdate: false,
+    welcomed: true, globalShortcut: '', uiScale: 1, startFullScreen: false, library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false,
+    discordPresence: false, discordAppId: '', discordShowPlaytime: false
+  }
+  /** The group as it is drawn, with or without an application of Obsidian's own. */
+  const drawn = async (extra: Partial<Settings>, ownId = ''): Promise<string> => {
+    vi.resetModules()
+    vi.doMock('../src/shared/discord', async (original) => ({ ...(await original<object>()), DISCORD_APP_ID: ownId }))
+    const { DiscordSettings } = await import('../src/renderer/src/DiscordSettings')
+    return renderToStaticMarkup(createElement(DiscordSettings, { settings: { ...settings, ...extra }, set: () => {} }))
+  }
+  afterEach(() => vi.doUnmock('../src/shared/discord'))
+
+  it('asks for an application id while Obsidian has none of its own', async () => {
+    const off = await drawn({})
+    expect(off.match(/type="checkbox"/g)).toHaveLength(2)
+    expect(off).not.toContain('checked')
+    expect(off).toContain(`${t('settings.discordAppId')}<input`)
+    expect(off).toContain('<code>obsidian</code>')
+    expect(off).not.toContain(t('settings.discordNeedsId'))
+    expect(await drawn({ discordPresence: true })).toContain(t('settings.discordNeedsId'))
+    const on = await drawn({ discordPresence: true, discordAppId: APP, discordShowPlaytime: true })
+    expect(on.match(/checked=""/g)).toHaveLength(2)
+    expect(on).toContain(`value="${APP}"`)
+    expect(on).toContain('aria-invalid="false"')
+    expect(on).not.toContain(t('settings.discordNeedsId'))
+    expect(on).not.toContain(t('settings.discordAppIdBad'))
+  })
+
+  it('asks for none when Obsidian has its own', async () => {
+    const own = await drawn({ discordPresence: true }, OTHER)
+    expect(own.match(/<input/g)).toHaveLength(2)
+    expect(own).not.toContain(t('settings.discordAppId'))
+    expect(own).not.toContain(t('settings.discordNeedsId'))
   })
 })
