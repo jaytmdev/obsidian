@@ -25,7 +25,7 @@ export type NoteBlock =
 
 /** The address as the browser would be given it, or null unless it is a plain https one. */
 export function safeLink(raw: unknown): string | null {
-  if (typeof raw !== 'string' || raw.length > LINK_MAX || !/^https:\/\//i.test(raw)) return null
+  if (typeof raw !== 'string' || raw.length > LINK_MAX || !/^https:\/\/[^/?#]/i.test(raw)) return null
   // Nothing that could hide where it leads, or end the address early wherever it is shown.
   if (/[\s<>"'`\\\p{Cc}\p{Cf}]/u.test(raw)) return null
   try {
@@ -152,6 +152,16 @@ type Style = Pick<NoteSpan, 'bold' | 'italic'>
 
 const isWord = (char: string | undefined): boolean => !!char && /[\p{L}\p{N}]/u.test(char)
 
+/** Where the address of a link ends: at the bracket that closes it, which isn't one of its own. -1 when none does. */
+function addressEnd(text: string, from: number): number {
+  let inside = 0
+  for (let i = from; i < text.length && i - from <= LINK_MAX; i++) {
+    if (text[i] === '(') inside++
+    else if (text[i] === ')' && inside-- === 0) return i
+  }
+  return -1
+}
+
 /** The bold, italic, code and links inside one line. Whatever it doesn't know stays as it is written. */
 function inline(text: string, style: Style = {}, depth = 0): NoteSpan[] {
   const spans: NoteSpan[] = []
@@ -205,11 +215,11 @@ function inline(text: string, style: Style = {}, depth = 0): NoteSpan[] {
     if (char === '[' || (char === '!' && text[i + 1] === '[')) {
       const start = char === '!' ? i + 1 : i
       const mid = closing('](', start + 1)
-      const end = mid < 0 ? -1 : closing(')', mid + 2)
+      const end = mid < 0 ? -1 : addressEnd(text, mid + 2)
       const label = end < 0 ? '' : text.slice(start + 1, mid)
       if (label && !label.includes('[')) {
-        // A picture, or a link to anywhere but an https address, is only its words.
-        const href = char === '!' ? null : safeLink(text.slice(mid + 2, end).trim())
+        // A picture, or a link to anywhere but an https address, is only its words. A title after the address is left out.
+        const href = char === '!' ? null : safeLink(text.slice(mid + 2, end).trim().split(/\s/)[0])
         if (href) add({ text: label.replace(/[*_`]/g, ''), ...style, href })
         else plain += label
         i = end + 1
@@ -251,7 +261,7 @@ export function parseNotes(text: string): NoteBlock[] {
   let gap = false
   const close = (): void => {
     if (list) {
-      const items = list.items.map((lines) => inline(lines.join(' '))).filter((spans) => spans.length)
+      const items = list.items.map((lines) => inline(lines.filter(Boolean).join(' '))).filter((spans) => spans.length)
       if (items.length) blocks.push({ kind: 'list', ordered: list.ordered, items })
     } else if (open) blocks.push({ kind: 'paragraph', spans: inline(open.join(' ')) })
     open = null
