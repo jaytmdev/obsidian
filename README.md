@@ -64,8 +64,8 @@ A game's page lists what there is to unlock and what you have, with progress, un
 where the store says. Hidden achievements stay secret until they are unlocked. Where they come from:
 
 - **Steam**: the files Steam's own app keeps on this PC (`appcache\stats`), with no sign-in and no API key. So Obsidian
-  knows what Steam knows here: a game has to have been started on this PC once, and what you unlocked elsewhere shows
-  after Steam has fetched it, which it does when the game starts.
+  knows what Steam has fetched to this PC: nothing for a game Steam has no such files for yet (starting the game once
+  usually makes it fetch them), and what you unlocked elsewhere only once Steam has caught up.
 - **GOG**: GOG's own service, with the GOG sign-in from the Accounts page.
 - **Epic**: legendary's `achievements` command, with the Epic sign-in from the Accounts page. It needs legendary 0.21 or
   newer, so update an older copy on the Accounts page.
@@ -73,9 +73,9 @@ where the store says. Hidden achievements stay secret until they are unlocked. W
 
 While a game is open Obsidian looks again, at Steam's files when they change and at GOG and Epic once a minute, and
 once more when the game closes. What you unlock then shows in Obsidian's window, and for GOG and Epic games as a Windows
-notification too. Steam shows its own popup for Steam games, so Obsidian adds none. **Tell me when I unlock an
-achievement** in Settings turns both off. The last list read is kept in `achievements\` in the data folder and shows
-while a store can't be reached. See `src/main/achievements/`.
+notification too, if those are on. Steam shows its own popup for Steam games, so Obsidian adds none. **Tell me when I
+unlock an achievement** in Settings turns both off. The last list read is kept in `achievements\` in the data folder
+and shows while a store can't be reached. See `src/main/achievements/`.
 
 ### Your data
 

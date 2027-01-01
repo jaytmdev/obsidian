@@ -297,7 +297,7 @@ describe("Steam's files", () => {
       expect((await source('999').read(game(), 'en'))!.filter((a) => a.unlocked)).toHaveLength(2)
     })
 
-    it('knows nothing of a game Steam never started here, or without Steam', async () => {
+    it('knows nothing of a game Steam has no files for, or without Steam', async () => {
       expect(await source().read(game(), 'en')).toBeNull()
       expect(await source('12345', null).read(game(), 'en')).toBeNull()
       expect(await source().stamp(game(), 'en')).toContain('-')

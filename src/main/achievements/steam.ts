@@ -3,8 +3,8 @@
  * it has started, in appcache\stats: UserGameStatsSchema_<app>.bin says what there is to unlock, and
  * UserGameStats_<user>_<app>.bin what this user has. Both are binary KeyValues (kv.ts).
  *
- * So this knows what Steam on this PC knows: nothing about a game that was never started here, and
- * nothing unlocked on another PC until Steam has fetched it, which it does when the game starts.
+ * So this knows what Steam has fetched to this PC: nothing about a game it has no such files for yet,
+ * and nothing unlocked on another PC until Steam has caught up.
  */
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -141,7 +141,7 @@ export class SteamSource implements AchievementSource {
     const files = await this.files(game)
     if (!files) return null
     const schemaBytes = await readSmall(files.schema)
-    if (!schemaBytes) return null // Steam hasn't started this game here, so nothing is known.
+    if (!schemaBytes) return null // Steam hasn't fetched anything about this game here, so nothing is known.
     const schema = readKv(schemaBytes)
     if (!schema) throw new Error(`Steam's list of achievements for ${game.title} can't be read right now.`)
     const statsBytes = files.stats ? await readSmall(files.stats) : null
