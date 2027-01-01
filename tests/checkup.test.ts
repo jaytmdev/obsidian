@@ -165,6 +165,16 @@ describe('this PC', () => {
     expect(state({ powerPlan: 'saver' }, 'powerPlan')).toBe('note')
     expect(state({ gpuScheduling: 'off', gameMode: 'off' }, 'gpuScheduling')).toBe('ok') // Only told.
   })
+  it('goes by the card that games use, and not by the chip inside the processor', () => {
+    const card = (name: string, old: boolean): object => ({ name, version: '1', driverAt: old ? NOW - DRIVER_OLD_AFTER_MS - 1 : NOW })
+    for (const chip of ['AMD Radeon(TM) Graphics', 'AMD Radeon(TM) Vega 8 Graphics', 'AMD Radeon 780M Graphics', 'Intel(R) UHD Graphics 770', 'Intel(R) Arc(TM) Graphics']) {
+      expect(state({ cards: [card(chip, true), card('NVIDIA GeForce RTX 5070 Ti', false)] }, 'driver'), chip).toBe('ok')
+      expect(state({ cards: [card(chip, true)] }, 'driver'), chip).toBe('note')
+    }
+    for (const real of ['NVIDIA GeForce RTX 5070 Ti', 'AMD Radeon RX 7800 XT', 'Intel(R) Arc(TM) A770 Graphics']) {
+      expect(state({ cards: [card('AMD Radeon(TM) Graphics', false), card(real, true)] }, 'driver'), real).toBe('note')
+    }
+  })
   it('has one problem: no driver at all', () => {
     const checks = windowsChecks({ ...facts, cards: [{ name: 'Microsoft Basic Display Adapter', version: '10', driverAt: 1 }] }, NOW)
     expect(checks.filter((c) => c.state === 'problem').map((c) => c.id)).toEqual(['graphics'])

@@ -24,6 +24,7 @@ export function cleanOptions(draft: Options, support: { env: boolean; runAsAdmin
   if (draft.before) out.before = draft.before
   if (draft.after) out.after = draft.after
   if (support.runAsAdmin && draft.runAsAdmin) out.runAsAdmin = true
+  if (draft.gameExe) out.gameExe = draft.gameExe // Chosen on the game's page.
   if (draft.autoSync) out.autoSync = true
   if (draft.autoBackupSaves) out.autoBackupSaves = true
   return out

@@ -75,14 +75,16 @@ export function PlayingStatus({ game, state, variant, onOpen, children }: Props)
         )}
         {variant === 'page' && <StopButton game={game} stopper={stopper} main takesFocus />}
       </div>
-      {measured && readings && (
+      {/* The first figures take a moment, and nothing should jump when they come. */}
+      {measured && (readings || !blocked) && (
         <dl className="playing-readings">
           {ids.map((id) => {
-            const part = readingPart(id, readings)
+            const shown = readings ?? {}
+            const part = readingPart(id, shown)
             return (
-              <div key={id} title={id === 'vram' ? readingValue(id, readings) : undefined}>
+              <div key={id} title={id === 'vram' ? readingValue(id, shown) : undefined}>
                 <dt>{readingName(id)}</dt>
-                <dd>{shortValue(id, readings)}</dd>
+                <dd>{shortValue(id, shown)}</dd>
                 {variant === 'page' && part !== undefined && <i aria-hidden="true"><i style={{ width: `${part}%` }} /></i>}
               </div>
             )

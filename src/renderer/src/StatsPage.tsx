@@ -3,7 +3,7 @@ import type { AppState, Game, History, StoreId } from '../../shared/types'
 import { activity } from './activity'
 import { formatNumber, formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
 import { Icon } from './Icon'
-import { EmptyState, PageHeader, Segmented } from './kit'
+import { EmptyState, PageHeader, Segmented, Waiting } from './kit'
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
 import { Pager } from './Pager'
@@ -23,10 +23,13 @@ const dayLabel = perLanguage((tag) => new Intl.DateTimeFormat(tag, { day: 'numer
 const monthLabel = perLanguage((tag) => new Intl.DateTimeFormat(tag, { month: 'short', year: 'numeric' }))
 const fullDate = perLanguage((tag) => new Intl.DateTimeFormat(tag, { dateStyle: 'long' }))
 
+/** The whole history as it was read last, so that the page is there at once while the newest is read. */
+let kept: History | null = null
+
 /** The play history, read again each time a game opens or closes. */
 function useHistory(state: AppState, gameId?: string): [History | null, () => void, boolean] {
   const [failed, setFailed] = useState(false)
-  const [history, setHistory] = useState<History | null>(null)
+  const [history, setHistory] = useState<History | null>(gameId ? null : kept)
   const [round, setRound] = useState(0)
   const open = Object.keys(state.running).sort().join('\n')
   useEffect(() => {
@@ -34,7 +37,10 @@ function useHistory(state: AppState, gameId?: string): [History | null, () => vo
     setFailed(false)
     // Not through useAttempt, which would take away the message of a start that has just failed.
     window.obsidian.getHistory(gameId).then(
-      (next) => current && setHistory(next),
+      (next) => {
+        if (!gameId) kept = next
+        if (current) setHistory(next)
+      },
       (error: unknown) => {
         if (!current) return
         console.error("Could not load play history", error)
@@ -65,7 +71,7 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
   const [clearing, setClearing] = useState(false)
   useReturnTo(returnTo, !!history)
   const perDay = useMemo(() => history && minutesPerDay(history), [history])
-  if (!history || !perDay) return <div className="page"><h1>{t('stats.title')}</h1>{failed && <RetryHistory retry={reload} />}</div>
+  if (!history || !perDay) return <div className="page"><h1>{t('stats.title')}</h1>{failed ? <RetryHistory retry={reload} /> : <Waiting className="stats-lists" count={3} />}</div>
 
   const { games } = state
   const byId = new Map(games.map((g) => [g.id, g]))

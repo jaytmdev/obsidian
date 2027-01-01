@@ -72,6 +72,8 @@ export interface GameOptions {
   /** Program or script to run once the game has closed. */
   after?: string
   runAsAdmin?: boolean
+  /** For a launcher that stays open: only the time this program runs counts as playing. */
+  gameExe?: string
   /** Sync cloud saves before starting and after closing. */
   autoSync?: boolean
   /** Back up save files before starting and after closing. */

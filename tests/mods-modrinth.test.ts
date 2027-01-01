@@ -89,7 +89,7 @@ describe('what Modrinth says about a mod', () => {
   })
 
   it('reads a search result, and leaves out what is no mod', () => {
-    expect(readHit(hit('P1', 'Sodium'))).toEqual({ id: 'P1', name: 'Sodium', owner: 'jellysquid3', description: 'About Sodium', icon: 'https://cdn.modrinth.com/data/P1/icon.png', downloads: 1000 })
+    expect(readHit(hit('P1', 'Sodium'))).toEqual({ id: 'P1', name: 'Sodium', owner: 'jellysquid3', description: 'About Sodium', icon: 'https://cdn.modrinth.com/data/P1/icon.png', downloads: 1000, updated: 1714521600000 })
     expect(readHit({ ...hit('P1', 'Sodium'), icon_url: 'javascript:alert(1)' })!.icon).toBe('')
     for (const bad of [{ ...hit('P1', 'X'), project_id: '../x' }, { ...hit('P1', 'X'), title: '' }, null, 5]) expect(readHit(bad)).toBeNull()
   })

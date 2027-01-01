@@ -399,6 +399,7 @@ const OPTIONS: Record<keyof GameOptions, (value: unknown) => boolean> = {
   before: isText,
   after: isText,
   runAsAdmin: isFlag,
+  gameExe: isText,
   autoSync: isFlag,
   autoBackupSaves: isFlag
 }

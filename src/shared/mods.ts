@@ -94,11 +94,19 @@ export interface ModPackage {
   /** An https address, or '' for none. */
   icon: string
   downloads: number
+  /** When it last changed. */
+  updated?: number
+  /** What the site files it under. */
+  categories?: string[]
   bytes?: number
   deprecated?: boolean
   /** The version in the game now, if any. */
   installed?: string
 }
+
+/** What the packages of a site can be put in order by. Each has the most of it first. */
+export const MOD_SORTS = ['downloads', 'updated', 'rated'] as const
+export type ModSort = (typeof MOD_SORTS)[number]
 
 /** How many packages a page of results has. */
 export const MOD_PAGE = 30
@@ -106,6 +114,8 @@ export const MOD_PAGE = 30
 export interface ModPage {
   total: number
   packages: ModPackage[]
+  /** Everything the packages for this game are filed under, the most used first, where the site says so. */
+  categories?: string[]
   /** When the site was asked, where the answer is kept for a while. */
   at?: number
 }
@@ -191,14 +201,14 @@ export interface ModsApi {
   /** `folder` is the usual one, or one the user picked. */
   setMinecraft(gameId: string, choice: { folder: string; loader: MinecraftLoader; gameVersion: string }): Promise<MinecraftSetup>
   /** Mods on Modrinth that fit the chosen loader and version. */
-  modrinthSearch(gameId: string, query: string, page: number): Promise<ModPage>
+  modrinthSearch(gameId: string, query: string, page: number, sort?: ModSort): Promise<ModPage>
   modrinthPlan(gameId: string, projectId: string): Promise<ModPlan>
   modrinthInstall(gameId: string, projectId: string): Promise<ModBatch>
   modrinthUpdates(gameId: string): Promise<Record<string, string>>
   /** Null when Thunderstore has nothing for this game. */
   thunderstoreGame(gameId: string): Promise<ThunderstoreGame | null>
-  /** One page of packages, the most downloaded first. `refresh` asks Thunderstore anew. */
-  thunderstoreSearch(gameId: string, query: string, page: number, refresh?: boolean): Promise<ModPage>
+  /** One page of packages. `refresh` asks Thunderstore anew. */
+  thunderstoreSearch(gameId: string, query: string, page: number, refresh?: boolean, sort?: ModSort, category?: string): Promise<ModPage>
   thunderstorePlan(gameId: string, packageId: string): Promise<ModPlan>
   /** Installs a package with everything it needs, or updates it. */
   thunderstoreInstall(gameId: string, packageId: string): Promise<ModBatch>

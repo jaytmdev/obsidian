@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { MOD_PAGE, type ModBatch, type ModPackage, type ModPage, type ModPlan, type ModReport } from '../../shared/mods'
-import { formatDateTime, t } from './i18n'
+import { MOD_PAGE, MOD_SORTS, type ModBatch, type ModPackage, type ModPage, type ModPlan, type ModReport, type ModSort } from '../../shared/mods'
+import { formatDateTime, t, type Key } from './i18n'
+import { Icon } from './Icon'
 import { packageAction, packageFacts, planLines } from './mods-view'
+import { Waiting } from './kit'
 import { Pager } from './Pager'
 import { Dialog, errorText } from './ui'
 
@@ -15,10 +17,14 @@ export interface ModSite {
   loading: string
   /** What installing from it does, for the user to agree to. */
   planBody: string
-  search(query: string, page: number, refresh: boolean): Promise<ModPage>
+  search(asked: { query: string; page: number; refresh: boolean; sort: ModSort; category: string }): Promise<ModPage>
   plan(id: string): Promise<ModPlan>
   install(id: string): Promise<ModBatch>
 }
+
+const SORTS = { downloads: 'mods.browse.sortDownloads', updated: 'sort.updated', rated: 'mods.browse.sortRated' } as const satisfies Record<ModSort, Key>
+/** More than this is no help on a card. */
+const TAGS = 3
 
 /** One thing a site offers, with the button that installs or updates it. */
 export function PackageRow(props: { found: ModPackage; disabled: boolean; onInstall: () => void }): ReactNode {
@@ -28,15 +34,19 @@ export function PackageRow(props: { found: ModPackage; disabled: boolean; onInst
   const label = action === 'update' ? t('mods.update', { version: found.version ?? '' }) : action ? t('mods.install') : t('mods.browse.installed')
   return (
     <li>
-      {found.icon && !broken
-        ? <img src={found.icon} alt="" width={48} height={48} loading="lazy" draggable={false} onError={() => setBroken(true)} />
-        : <span className="package-icon" aria-hidden="true" />}
+      <span className="package-art" aria-hidden="true">
+        {found.icon && !broken
+          // Behind it is the same picture again, as most are square and would leave the sides empty.
+          ? <><img src={found.icon} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} /><img src={found.icon} alt="" loading="lazy" decoding="async" draggable={false} /></>
+          : <span className="package-icon"><Icon name="mods" /></span>}
+      </span>
       <span className="grow">
         {found.name}
         {found.deprecated && <b>{t('mods.browse.deprecated')}</b>}
         <small>{packageFacts(found)}</small>
         <small>{found.description}</small>
       </span>
+      {!!found.categories?.length && <span className="package-tags">{found.categories.slice(0, TAGS).map((tag) => <i key={tag}>{tag}</i>)}</span>}
       <button className="btn small" disabled={disabled || !action} aria-label={`${label}: ${found.name}`} onClick={onInstall}>{label}</button>
     </li>
   )
@@ -54,7 +64,7 @@ interface Props {
 /** Lets the user look through what a site has for a game, and install something with what it needs. */
 export function BrowseMods({ site, locked, onInstalled, onClose }: Props): ReactNode {
   const [query, setQuery] = useState('')
-  const [asked, setAsked] = useState({ query: '', page: 0, round: 0, refresh: false })
+  const [asked, setAsked] = useState({ query: '', page: 0, round: 0, refresh: false, sort: 'downloads' as ModSort, category: '' })
   const [result, setResult] = useState<ModPage | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -70,7 +80,7 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
   useEffect(() => {
     let current = true
     setLoading(true)
-    site.search(asked.query, asked.page, asked.refresh).then(
+    site.search(asked).then(
       (page) => {
         if (!current) return
         setResult(page)
@@ -117,6 +127,15 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
           aria-label={t('mods.browse.search')} placeholder={t('mods.browse.searchHint')}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {!!result?.categories?.length && (
+          <select aria-label={t('mods.browse.category')} value={asked.category} disabled={busy} onChange={(e) => setAsked((a) => ({ ...a, category: e.target.value, page: 0, refresh: false }))}>
+            <option value="">{t('mods.browse.allCategories')}</option>
+            {result.categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        )}
+        <select aria-label={t('library.sortBy')} value={asked.sort} disabled={busy} onChange={(e) => setAsked((a) => ({ ...a, sort: e.target.value as ModSort, page: 0, refresh: false }))}>
+          {MOD_SORTS.map((s) => <option key={s} value={s}>{t(SORTS[s])}</option>)}
+        </select>
         <button className="btn" disabled={busy || loading} onClick={() => again(true)}>{t('mods.browse.refresh')}</button>
       </div>
       <p className="hint" role="status">
@@ -128,12 +147,13 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
       </p>
       {error && <p className="notice" role="alert">{error}</p>}
       {result && result.packages.length > 0 && (
-        <ul className="packages">
+        <ul className="packages" data-old={loading || undefined}>
           {result.packages.map((found) => (
             <PackageRow key={found.id} found={found} disabled={busy || locked} onInstall={() => void choose(found)} />
           ))}
         </ul>
       )}
+      {!result && loading && <Waiting className="packages" count={8} />}
       {result && !loading && !result.total && <p className="hint">{t('mods.browse.none')}</p>}
       {result && (
         <Pager start={asked.page * MOD_PAGE} size={MOD_PAGE} count={result.total}

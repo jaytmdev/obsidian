@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { isObject } from '../data'
 import { download, fetchChunks, fetchJson, type Fetch, type Source } from './download'
 import { entryPath, ModError, pathKey } from './paths'
-import { MOD_PAGE as PAGE } from '../../shared/mods'
+import { MOD_PAGE as PAGE, type ModSort } from '../../shared/mods'
 import type { Placed } from './place'
 
 export const SCHEMA_URL = 'https://thunderstore.io/api/experimental/schema/dev/latest/'
@@ -24,7 +24,17 @@ const PACKAGE_BYTES_MAX = 2 * 1024 ** 3
 const SCHEMA_FRESH_MS = 24 * 60 * 60_000
 const LIST_FRESH_MS = 60 * 60_000
 /** Loaders that sit in the game's own folder, so a profile's layout is the game's layout. */
-const SUPPORTED_LOADERS = ['bepinex', 'melonloader']
+const SUPPORTED_LOADERS = ['bepinex', 'melonloader', 'recursive-melonloader']
+/**
+ * MelonLoader since 0.7 gives each mod a folder of its own. Thunderstore's list has no rules for that, as there is
+ * only this one way. MelonLoader passes over a folder without a manifest.json, so here that is part of the mod.
+ */
+const FOLDER_LOADER = 'recursive-melonloader'
+const FOLDER_RULES: Rule[] = [
+  { route: 'Mods', leaf: '', tracking: 'subdir-no-flatten', isDefault: true, extensions: [] },
+  { route: 'UserData', leaf: 'userdata', tracking: 'subdir-no-flatten', isDefault: false, extensions: [], top: true }
+]
+export const MELON_LOADER = 'LavaGang-MelonLoader'
 /** What every package has for the site, which is no part of the mod. */
 const PACKAGE_FILES = ['manifest.json', 'icon.png', 'readme.md', 'changelog.md']
 const MAX_DEPENDENCIES = 300
@@ -42,6 +52,8 @@ export interface Rule {
   route: string
   /** The last part of the route, in small letters: a folder of this name in a package means this rule. */
   leaf: string
+  /** Only a folder at the top of the package means this rule. */
+  top?: true
   tracking: Tracking
   extensions: string[]
   isDefault: boolean
@@ -62,6 +74,8 @@ export interface Community {
   listUrl: string
   exeNames: string[]
   rules: Rule[]
+  /** Each mod has a folder of its own, which the loader knows by the manifest.json in it. */
+  folders?: true
   exclusions: string[]
   /** Store ids of the game: platform and identifier. */
   ids: { platform: string; id: string }[]
@@ -117,11 +131,12 @@ export function readEcosystem(raw: unknown): Ecosystem {
     if (!slug) continue
     const meta = isObject(game['meta']) ? game['meta'] : isObject(profile['meta']) ? profile['meta'] : {}
     const loader = text(profile['packageLoader'])
-    const rules = readRules(profile['installRules'])
+    const rules = loader === FOLDER_LOADER ? FOLDER_RULES : readRules(profile['installRules'])
     const ids = [...list(game['distributions']), ...list(profile['distributions'])]
       .filter(isObject).map((d) => ({ platform: text(d['platform']), id: text(d['identifier']) })).filter((d) => d.platform && d.id)
     communities.push({
       slug, name: text(meta['displayName']) || slug, loader, ids, rules: rules ?? [],
+      ...(loader === FOLDER_LOADER && { folders: true as const }),
       listUrl: `https://thunderstore.io/c/${slug}/api/v1/package/`,
       exeNames: list(profile['exeNames']).filter((e): e is string => typeof e === 'string' && /^[^\\/:*?"<>|]+$/.test(e)),
       exclusions: list(profile['relativeFileExclusions']).filter((e): e is string => typeof e === 'string').map(pathKey),
@@ -155,19 +170,20 @@ export function communityFor(ecosystem: Ecosystem, game: { store: string; appId:
  * Gives each file of a package its place, by the game's rules. A folder named like the end of a
  * rule's route sends what is in it there. Other files go by their ending, or to the default place.
  */
-export function route(files: string[], community: Pick<Community, 'rules' | 'exclusions'>, packageId: string): Placed[] {
+export function route(files: string[], community: Pick<Community, 'rules' | 'exclusions' | 'folders'>, packageId: string): Placed[] {
   const { rules } = community
   const fallback = rules.find((r) => r.isDefault)
   const placed = new Map<string, Placed>()
   for (const entry of files) {
     const key = pathKey(entry)
-    if (community.exclusions.includes(key) || PACKAGE_FILES.includes(key)) continue
+    const known = community.folders && key === 'manifest.json'
+    if (community.exclusions.includes(key) || (PACKAGE_FILES.includes(key) && !known)) continue
     const parts = entry.split('/')
     const name = parts.at(-1)!
     let rule: Rule | undefined
     let rest = ''
     for (let i = 0; i < parts.length - 1 && !rule; i++) {
-      rule = rules.find((r) => r.leaf === pathKey(parts[i]!))
+      rule = rules.find((r) => r.leaf === pathKey(parts[i]!) && (!r.top || i === 0))
       rest = parts.slice(i + 1).join('/')
     }
     if (!rule) {
@@ -183,7 +199,7 @@ export function route(files: string[], community: Pick<Community, 'rules' | 'exc
     // Two files flattened to one name: the later one stays, as in a mod manager.
     placed.set(pathKey(path), { entry, path, ...(rule.tracking === 'none' && { soft: true }) })
   }
-  if (!placed.size) throw new ModError("That package has no files for the game's folder.")
+  if (![...placed.values()].some((p) => pathKey(p.entry) !== 'manifest.json')) throw new ModError("That package has no files for the game's folder.")
   return [...placed.values()]
 }
 
@@ -220,6 +236,8 @@ export interface Package {
   deprecated: boolean
   nsfw: boolean
   updated: number
+  /** Missing in a list that an older Obsidian kept. */
+  categories?: string[]
 }
 
 /** One package as the list has it, or null when it has no version Obsidian could install. */
@@ -242,6 +260,7 @@ export function readPackage(raw: unknown): Package | null {
     id, owner: text(raw['owner']), name: text(raw['name']), version: text(latest['version_number']), needs, url, bytes: bytes as number,
     description: text(latest['description']).slice(0, 300), icon: icon.startsWith('https://') ? icon : '',
     downloads: versions.reduce((sum, v) => sum + (typeof v['downloads'] === 'number' ? v['downloads'] : 0), 0),
+    categories: list(raw['categories']).flatMap((c) => (typeof c === 'string' && c.trim() ? [c.trim().slice(0, 60)] : [])).slice(0, 20),
     rating: typeof raw['rating_score'] === 'number' ? raw['rating_score'] : 0,
     deprecated: raw['is_deprecated'] === true, nsfw: raw['has_nsfw_content'] === true, updated: Date.parse(text(raw['date_updated'])) || 0
   }
@@ -251,7 +270,8 @@ export function readPackage(raw: unknown): Package | null {
 function isPackage(p: unknown): p is Package {
   return isObject(p) && PACKAGE_ID.test(text(p['id'])) && VERSION.test(text(p['version'])) && Array.isArray(p['needs']) &&
     p['needs'].every((n) => typeof n === 'string') && Number.isSafeInteger(p['bytes']) && typeof p['downloads'] === 'number' &&
-    ['owner', 'name', 'description', 'icon', 'url'].every((key) => typeof p[key] === 'string')
+    ['owner', 'name', 'description', 'icon', 'url'].every((key) => typeof p[key] === 'string') &&
+    (p['categories'] === undefined || (Array.isArray(p['categories']) && p['categories'].every((c) => typeof c === 'string')))
 }
 
 /**
@@ -326,6 +346,15 @@ export function resolve(packages: ReadonlyMap<string, Package>, id: string): Pac
   return order
 }
 
+/**
+ * Where mods have folders of their own, many don't say that they need MelonLoader, and would do nothing without it.
+ * So it comes along, unless the game already has one.
+ */
+export function withLoader(order: Package[], packages: ReadonlyMap<string, Package>, community: Pick<Community, 'folders'>, hasLoader: boolean): Package[] {
+  const loader = packages.get(MELON_LOADER)
+  return !community.folders || hasLoader || !loader || order.some((p) => p.id === MELON_LOADER) ? order : [loader, ...order]
+}
+
 /** Whether a version is newer than another. Both are three numbers. */
 export function isNewer(version: string, than: string): boolean {
   const [a, b] = [version, than].map((v) => v.split('.').map(Number))
@@ -338,14 +367,27 @@ export interface SearchResult {
   packages: Package[]
 }
 
-/** The packages that match, the most downloaded first. Deprecated ones only show when asked for by name. */
-export function search(packages: ReadonlyMap<string, Package>, query: string, page: number, loaderPacks: string[] = []): SearchResult {
+/** What packages are filed under, the most used first. */
+export function categoriesOf(packages: ReadonlyMap<string, Package>): string[] {
+  const counts = new Map<string, number>()
+  for (const p of packages.values()) if (!p.nsfw && !p.deprecated) for (const c of p.categories ?? []) counts.set(c, (counts.get(c) ?? 0) + 1)
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name).slice(0, 60)
+}
+
+const ORDERS: Record<ModSort, (p: Package) => number> = { downloads: (p) => p.downloads, updated: (p) => p.updated || 0, rated: (p) => p.rating || 0 }
+
+/** The packages that match, in the order asked for. Deprecated ones only show when asked for by name. */
+export function search(
+  packages: ReadonlyMap<string, Package>, query: string, page: number, loaderPacks: string[] = [], sort: ModSort = 'downloads', category = ''
+): SearchResult {
+  const by = ORDERS[sort]
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const found = [...packages.values()].filter((p) => {
     if (p.nsfw || (p.deprecated && !words.length) || loaderPacks.includes(p.id)) return false
+    if (category && !p.categories?.includes(category)) return false
     const where = `${p.name} ${p.owner} ${p.description}`.toLowerCase().replaceAll('_', ' ')
     return words.every((w) => where.includes(w.replaceAll('_', ' ')))
-  }).sort((a, b) => b.downloads - a.downloads || a.id.localeCompare(b.id))
+  }).sort((a, b) => by(b) - by(a) || b.downloads - a.downloads || a.id.localeCompare(b.id))
   const at = Math.max(0, Math.floor(page)) * PAGE
   return { total: found.length, packages: found.slice(at, at + PAGE) }
 }

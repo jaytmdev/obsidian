@@ -868,6 +868,8 @@ async function start(): Promise<void> {
     for (const kind of ART) needPicked(wanted[kind])
     needPicked(wanted.options?.before, game.options.before)
     needPicked(wanted.options?.after, game.options.after)
+    needPicked(wanted.options?.gameExe, game.options.gameExe)
+    if (wanted.options?.gameExe && wanted.options.gameExe !== game.options.gameExe) needExe(wanted.options.gameExe)
     if (savePath && savePath !== game.savePath) {
       if (!picked.has(savePath)) needPicked(savePath, (await findSaveFolder(game)) ?? undefined)
       await usableSaveFolder(savePath, game)
@@ -886,8 +888,10 @@ async function start(): Promise<void> {
     const meta = store.meta(id)
     const unused = ART.filter((kind) => wanted[kind] !== undefined).map((kind) => meta[kind])
     if (wanted.cover === '') unused.push(library.dropManualCover(id))
+    const counted = game.options.gameExe
     applyPatch(meta, wanted)
     store.save()
+    if (wanted.options && wanted.options.gameExe !== counted) sessions.retarget(library.get(id))
     pushState()
     for (const image of unused) await covers.remove(image)
   })
@@ -991,6 +995,7 @@ async function start(): Promise<void> {
   })
   handle('removeManual', async (id: string) => {
     const unused = library.removeManual(id)
+    if (!sessions.state()[id]) sessions.cancel(id) // Obsidian may still be looking out for it.
     if (!known(id)) history.remove(id) // A store's game stays, and so does what was played.
     pushState()
     for (const image of unused) await covers.remove(image)
@@ -1557,6 +1562,7 @@ function cleanOptions(raw: GameOptions): GameOptions {
     before: before && checkStep(before, 'before'),
     after: after && checkStep(after, 'after'),
     runAsAdmin: raw.runAsAdmin === true || undefined,
+    gameExe: text(raw.gameExe),
     autoSync: raw.autoSync === true || undefined,
     autoBackupSaves: raw.autoBackupSaves === true || undefined
   }

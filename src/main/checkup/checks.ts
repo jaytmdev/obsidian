@@ -111,12 +111,18 @@ export function obsidianChecks(facts: ObsidianFacts): Check[] {
 /** What Windows uses when a card has no driver of its own. */
 const isBasic = (card: GraphicsCard): boolean => /^microsoft basic (display|render)/i.test(card.name)
 
+/** The small graphics chip inside a processor. Games use the real card next to it, so its driver hardly matters. */
+const isBuiltIn = (card: GraphicsCard): boolean =>
+  /^(amd )?radeon(\(tm\))?( rx)?( vega( \d+)?)?( \w+)? graphics$|^intel\b(?!.*\barc\b.*\b[ab]\d{3}).*graphics/i.test(card.name)
+
 function graphicsChecks(cards: GraphicsCard[] | undefined, now: number): Check[] {
   const action: Check['action'] = { kind: 'windows', page: 'drivers' }
   if (!cards?.length) return [check('graphics', 'note', 'checkup.say.graphicsUnknown')]
   const items = cards.map((card) => card.name)
   if (cards.every(isBasic)) return [check('graphics', 'problem', 'checkup.say.graphicsBasic', { items, action })]
-  const drivers = cards.filter((card) => !isBasic(card) && card.version)
+  const usable = cards.filter((card) => !isBasic(card) && card.version)
+  const own = usable.filter((card) => !isBuiltIn(card))
+  const drivers = own.length ? own : usable
   const old = drivers.filter((card) => card.driverAt !== null && now - card.driverAt > DRIVER_OLD_AFTER_MS)
   const shown = (list: GraphicsCard[]): CheckItem[] => list.map((card) => ({ driver: card.name, version: card.version, at: card.driverAt }))
   return [

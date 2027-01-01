@@ -57,6 +57,8 @@ interface Session {
   pids: Set<number>
   /** The user has stopped it and it is gone, so there is nothing more to wait for. */
   stopped?: boolean
+  /** Only its launcher is open, so there is nothing to tell if it never starts. */
+  waiting?: boolean
   /** The last pulse could ask after its processes, so lastSeen is right to the second. */
   pulsed?: boolean
 }
@@ -177,12 +179,10 @@ export class SessionTracker {
           const now = Date.now()
           this.sessions.set(game.id, { game, launchedAt: now, runningSince: now, openedAt: now, lastSeen: now, pids })
           changed = true
-        }
+        } else if (launcherOpen(processes, game)) this.wait(game)
       }
-      if (changed) {
-        this.events.onChange()
-        this.schedule()
-      }
+      if (changed) this.events.onChange()
+      this.schedule()
       return true
     } catch {
       return false // Detection is best-effort; failures are silent.
@@ -289,6 +289,19 @@ export class SessionTracker {
     this.events.onChange()
   }
 
+  /** Looks out for a game whose launcher is open, without showing anything of it. */
+  private wait(game: Game): void {
+    this.sessions.set(game.id, { game, launchedAt: Date.now() - START_TIMEOUT_MS - 1, runningSince: null, lastSeen: 0, pids: new Set(), waiting: true })
+  }
+
+  /** Another program counts as the game now. The next look goes by that. */
+  retarget(game: Game): void {
+    const session = this.sessions.get(game.id)
+    if (!session) return
+    session.game = game
+    session.pids = new Set()
+  }
+
   private watched(): Session[] {
     return [...this.sessions.values()].filter((s) => s.launchedAt !== null)
   }
@@ -365,6 +378,8 @@ export class SessionTracker {
     void followLinks(list.flatMap((s) => pathsOf(s.game)))
     const ended: Session[] = []
     const lost: Session[] = []
+    /** Their launcher has closed, and nobody waits for them. */
+    const gone: Session[] = []
     let changed = false
     for (const s of list) {
       // Cancelled or started again while this look was under way.
@@ -384,11 +399,14 @@ export class SessionTracker {
         if (now - s.lastSeen >= grace) ended.push(s)
       } else {
         const waited = now - s.launchedAt!
-        if (waited > START_TIMEOUT_MS) lost.push(s)
-        else if (waited > START_SHOWN_MS) changed = true // state() has stopped listing it.
+        // The game can be started from its launcher for as long as that is open. Without an answer, it may still be.
+        const open = !!s.game.options?.gameExe && (!processes || launcherOpen(processes, s.game))
+        if (waited > START_TIMEOUT_MS && !open) (s.waiting ? gone : lost).push(s)
+        else if (waited > START_SHOWN_MS && waited <= START_TIMEOUT_MS) changed = true // state() has stopped listing it.
       }
     }
-    for (const s of [...ended, ...lost]) this.sessions.delete(s.game.id)
+    for (const s of [...ended, ...lost, ...gone]) this.sessions.delete(s.game.id)
+    for (const s of ended) if (processes && launcherOpen(processes, s.game)) this.wait(s.game)
     // Before anyone is told that it closed, so that its time is never shown without the session that just ended.
     for (const s of ended) this.events.onEnd(s.game.id, s.runningSince!, s.lastSeen, Math.min(s.openedAt ?? s.runningSince!, s.runningSince!))
     if (changed || ended.length || lost.length) this.events.onChange()
@@ -418,7 +436,7 @@ const isKept = ({ pid, path }: RunningProcess): boolean =>
 /** The processes that belong to a game. `before` holds the ones from the last look. */
 export function gameProcesses(
   list: RunningProcess[],
-  game: Pick<Game, 'store' | 'exe' | 'installPath' | 'launchUri'>,
+  game: Pick<Game, 'store' | 'exe' | 'installPath' | 'launchUri'> & Partial<Pick<Game, 'options'>>,
   before: ReadonlySet<number> = new Set(),
   roots: string[] = []
 ): Set<number> {
@@ -428,11 +446,11 @@ export function gameProcesses(
 /** The same with every spelling of the roots, which is worked out once for all games. */
 function matching(
   list: RunningProcess[],
-  game: Pick<Game, 'store' | 'exe' | 'installPath' | 'launchUri'>,
+  game: Pick<Game, 'store' | 'exe' | 'installPath' | 'launchUri'> & Partial<Pick<Game, 'options'>>,
   before: ReadonlySet<number>,
   roots: string[]
 ): Set<number> {
-  if (game.store === 'manual') return manualProcesses(list, game.exe, before)
+  if (game.store === 'manual') return manualProcesses(list, game.options?.gameExe || game.exe, before)
   const family = /^shell:AppsFolder\\([^!]+)!/i.exec(game.launchUri ?? '')?.[1]?.toLowerCase()
   const own = game.installPath ? spellings(game.installPath) : []
   const isFamily = (p: RunningProcess): boolean => !!family && p.family === family
@@ -459,9 +477,16 @@ function manualProcesses(list: RunningProcess[], exe: string | undefined, before
   return found
 }
 
+/** Whether a game's launcher is open, for a game whose own program is known apart from it. Its time doesn't count. */
+function launcherOpen(list: RunningProcess[], { store, exe, options }: Pick<Game, 'store' | 'exe'> & Partial<Pick<Game, 'options'>>): boolean {
+  if (store !== 'manual' || !exe || !options?.gameExe) return false
+  const exes = [exe.toLowerCase(), realPath(exe)]
+  return list.some((p) => exes.includes(p.path))
+}
+
 /** Where a game's processes are looked for. */
-function pathsOf({ store, exe, installPath }: Pick<Game, 'store' | 'exe' | 'installPath'>): string[] {
-  if (store === 'manual') return exe ? [exe, dirname(exe)] : []
+function pathsOf({ store, exe, installPath, options }: Pick<Game, 'store' | 'exe' | 'installPath'> & Partial<Pick<Game, 'options'>>): string[] {
+  if (store === 'manual') return [exe, options?.gameExe].flatMap((program) => (program ? [program, dirname(program)] : []))
   return installPath ? [installPath] : []
 }
 

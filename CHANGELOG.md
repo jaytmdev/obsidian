@@ -8,6 +8,16 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- **Mods for 39 more games**, Schedule I, and others that use the newer MelonLoader among them. Obsidian puts each mod where MelonLoader
+  looks for it, and brings MelonLoader along when a mod forgets to say that it needs it.
+- Browsing mods shows picture cards, and you can pick a category and put them in order by downloads, date or rating.
+- For a launcher that stays open, choose the game's own program on the game's page under **Manage**. Only the game counts as
+  playing then, and not the time in its launcher.
+- Pages use the whole width of a large screen.
+- The live figures of an open game are there at once when you come back to them, and have their place while they are being read.
+- Trophies and Statistics show what they had last right away, and their shape while they load the first time.
+- The PC check-up goes by the driver of your real graphics card, and no longer by the small chip inside the processor.
+
 ## 1.1.8
 
 - A new look on every page: panels lit in your theme's own colours, larger headings, light from a piece of obsidian behind it all,

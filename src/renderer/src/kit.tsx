@@ -216,3 +216,8 @@ export function TrophyCard({ achievement: a, brief, children }: { achievement: A
     </li>
   )
 }
+
+/** Empty shapes where something is about to be. For the eye only: what is being waited for is said elsewhere, or comes at once. */
+export function Waiting({ className, count }: { className: string; count: number }): ReactNode {
+  return <div className={`waiting ${className}`} aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i} />)}</div>
+}

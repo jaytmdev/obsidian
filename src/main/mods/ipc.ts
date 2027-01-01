@@ -1,8 +1,10 @@
 /** What the page may ask about mods. Free of Electron, so tests can use it as it is. */
+import { existsSync } from 'node:fs'
 import { lstat, mkdir, realpath, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve as fullPath, sep } from 'node:path'
-import type {
-  GameModList, InstalledMod, MinecraftSetup, ModBatch, ModChoice, ModdableGame, ModManagers, ModPackage, ModPage, ModPlan, ModReport, ModsApi, ThunderstoreGame
+import {
+  MOD_SORTS, type ModSort, type GameModList, type InstalledMod, type MinecraftSetup, type ModBatch, type ModChoice, type ModdableGame, type ModManagers, type ModPackage,
+  type ModPage, type ModPlan, type ModReport, type ModsApi, type ThunderstoreGame
 } from '../../shared/mods'
 import type { Game } from '../../shared/types'
 import { isObject, readWhenFree, replaceFile } from '../data'
@@ -12,7 +14,7 @@ import { managerPage, managersFor } from './managers'
 import { checkGameFolder, entryPath, inside, ModError } from './paths'
 import { place } from './place'
 import { GameMods } from './store'
-import { communityFor, isNewer, resolve, route, routeLoader, search, Thunderstore, type Community, type Package } from './thunderstore'
+import { categoriesOf, communityFor, isNewer, resolve, route, routeLoader, search, Thunderstore, withLoader, type Community, type Package } from './thunderstore'
 import type { Fetch } from './download'
 import { Zip } from './zip'
 
@@ -238,10 +240,10 @@ export function registerMods(deps: ModsDeps): void {
       return { step: { id: version.projectId, name: title, version: version.number, bytes: version.file.size, action }, found }
     })
 
-  handle('modrinthSearch', async (id: string, query: unknown, page: unknown): Promise<ModPage> => {
+  handle('modrinthSearch', async (id: string, query: unknown, page: unknown, sort: unknown): Promise<ModPage> => {
     const game = deps.game(id)
     const { loader, gameVersion } = await needMinecraft(game)
-    const found = await modrinth.search(loader, gameVersion, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0)
+    const found = await modrinth.search(loader, gameVersion, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0, sortOf(sort))
     const installed = ofModrinth((await (await modsOf(game)).list()).mods)
     return { ...found, packages: found.packages.map((p): ModPackage => ({ ...p, ...(installed.has(p.id) && { installed: installed.get(p.id)!.version ?? '' }) })) }
   })
@@ -360,26 +362,28 @@ export function registerMods(deps: ModsDeps): void {
     const unsupported = await whyNot(game, community)
     return { community: community.slug, name: community.name, ...(unsupported && { unsupported }) }
   })
-  handle('thunderstoreSearch', async (id: string, query: unknown, page: unknown, refresh: unknown): Promise<ModPage> => {
+  handle('thunderstoreSearch', async (id: string, query: unknown, page: unknown, refresh: unknown, sort: unknown, category: unknown): Promise<ModPage> => {
     const game = deps.game(id)
     const community = await needCommunity(game)
     const { at, packages } = await thunderstore.list(community, refresh === true)
     const installed = installedOf((await (await modsOf(game)).list()).mods)
     const loaders = (await thunderstore.games()).loaderPacks.map((p) => p.id)
-    const found = search(packages, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0, loaders)
+    const found = search(packages, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0, loaders, sortOf(sort), text(category, 60))
     return {
-      at, total: found.total,
+      at, total: found.total, categories: categoriesOf(packages),
       packages: found.packages.map((p): ModPackage => ({
         id: p.id, owner: p.owner, name: shown(p.name), version: p.version, description: p.description, icon: p.icon, downloads: p.downloads,
-        bytes: p.bytes, deprecated: p.deprecated, ...(installed.has(p.id) && { installed: installed.get(p.id)!.version! })
+        bytes: p.bytes, deprecated: p.deprecated, ...(p.updated && { updated: p.updated }), ...(p.categories?.length && { categories: p.categories }), ...(installed.has(p.id) && { installed: installed.get(p.id)!.version! })
       }))
     }
   })
   handle('thunderstorePlan', async (id: string, packageId: unknown): Promise<ModPlan> => {
     const game = deps.game(id)
-    const { packages } = await thunderstore.list(await needCommunity(game))
+    const community = await needCommunity(game)
+    const { packages } = await thunderstore.list(community)
     const installed = installedOf((await (await modsOf(game)).list()).mods)
-    return { steps: steps(resolve(packages, text(packageId, 200)), installed, text(packageId, 200)).map(({ found: _, ...step }) => step) }
+    const order = withLoader(resolve(packages, text(packageId, 200)), packages, community, hasMelonLoader(game))
+    return { steps: steps(order, installed, text(packageId, 200)).map(({ found: _, ...step }) => step) }
   })
   handle('thunderstoreInstall', async (id: string, packageId: unknown): Promise<ModBatch> => {
     const wanted = text(packageId, 200)
@@ -388,7 +392,8 @@ export function registerMods(deps: ModsDeps): void {
     const game = deps.game(id)
     const { packages } = await thunderstore.list(community)
     const { loaderPacks } = await thunderstore.games()
-    const todo = steps(resolve(packages, wanted), installedOf((await (await modsOf(game)).list()).mods), wanted).filter((s) => s.action !== 'keep')
+    const order = withLoader(resolve(packages, wanted), packages, community, hasMelonLoader(game))
+    const todo = steps(order, installedOf((await (await modsOf(game)).list()).mods), wanted).filter((s) => s.action !== 'keep')
     const files = new Map<string, string>()
     try {
       for (const { found } of todo) files.set(found.id, await checked(await thunderstore.fetchPackage(found), found))
@@ -432,6 +437,11 @@ export function registerMods(deps: ModsDeps): void {
     }))
   })
 }
+
+const sortOf = (value: unknown): ModSort => MOD_SORTS.find((s) => s === value) ?? 'downloads'
+
+/** The loader's own folder in the game's, however it came there. */
+const hasMelonLoader = (game: Game): boolean => !!game.installPath && existsSync(join(game.installPath, 'MelonLoader'))
 
 /** Removes the old version of a mod whose new one is in the game now. One that was off is off again after it. */
 async function takePlace(mods: GameMods, old: InstalledMod): Promise<ModReport> {

@@ -31,6 +31,9 @@ export const schema = {
       installRules: [{ route: 'Mods', isDefaultLocation: true, defaultFileExtensions: ['.dll'], trackingMethod: 'state', subRoutes: [] },
         { route: 'UserData', defaultFileExtensions: [], trackingMethod: 'subdir-no-flatten', subRoutes: [{ route: 'Textures', trackingMethod: 'state' }] }]
     })] },
+    scheduled: { label: 'scheduled', meta: { displayName: 'Scheduled' }, distributions: [{ platform: 'steam', identifier: '3164500' }], r2modman: [profile({
+      packageIndex: 'https://thunderstore.io/c/scheduled/api/v1/package-listing-index/', packageLoader: 'recursive-melonloader', installRules: [], relativeFileExclusions: null, distributions: []
+    })] },
     titanfall2: { label: 'northstar', meta: { displayName: 'Titanfall 2' }, distributions: [{ platform: 'steam', identifier: '1237970' }], r2modman: [profile({
       packageIndex: 'https://thunderstore.io/c/northstar/api/v1/package/', packageLoader: 'northstar'
     })] },

@@ -166,3 +166,12 @@ main.with-tabs { scroll-padding: 64px 0 20px; }
   .trophy-cup { width: 52px; height: 52px; }
   .trophy-cup svg { width: 32px; height: 32px; }
 }
+
+/* Something is about to be here. It only shows after a moment, so that what comes at once doesn't flicker. */
+.waiting { animation: waiting-in var(--t-slow) var(--ease) 150ms backwards; }
+.waiting > span { display: block; min-height: 120px; border: 1px solid var(--hair); border-radius: var(--r-l); background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent) 12%, transparent) 50%, transparent 70%) 0 0 / 300% 100%, color-mix(in srgb, var(--raised) 56%, transparent); animation: waiting 1.6s linear infinite; }
+.waiting.trophy-games > span { min-height: 80px; }
+.waiting.packages > span { min-height: 320px; }
+@keyframes waiting { from { background-position: 100% 0, 0 0; } to { background-position: -50% 0, 0 0; } }
+@keyframes waiting-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .waiting > span { animation: none; } }

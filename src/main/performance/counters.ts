@@ -234,21 +234,30 @@ export interface CounterSource {
 }
 
 const ANSWER_MS = 20_000
+/** Starting takes seconds. Somebody who only looks at another page finds the figures at once when coming back. */
+const LINGER_MS = 60_000
 
 /** One hidden PowerShell for as long as something is being measured, as starting one each second would cost the game. */
 export class WindowsCounters implements CounterSource {
   private worker: ChildProcess | null = null
+  private leaving: NodeJS.Timeout | undefined
 
   pid(): number | undefined {
     return this.worker?.pid
   }
 
   stop(): void {
-    this.worker?.stdin?.end() // It leaves at the end of what it reads.
-    this.worker = null
+    clearTimeout(this.leaving)
+    // It does nothing until it is asked again. When Obsidian closes, its input ends by itself, and so does it.
+    this.leaving = setTimeout(() => {
+      this.worker?.stdin?.end()
+      this.worker = null
+    }, LINGER_MS)
+    this.leaving.unref()
   }
 
   read(pids: number[]): Promise<CounterSample> {
+    clearTimeout(this.leaving)
     const worker = (this.worker ??= this.start())
     return new Promise((resolve, reject) => {
       let text = ''

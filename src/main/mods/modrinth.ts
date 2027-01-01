@@ -5,7 +5,7 @@
  */
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { MINECRAFT_LOADERS, MOD_PAGE, type MinecraftLoader, type ModPackage, type ModPage } from '../../shared/mods'
+import { MINECRAFT_LOADERS, MOD_PAGE, type MinecraftLoader, type ModPackage, type ModPage, type ModSort } from '../../shared/mods'
 import { isObject } from '../data'
 import { download, fetchJson, type Fetch, type Source } from './download'
 import { entryPath, ModError } from './paths'
@@ -137,7 +137,8 @@ export function readHit(raw: unknown): ModPackage | null {
   return {
     id: text(raw['project_id']), name: text(raw['title']).slice(0, 120), owner: text(raw['author']).slice(0, 80),
     description: text(raw['description']).slice(0, 300), icon: icon.startsWith('https://') ? icon : '',
-    downloads: typeof raw['downloads'] === 'number' ? raw['downloads'] : 0
+    downloads: typeof raw['downloads'] === 'number' ? raw['downloads'] : 0,
+    ...(Date.parse(text(raw['date_modified'])) > 0 && { updated: Date.parse(text(raw['date_modified'])) })
   }
 }
 
@@ -168,10 +169,10 @@ export class Modrinth {
     return value
   }
 
-  async search(loader: MinecraftLoader, gameVersion: string, query: string, page: number): Promise<ModPage> {
+  async search(loader: MinecraftLoader, gameVersion: string, query: string, page: number, sort: ModSort = 'downloads'): Promise<ModPage> {
     const facets = [['project_type:mod'], loadersFor(loader).map((l) => `categories:${l}`), [`versions:${gameVersion}`]]
     const answer = await this.ask('/search', {
-      query, facets: JSON.stringify(facets), index: query.trim() ? 'relevance' : 'downloads', limit: String(MOD_PAGE),
+      query, facets: JSON.stringify(facets), index: sort === 'updated' ? 'updated' : sort === 'rated' ? 'follows' : query.trim() ? 'relevance' : 'downloads', limit: String(MOD_PAGE),
       offset: String(Math.max(0, Math.floor(page)) * MOD_PAGE)
     })
     if (!isObject(answer) || !Array.isArray(answer['hits'])) throw new ModError("Modrinth's answer wasn't what Obsidian expected. Try again later.")

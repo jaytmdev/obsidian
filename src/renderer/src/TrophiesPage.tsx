@@ -4,7 +4,7 @@ import type { AppState, Game, TrophyOverview } from '../../shared/types'
 import './hubs.css'
 import { formatDateTime, formatNumber, formatPercent, storeName, t } from './i18n'
 import { Icon } from './Icon'
-import { EmptyState, PageHeader, Panel, Ring, Segmented, TrophyCard } from './kit'
+import { EmptyState, PageHeader, Panel, Ring, Segmented, TrophyCard, Waiting } from './kit'
 import type { Place } from './LibraryPage'
 import { Pager } from './Pager'
 import { useReturnTo } from './return-to'
@@ -125,8 +125,11 @@ export function Trophies({ found, games, onOpen }: { found: TrophyOverview; game
   )
 }
 
+/** What the page showed last, so that it is there at once next time, while the newest is read. */
+let kept: TrophyOverview | null = null
+
 export function TrophiesPage({ state, returnTo, onOpen }: { state: AppState; returnTo: Place | null; onOpen: (g: Game) => void }): ReactNode {
-  const [found, setFound] = useState<TrophyOverview | null>(null)
+  const [found, setFound] = useState<TrophyOverview | null>(kept)
   const [failed, setFailed] = useState(false)
   /** Counts up to read it again. */
   const [round, setRound] = useState(0)
@@ -137,6 +140,7 @@ export function TrophiesPage({ state, returnTo, onOpen }: { state: AppState; ret
     window.obsidian.getTrophies().then(
       (next) => {
         if (!current) return
+        kept = next
         setFound(next)
         setFailed(false)
       },
@@ -169,6 +173,7 @@ export function TrophiesPage({ state, returnTo, onOpen }: { state: AppState; ret
           <button className="btn" onClick={() => setRound((n) => n + 1)}>{t('common.tryAgain')}</button>
         </div>
       )}
+      {!found && !failed && <Waiting className="trophy-games" count={9} />}
       {found && <Trophies found={found} games={state.games} onOpen={onOpen} />}
     </div>
   )

@@ -695,6 +695,41 @@ describe('session tracking', () => {
     expect(gameProcesses([child, other], manual)).toEqual(new Set())
   })
 
+  it('counts only the game where its launcher stays open, each time it is started from there', async () => {
+    const split = game({ exe: 'C:\\Games\\Foo\\launcher.exe', options: { gameExe: 'C:\\Games\\Foo\\real.exe' } })
+    const launcher = proc('C:\\Games\\Foo\\launcher.exe', 10)
+    const real = proc('C:\\Games\\Foo\\real.exe', 11, 10)
+    now = [launcher]
+    await tracker.detectRunning([split])
+    await pass(3600)
+    expect(tracker.state()).toEqual({}) // An hour in the launcher is no time played.
+    for (const seconds of [600, 300]) {
+      now = [launcher, real]
+      await pass(seconds)
+      expect(tracker.state()).toEqual({ 'manual:1': 'running' })
+      now = [launcher]
+      await pass(60)
+      expect(tracker.state()).toEqual({})
+    }
+    expect(ended).toEqual([['manual:1', about(600)], ['manual:1', about(300)]])
+    now = []
+    await pass(30)
+    expect(lost).toEqual([])
+    expect(stop).toHaveBeenCalled() // With the launcher gone, nothing is looked for any more.
+  })
+
+  it('stops counting a launcher as soon as the game itself is chosen', async () => {
+    const before = game({ exe: 'C:\\Games\\Foo\\launcher.exe' })
+    now = [proc('C:\\Games\\Foo\\launcher.exe', 10)]
+    await tracker.detectRunning([before])
+    await pass(60)
+    expect(tracker.state()).toEqual({ 'manual:1': 'running' })
+    tracker.retarget({ ...before, options: { gameExe: 'C:\\Games\\Foo\\real.exe' } })
+    await pass(60)
+    expect(tracker.state()).toEqual({})
+    tracker.cancel('manual:1')
+  })
+
   it('asks only the game itself to close, and lets the session end as usual', async () => {
     const foo = proc('C:\\Games\\Foo\\foo.exe', 10)
     const launcher = proc('C:\\Games\\Foo\\upc.exe', 11, 10)

@@ -142,6 +142,11 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       const exe = await window.obsidian.pick('exe')
       if (exe) await window.obsidian.setManualExe(game.id, exe)
     })
+  const chooseCounted = (): void =>
+    void attempt(async () => {
+      const gameExe = await window.obsidian.pick('exe')
+      if (gameExe) await window.obsidian.patchGame(game.id, { options: { ...game.options, gameExe } })
+    })
   const start = (): void => {
     if (primary === 'install') setInstalling(true)
     else if (primary === 'setup') setSettingUp(true)
@@ -213,6 +218,12 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       </header>
 
       {running && <PlayingStatus game={game} state={state} variant="page" />}
+      {running === 'running' && game.store === 'manual' && !game.options.gameExe && /launcher/i.test((game.exe ?? '').split(/[\\/]/).at(-1)!) && (
+        <div className="row wrap">
+          <p className="hint grow">{t('manage.launcherCounts')}</p>
+          <button className="btn small" onClick={chooseCounted}>{t('manage.chooseCounted')}</button>
+        </div>
+      )}
       <dl className="stat-strip">
         {running !== 'running' && <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>}
         <div><dt>{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
@@ -342,6 +353,12 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             </>
           )}
           {game.store === 'manual' && <Row name={t('manage.program')} hint={game.exe && <span className="save-path">{game.exe}</span>}><button className="btn" disabled={locked} onClick={chooseProgram}>{t('manual.change')}</button></Row>}
+          {game.store === 'manual' && (
+            <Row name={t('manage.counted')} hint={game.options.gameExe ? <span className="save-path">{game.options.gameExe}</span> : t('manage.countedHint')}>
+              <button className="btn" onClick={chooseCounted}>{t('manage.chooseCounted')}</button>
+              {game.options.gameExe && <button className="btn" onClick={() => patch({ options: { ...game.options, gameExe: undefined } })}>{t('options.clear')}</button>}
+            </Row>
+          )}
           <Row name={t(game.store === 'manual' ? 'game.remove' : 'game.uninstall')} hint={t(game.store === 'manual' ? 'manage.removeHint' : game.helper ? 'manage.uninstallHint' : 'manage.uninstallElsewhere')}>
             <button className="btn danger" disabled={locked} onClick={askRemove}>{uninstallLabel(game)}</button>
           </Row>

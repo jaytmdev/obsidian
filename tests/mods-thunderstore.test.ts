@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  communityFor, isNewer, ItemSplitter, readEcosystem, readPackage, resolve, route, routeLoader, SCHEMA_URL, search, Thunderstore,
+  categoriesOf, communityFor, isNewer, ItemSplitter, readEcosystem, readPackage, resolve, route, routeLoader, SCHEMA_URL, search, Thunderstore, withLoader,
   type Community, type Package
 } from '../src/main/mods/thunderstore'
 import { makeZip } from './make-zip'
@@ -17,7 +17,7 @@ describe("Thunderstore's list of games", () => {
   it('gives each game its community, loader and rules, leaving out servers and what makes no sense', () => {
     expect(eco.communities.map((c) => [c.slug, c.name, c.loader, c.unsupported])).toEqual([
       ['lethal-company', 'Lethal Company', 'bepinex', undefined], ['valheim', 'Valheim', 'bepinex', undefined],
-      ['bonelab', 'BONELAB', 'melonloader', undefined], ['northstar', 'Titanfall 2', 'northstar', 'loader'], ['odd', 'Odd Game', 'bepinex', 'rules'],
+      ['bonelab', 'BONELAB', 'melonloader', undefined], ['scheduled', 'Scheduled', 'recursive-melonloader', undefined], ['northstar', 'Titanfall 2', 'northstar', 'loader'], ['odd', 'Odd Game', 'bepinex', 'rules'],
       ['escape', 'Escape', 'bepinex', 'rules']
     ])
     expect(lethal).toMatchObject({ listUrl: 'https://thunderstore.io/c/lethal-company/api/v1/package/', exeNames: ['Lethal Company.exe'], exclusions: ['license'] })
@@ -84,6 +84,26 @@ describe('where the files of a package go', () => {
     expect(at(['a/same.png', 'b/same.png'])).toEqual({ 'b/same.png': 'BepInEx/plugins/Owner-Cool/same.png' })
   })
 
+  it('gives each mod a folder of its own for the newer MelonLoader, with the manifest that it is known by', () => {
+    const scheduled = eco.communities.find((c) => c.slug === 'scheduled')!
+    expect(at(['manifest.json', 'icon.png', 'README.md', 'Cool.dll', 'Mods/Other.dll', 'UserLibs/Lib.dll', 'UserData/cool.cfg', 'extra/UserData/x.txt'], scheduled)).toEqual({
+      'manifest.json': 'Mods/Owner-Cool/manifest.json', 'Cool.dll': 'Mods/Owner-Cool/Cool.dll', 'Mods/Other.dll': 'Mods/Owner-Cool/Mods/Other.dll',
+      'UserLibs/Lib.dll': 'Mods/Owner-Cool/UserLibs/Lib.dll', 'UserData/cool.cfg': 'UserData/Owner-Cool/cool.cfg', 'extra/UserData/x.txt': 'Mods/Owner-Cool/extra/UserData/x.txt'
+    })
+    expect(() => route(['manifest.json', 'icon.png'], scheduled, 'Owner-Cool')).toThrow(/no files for the game's folder/)
+  })
+
+  it('brings MelonLoader along where a mod does not say that it needs it', () => {
+    const scheduled = eco.communities.find((c) => c.slug === 'scheduled')!
+    const packages = new Map([listed('LavaGang', 'MelonLoader', [version('LavaGang', 'MelonLoader', '0.7.0')]), listed('Owner', 'Cool', [version('Owner', 'Cool', '1.0.0')]),
+      listed('Owner', 'Says', [version('Owner', 'Says', '1.0.0', ['LavaGang-MelonLoader-0.7.0'])])].map((raw) => { const p = readPackage(raw)!; return [p.id, p] as const }))
+    const of = (id: string, community: Community, has = false): string[] => withLoader(resolve(packages, id), packages, community, has).map((p) => p.id)
+    expect(of('Owner-Cool', scheduled)).toEqual(['LavaGang-MelonLoader', 'Owner-Cool'])
+    expect(of('Owner-Says', scheduled)).toEqual(['LavaGang-MelonLoader', 'Owner-Says'])
+    expect(of('Owner-Cool', scheduled, true)).toEqual(['Owner-Cool'])
+    expect(of('Owner-Cool', lethal)).toEqual(['Owner-Cool'])
+  })
+
   it('leaves out what has no place, and refuses a package with nothing left', () => {
     const noDefault = { rules: lethal.rules.filter((r) => !r.isDefault), exclusions: [] }
     expect(at(['notes.txt', 'patchers/P.dll'], noDefault)).toEqual({ 'patchers/P.dll': 'BepInEx/patchers/Owner-Cool/P.dll' })
@@ -110,7 +130,7 @@ describe('the packages of a community', () => {
     expect(readPackage(cool)).toEqual({
       id: 'Owner-Cool_Mod', owner: 'Owner', name: 'Cool_Mod', version: '2.0.0', description: 'About Cool_Mod', needs: ['BepInEx-BepInExPack', 'Evaisa-Lib'],
       icon: 'https://gcdn.thunderstore.io/live/repository/icons/Owner-Cool_Mod-2.0.0.png', url: 'https://thunderstore.io/package/download/Owner/Cool_Mod/2.0.0/',
-      bytes: 1234, downloads: 900, rating: 5, deprecated: false, nsfw: false, updated: Date.parse('2024-06-01T00:00:00Z')
+      bytes: 1234, downloads: 900, rating: 5, deprecated: false, nsfw: false, updated: Date.parse('2024-06-01T00:00:00Z'), categories: ['Mods']
     })
     expect(readPackage(listed('A', 'B', [version('A', 'B', '2.0.0', [], { is_active: false }), version('A', 'B', '1.0.0')]))!.version).toBe('1.0.0')
     expect(readPackage(lib)!.downloads).toBe(200)
@@ -180,6 +200,11 @@ describe('the packages of a community', () => {
     expect(search(packages, 'COOL_MOD', 0).total).toBe(1)
     expect(search(packages, 'old', 0).packages.map((p) => p.id)).toEqual(['Owner-Old_Mod']) // Only when asked for.
     expect(search(packages, 'evaisa about', 0).total).toBe(1)
+    const mods = new Map([['a', 5, 10, 3, ['Mono', 'Mods']], ['b', 9, 20, 1, ['Mods']], ['c', 1, 30, 9, undefined]].map(([id, downloads, updated, rating, categories]) =>
+      [id, { ...packages.get('Owner-Cool_Mod')!, id, downloads, updated, rating, categories } as Package] as [string, Package]))
+    const order = (...more: [('downloads' | 'updated' | 'rated')?, string?]): string => search(mods, '', 0, [], ...more).packages.map((p) => p.id).join('')
+    expect([order(), order('updated'), order('rated'), order('downloads', 'Mono'), order('updated', 'Mods')]).toEqual(['bac', 'cba', 'cab', 'a', 'ba'])
+    expect(categoriesOf(mods)).toEqual(['Mods', 'Mono'])
     expect(search(packages, 'nothing like it', 0)).toEqual({ total: 0, packages: [] })
     const many = all(Array.from({ length: 65 }, (_, i) => listed('X', `P${i}`, [version('X', `P${i}`, '1.0.0', [], { downloads: 1000 - i })])))
     expect(search(many, '', 0).packages).toHaveLength(30)
@@ -216,7 +241,7 @@ describe('asking Thunderstore', () => {
   })
 
   it('asks for the list of games once a day, says which program is asking, and keeps the answer between starts', async () => {
-    expect((await store.games()).communities).toHaveLength(6)
+    expect((await store.games()).communities).toHaveLength(7)
     await Promise.all([store.games(), store.games()])
     expect(asked(SCHEMA_URL)).toBe(1)
     expect(web.asked[0]!.headers['User-Agent']).toBe('Obsidian-Launcher/1.2.3')
@@ -232,7 +257,7 @@ describe('asking Thunderstore', () => {
     await store.games()
     now += 48 * 60 * 60_000
     web.pages.delete(SCHEMA_URL)
-    expect((await open().games()).communities).toHaveLength(6)
+    expect((await open().games()).communities).toHaveLength(7)
     const fresh = mkdtempSync(join(tmpdir(), 'obsidian-thunderstore-'))
     await expect(new Thunderstore(fresh, web.fetch, '1', () => now).games()).rejects.toThrow(/couldn't reach Thunderstore/)
     rmSync(fresh, { recursive: true })
