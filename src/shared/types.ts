@@ -265,6 +265,8 @@ export interface Settings {
   discordAppId: string
   /** Add the game's total playtime to what Discord shows. */
   discordShowPlaytime: boolean
+  /** The version of Obsidian whose "What's new" has been shown, or needed no showing. Empty when none has. */
+  seenVersion: string
 }
 
 /** One time a game was open. */
@@ -328,8 +330,9 @@ export type UpdateStatus =
   /** This build has nowhere to look for updates. */
   | { state: 'unavailable' }
   | { state: 'idle' | 'checking' | 'current' }
-  | { state: 'downloading'; version: string; percent: number }
-  | { state: 'ready'; version: string }
+  /** `notes` is what the release says about itself, as plain Markdown text. It is never HTML. */
+  | { state: 'downloading'; version: string; percent: number; notes?: string }
+  | { state: 'ready'; version: string; notes?: string }
   | { state: 'failed'; error: string }
 
 /** Stores whose shop can be opened inside Obsidian. */
@@ -351,6 +354,8 @@ export interface AppState {
   /** Windows display language, used when the language setting is 'system'. */
   systemLanguage: string
   version: string
+  /** What is new in this version, and in those skipped on the way to it, as plain Markdown text. */
+  versionNotes?: string
   games: Game[]
   running: Record<string, 'starting' | 'running'>
   /** Seconds each open game has been running. The page hears of every further one through onPlayed. */
@@ -480,6 +485,8 @@ export interface ObsidianApi {
   checkForUpdate(): Promise<void>
   /** Restarts into an update that has been downloaded. */
   installUpdate(): Promise<void>
+  /** Opens a link in the browser. Only one that the release notes Obsidian has shown hold. */
+  openNotesLink(url: string): Promise<void>
   /** Shows a store's shop over the given area of the window, in page pixels. */
   openShop(shop: ShopId, bounds: ViewBounds): Promise<void>
   moveShop(bounds: ViewBounds): Promise<void>

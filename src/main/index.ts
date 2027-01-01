@@ -9,11 +9,15 @@ import { pathToFileURL } from 'node:url'
 // Not from resources/, which the installed app doesn't have.
 import trayOnDark from './tray-on-dark.png?asset'
 import trayOnLight from './tray-on-light.png?asset'
+// Built in, so "What's new" needs no connection and is about exactly this copy.
+import changelog from '../../CHANGELOG.md?raw'
+import { notesSince } from '../shared/changelog'
 import { dayKey } from '../shared/days'
 import { DISCORD_APP_ID } from '../shared/discord'
 import { setLanguage, t } from '../shared/i18n'
 import { DEFAULT_VIEW } from '../shared/library-view'
 import { parseEnv } from '../shared/launch-support'
+import { noteLinks, plainNotes } from '../shared/release-notes'
 import {
   STORE_NAMES, type AppState, type Game, type GameOptions, type HelperId, type HelperStatus, type MetaPatch,
   type SaveFolderInfo, type ScanCandidate, type Settings, type ShopId, type StoreAccountId, type StoreId, type TaskKind, type ThemeId,
@@ -204,7 +208,8 @@ async function start(): Promise<void> {
     showOneCopy: false,
     discordPresence: false,
     discordAppId: '',
-    discordShowPlaytime: false
+    discordShowPlaytime: false,
+    seenVersion: app.getVersion() // Nothing is new to someone who has just installed Obsidian.
   }, (message) => send('notice', message))
   // Programs Obsidian starts get this as their current folder, wherever Obsidian itself was started from.
   process.chdir(store.dir)
@@ -212,6 +217,8 @@ async function start(): Promise<void> {
   servePage(join(import.meta.dirname, '../renderer'))
   const settings = store.data.settings
   setLanguage(settings.language, app.getLocale())
+  /** Worked out once, as the page changes the version it has seen when it shows them. */
+  const versionNotes = plainNotes(notesSince(changelog, app.getVersion(), settings.seenVersion))
   await recoverRestores(store.dir) // Before a game can be started on saves that aren't there.
   const history = await PlayHistory.open(store.dir, (message) => send('notice', message))
   const helperInstalls: AppState['helperInstalls'] = {}
@@ -282,6 +289,7 @@ async function start(): Promise<void> {
     helperUpdates,
     systemLanguage: app.getLocale(),
     version: app.getVersion(),
+    ...(versionNotes && { versionNotes }),
     games: library.games().map(withArtUrls),
     running: sessions.state(),
     played: sessions.played(),
@@ -1002,6 +1010,13 @@ async function start(): Promise<void> {
   })
   handle('checkForUpdate', () => updater.check())
   handle('installUpdate', () => updater.install())
+  handle('openNotesLink', async (url: string) => {
+    const update = updater.status
+    // The page can't send the browser anywhere by itself: only where notes that Obsidian gave it lead.
+    const shown = [versionNotes, 'notes' in update ? update.notes : undefined].flatMap((notes) => (notes ? noteLinks(notes) : []))
+    if (!shown.includes(url)) throw new Error("That link isn't in the release notes.")
+    await shell.openExternal(url)
+  })
   handle('openShop', (id: ShopId, bounds: ViewBounds) => shop.open(id, bounds))
   handle('moveShop', (bounds: ViewBounds) => shop.move(bounds))
   handle('shopNavigate', (action: 'back' | 'forward' | 'reload' | 'home') => shop.navigate(action))
@@ -1320,6 +1335,7 @@ async function start(): Promise<void> {
   }, TRY_REFRESH_MS)
   background(checkHelperUpdates())
   background(updater.check())
+  updater.watch()
   void firstScan.then(() => {
     setInterval(() => background(lookAndUpdate()), 30_000)
   })

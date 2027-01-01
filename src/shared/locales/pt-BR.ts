@@ -13,6 +13,21 @@ export const ptBR: Locale = {
   'common.notInstalled': 'Não instalado',
   // On a button or cover of a game that is open.
   'common.playing': 'Jogando',
+  // The strip above the page when a new version of Obsidian has been downloaded. {version} is a number such as 1.2.3.
+  'banner.label': 'Atualização do Obsidian',
+  'banner.ready': 'O Obsidian {version} está pronto para ser instalado.',
+  // Why Obsidian can't restart into the new version yet.
+  'banner.waitGame': 'Feche seu jogo primeiro.',
+  'banner.waitJob': 'Espere a tarefa em andamento terminar ou pause-a.',
+  // A button that opens what the release says is new.
+  'banner.notes': 'Novidades',
+  // A button that hides the strip for now.
+  'banner.later': 'Mais tarde',
+  // Read out for the dot at Settings in the side bar.
+  'banner.dot': 'Atualização pronta',
+  // The title of the notes of one version, and the button in Settings that opens those of the version in use.
+  'banner.notesTitle': 'Novidades do Obsidian {version}',
+  'banner.thisVersion': 'Novidades desta versão',
   'common.asking': 'Consultando {store}…',
   // The shortcut as printed on the keyboard, for example Strg K in German.
   'common.quickLaunchKeys': 'Ctrl K',

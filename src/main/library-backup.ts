@@ -202,7 +202,7 @@ function fill(mine: GameMeta, theirs: GameMeta): GameMeta {
 }
 
 /** Settings that are about this PC, or that change it, so a file has no say in them. */
-const STAYS = ['installDir', 'saveBackupDir', 'startWithWindows', 'autoUpdate', 'globalShortcut', 'helperPaths', 'welcomed'] as const
+const STAYS = ['installDir', 'saveBackupDir', 'startWithWindows', 'autoUpdate', 'globalShortcut', 'helperPaths', 'welcomed', 'seenVersion'] as const
 
 /** What Obsidian's data becomes. Changes neither side, and leaves 'art:<key>' where an image from the file goes. */
 function combine(mine: DataFile, myHistory: History, file: LibraryFile, { mode, programs, args }: LibraryChoice): { data: DataFile; history: History } {

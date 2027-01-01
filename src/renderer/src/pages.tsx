@@ -367,9 +367,13 @@ interface SettingsProps {
   /** The console was just left, so the button that opens it gets the focus back. */
   fromConsole: boolean
   onConsole: () => void
+  /** The user asked to look for a new version. */
+  onUpdateCheck: () => void
+  /** Opens what is new in the update that is ready, or in the version that is running. */
+  onNotes: (of: 'update' | 'version') => void
 }
 
-export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole, onConsole }: SettingsProps): ReactNode {
+export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole, onConsole, onUpdateCheck, onNotes }: SettingsProps): ReactNode {
   const { settings } = state
   const attempt = useAttempt()
   const set = (patch: Partial<Settings>): void => void attempt(() => window.obsidian.updateSettings(patch))
@@ -462,7 +466,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole
         <GlobalKeys keys={settings.globalShortcut} onChange={(globalShortcut) => set({ globalShortcut })} />
       </section>
       <YourData fromConsole={fromConsole} onConsole={onConsole} />
-      <Updates version={state.version} update={state.update} />
+      <Updates version={state.version} update={state.update} hasNotes={!!state.versionNotes} onCheck={onUpdateCheck} onNotes={onNotes} />
     </div>
   )
 }
@@ -547,20 +551,37 @@ function updateText(u: UpdateStatus): string {
   }
 }
 
-function Updates({ version, update }: { version: string; update: UpdateStatus }): ReactNode {
+interface UpdatesProps {
+  version: string
+  update: UpdateStatus
+  /** This version has notes to read. */
+  hasNotes: boolean
+  onCheck: () => void
+  onNotes: (of: 'update' | 'version') => void
+}
+
+function Updates({ version, update, hasNotes, onCheck, onNotes }: UpdatesProps): ReactNode {
   const attempt = useAttempt()
   const checking = update.state === 'checking'
+  const check = (): void => {
+    onCheck()
+    void attempt(() => window.obsidian.checkForUpdate())
+  }
   return (
     <section className="card">
       <h2>{t('update.title')}</h2>
       <p>{t('update.version', { version })}</p>
+      {hasNotes && <button className="btn" onClick={() => onNotes('version')}>{t('banner.thisVersion')}</button>}
       <p role="status" className={update.state === 'failed' ? 'bad' : ''}>{updateText(update)}</p>
       {update.state === 'downloading' && <progress max={100} value={update.percent} aria-label={t('update.progress')} />}
       {update.state === 'ready' && (
-        <button className="btn primary" onClick={() => void attempt(() => window.obsidian.installUpdate())}>{t('update.restart')}</button>
+        <div className="row wrap">
+          <button className="btn primary" onClick={() => void attempt(() => window.obsidian.installUpdate())}>{t('update.restart')}</button>
+          {update.notes && <button className="btn" onClick={() => onNotes('update')}>{t('banner.notes')}</button>}
+        </div>
       )}
       {(checking || update.state === 'idle' || update.state === 'current' || update.state === 'failed') && (
-        <button className="btn" disabled={checking} onClick={() => void attempt(() => window.obsidian.checkForUpdate())}>
+        <button className="btn" disabled={checking} onClick={check}>
           {update.state === 'failed' ? t('common.tryAgain') : t('update.check')}
         </button>
       )}

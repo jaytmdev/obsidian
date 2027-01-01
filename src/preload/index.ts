@@ -46,6 +46,7 @@ const api: ObsidianApi = {
   installViaStore: call('installViaStore'),
   checkForUpdate: call('checkForUpdate'),
   installUpdate: call('installUpdate'),
+  openNotesLink: call('openNotesLink'),
   openShop: call('openShop'),
   moveShop: call('moveShop'),
   shopNavigate: call('shopNavigate'),

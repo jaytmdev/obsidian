@@ -537,7 +537,7 @@ describe('the Discord settings', () => {
     theme: 'obsidian', coverSize: 168, installDir: 'C:\\Games', minimizeOnLaunch: true, closeToTray: false, startWithWindows: false,
     notifications: true, language: 'system', helperPaths: {}, saveBackupDir: '', pauseWhilePlaying: false, keepAwake: true, autoUpdate: false,
     welcomed: true, globalShortcut: '', uiScale: 1, startFullScreen: false, library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false,
-    discordPresence: false, discordAppId: '', discordShowPlaytime: false
+    discordPresence: false, discordAppId: '', discordShowPlaytime: false, seenVersion: ''
   }
   /** The group as it is drawn, with or without an application of Obsidian's own. */
   const drawn = async (extra: Partial<Settings>, ownId = ''): Promise<string> => {
