@@ -324,11 +324,12 @@ describe('finding Discord', () => {
 
     await discord.shut()
     await settle()
+    expect(vi.getTimerCount()).toBe(1)
     shown.set(APP, null)
+    expect(vi.getTimerCount()).toBe(0)
     vi.advanceTimersByTime(60_000)
     await settle()
     expect(asked).toHaveLength(11)
-    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('finds Discord again after it was closed, and shows the activity again', async () => {
