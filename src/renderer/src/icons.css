@@ -28,8 +28,6 @@
 .btn[aria-pressed='false']:hover .icon-art { --icon-ink: var(--text); }
 /* On the accent itself the colours turn round. */
 .btn.primary .icon-art { --icon-light: var(--on-accent); --icon-mid: color-mix(in srgb, var(--on-accent), var(--accent) 12%); --icon-deep: color-mix(in srgb, var(--on-accent), var(--accent) 24%); }
-/* A game that is open is a sign and no button, on a ground that isn't the accent. */
-.btn.primary.on .icon-art { --icon-light: color-mix(in srgb, var(--accent), white 30%); --icon-mid: var(--accent); --icon-deep: color-mix(in srgb, var(--accent), black 15%); }
 /* On a cover: a hollow white star on a dark ground, or one in the colour that goes on the accent. */
 .grid:not(.list) .star-btn:not(.starred) .icon-art { --icon-ink: white; }
 .grid:not(.list) .star-btn.starred .icon-art, .play-btn .icon-art { --icon-light: var(--on-accent); --icon-mid: color-mix(in srgb, var(--on-accent), var(--accent) 12%); --icon-deep: color-mix(in srgb, var(--on-accent), var(--accent) 24%); }

@@ -39,7 +39,7 @@ import {
   applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
 } from './data'
 import { DiscordPresence, presenceFor } from './discord'
-import { HelperInstaller } from './helper-install'
+import { FRAME_TOOL, HelperInstaller } from './helper-install'
 import { PlayHistory } from './history'
 import { OpenPlays, type OpenPlay } from './open-play'
 import { JumpList } from './jump-list'
@@ -55,6 +55,7 @@ import { registerMods } from './mods/ipc'
 import { clearLeftovers } from './move'
 import { scanFolder } from './scan-folder'
 import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
+import { Performance } from './performance'
 import { afterGame, checkStep, finishPlaying, isBusy, lostGame, playGame, whileBusy, type PlayHooks } from './play'
 import { allowReload } from './reload'
 import { problemReport, REPORT_LINES } from './report'
@@ -236,11 +237,13 @@ async function start(): Promise<void> {
   const history = await PlayHistory.open(store.dir, (message) => send('notice', message))
   const helperInstalls: AppState['helperInstalls'] = {}
   let helperUpdates: AppState['helperUpdates'] = {}
+  let frameToolInstall: number | undefined
   const installer = new HelperInstaller({
     dir: store.dir,
     fetch: (...args) => fetch(...args), // Not Electron's, which hides redirects from the host check.
     onProgress: (id, percent) => {
-      if (percent === null) delete helperInstalls[id]
+      if (id === 'presentmon') frameToolInstall = percent ?? undefined
+      else if (percent === null) delete helperInstalls[id]
       else helperInstalls[id] = percent
       pushState()
     }
@@ -308,6 +311,9 @@ async function start(): Promise<void> {
     games: library.games().map(withArtUrls),
     running: sessions.state(),
     played: sessions.played(),
+    opened: sessions.opened(),
+    measuring: performance.measuring(),
+    frameToolInstall,
     settings,
     helpers: helperStatus,
     storeAccounts: accounts.status(),
@@ -325,18 +331,39 @@ async function start(): Promise<void> {
   }
 
   const known = (id: string): Game | undefined => library.games().find((g) => g.id === id)
+  /** The game that was opened last, of those that are open. */
+  const latestOpen = (show: (game: Game) => boolean = () => true): { game: Game; since: number } | undefined => {
+    let latest: { game: Game; since: number } | undefined
+    for (const [id, since] of Object.entries(sessions.opened())) {
+      const game = known(id)
+      if (game && show(game) && (!latest || since >= latest.since)) latest = { game, since }
+    }
+    return latest
+  }
+  const performance = new Performance({
+    dir: store.dir,
+    settings,
+    systemLanguage: () => app.getLocale(),
+    game: () => latestOpen()?.game ?? null,
+    pids: (id) => sessions.pids(id),
+    played: (id) => sessions.played()[id] ?? 0,
+    tool: () => installer.installedPath('presentmon'),
+    toolHash: FRAME_TOOL.sha256,
+    window: () => ({
+      visible: !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized(),
+      focused: !!window && !window.isDestroyed() && window.isFocused()
+    }),
+    send: (gameId, readings) => send('readings', { gameId, readings }),
+    onChange: () => pushState(),
+    note: (line) => log.note(line)
+  })
+  background(performance.clearLeftover())
   const presence = new DiscordPresence()
   /** Tells Discord about the game that was started last. Hidden games are nobody else's business. */
   const showPresence = (): void => {
     const appId = settings.discordPresence ? settings.discordAppId || DISCORD_APP_ID : ''
-    let latest: { game: Game; since: number } | undefined
-    if (appId) {
-      // The tracker says when each running game opened, so the clock Discord shows never starts again.
-      for (const [id, since] of Object.entries(sessions.opened())) {
-        const game = known(id)
-        if (game && !game.hidden && (!latest || since >= latest.since)) latest = { game, since }
-      }
-    }
+    // The tracker says when each running game opened, so the clock Discord shows never starts again.
+    const latest = appId ? latestOpen((game) => !game.hidden) : undefined
     if (!latest) return presence.set(appId, null)
     // The total has this session in it as of now. Discord takes few changes, so it isn't told again for the seconds alone.
     const playedSec = latest.game.playtimeSec + (sessions.played()[latest.game.id] ?? 0)
@@ -380,7 +407,7 @@ async function start(): Promise<void> {
     playtimeKept = true
     for (const { gameId, start, at, seconds } of open) {
       addPlaytime(gameId, seconds, at)
-      history.add(gameId, start, at, seconds)
+      history.add(gameId, start, at, seconds, Date.now(), performance.finish(gameId))
     }
     if (open.length) store.save()
     openPlays.write([])
@@ -422,6 +449,7 @@ async function start(): Promise<void> {
     onChange: () => {
       journal.sessions(sessions.state(), titleOf)
       pushState()
+      performance.update()
       achievements.follow(Object.keys(sessions.state()))
       setImmediate(() => { // After onEnd, which may still need the game's files.
         void holdDownloads()
@@ -442,7 +470,7 @@ async function start(): Promise<void> {
       if (!playtimeKept) {
         const seconds = (endedAt - startedAt) / 1000
         addPlaytime(id, seconds, endedAt)
-        history.add(id, openedAt, endedAt, seconds)
+        history.add(id, openedAt, endedAt, seconds, Date.now(), performance.finish(id))
         checkpoint() // Without this one, so that it isn't counted again after a crash.
       }
       store.save()
@@ -585,7 +613,11 @@ async function start(): Promise<void> {
       send('open-palette', null)
     }
   })
-  app.on('will-quit', () => hotkey.stop())
+  const overlayKeys = new Hotkey({ playing: () => false, onPress: () => performance.toggle() })
+  app.on('will-quit', () => {
+    hotkey.stop()
+    overlayKeys.stop()
+  })
   // Test and portable copies share this PC with an installed one, whose start-up entry isn't theirs.
   const applyStartup = (): void => {
     if (!process.env['OBSIDIAN_DATA_DIR']) setStartWithWindows(settings.startWithWindows)
@@ -1033,6 +1065,17 @@ async function start(): Promise<void> {
     background(trophyFill.go())
     return trophyOverview(await achievementCache.all(), new Set(library.games().filter((g) => g.hidden).map((g) => g.id)))
   })
+  handle('watchReadings', (on: unknown) => performance.watch(on === true))
+  handle('installFrameTool', async () => {
+    await performance.releaseTool()
+    await installer.install('presentmon')
+    pushState()
+  })
+  handle('removeFrameTool', async () => {
+    await performance.releaseTool()
+    await installer.remove('presentmon')
+    pushState()
+  })
   handle('createShortcut', (id: string) => createShortcut(library.get(id)))
   handle('pick', async (kind: 'exe' | 'program' | 'image' | 'folder') => {
     const result = await dialog.showOpenDialog(window!, {
@@ -1063,12 +1106,21 @@ async function start(): Promise<void> {
         }
       }
     }
-    // Last of the checks, as it takes effect at once.
+    const next = { ...settings, ...patch }
+    if (next.globalShortcut && next.globalShortcut === next.overlayShortcut && (patch.globalShortcut !== undefined || patch.overlayShortcut !== undefined)) {
+      throw new Error(`Obsidian already uses ${next.globalShortcut} for something else. Choose other keys.`)
+    }
+    // Last of the checks, as these take effect at once. Keys are only taken from other programs while there is an overlay to show.
+    const overlayWants = next.overlay ? (next.overlayShortcut ?? '') : ''
+    if ((patch.overlay !== undefined || patch.overlayShortcut !== undefined) && !overlayKeys.set(overlayWants)) {
+      throw new Error(`Another program already uses ${overlayWants}. Choose other keys.`)
+    }
     if (patch.globalShortcut !== undefined && !hotkey.set(patch.globalShortcut)) {
       throw new Error(`Another program already uses ${patch.globalShortcut}. Choose other keys.`)
     }
     Object.assign(settings, patch)
     store.save()
+    if (Object.keys(patch).some((key) => key.startsWith('overlay') || key === 'liveReadings')) performance.update()
     if (patch.language !== undefined) setLanguage(settings.language, app.getLocale())
     if (patch.pauseWhilePlaying !== undefined) void holdDownloads()
     if (patch.keepAwake !== undefined || patch.language !== undefined) activity.update()
@@ -1379,7 +1431,14 @@ async function start(): Promise<void> {
   // Its reload, zoom and developer tools aren't for users. Text boxes copy, paste and undo without it.
   if (app.isPackaged) Menu.setApplicationMenu(null)
   if (!hotkey.set(settings.globalShortcut)) keysTaken = settings.globalShortcut
-  const win = (window = createWindow(settings, store.data.window, () => shop.close()))
+  const { overlayShortcut = '' } = settings
+  if (settings.overlay && (overlayShortcut === settings.globalShortcut ? overlayShortcut : !overlayKeys.set(overlayShortcut))) {
+    console.error(`Another program already uses ${overlayShortcut}, so those keys do not show the overlay.`)
+  }
+  const win = (window = createWindow(settings, store.data.window, () => {
+    shop.close()
+    performance.watch(false) // The page that comes back says so again.
+  }))
   // The console's lines, for as long as there is a window to show them in.
   win.on('closed', log.follow((entries) => send('log', entries)))
   keepPlace(win, store.data.window, (place) => {
@@ -1408,8 +1467,12 @@ async function start(): Promise<void> {
     if (!tray.active && !mayClose()) event.preventDefault()
   })
   window.on('closed', () => app.quit()) // A store page being read out of sight would keep Obsidian going.
-  window.on('focus', () => activity.focused())
+  window.on('focus', () => {
+    activity.focused()
+    performance.update()
+  })
   window.on('show', () => activity.shown())
+  for (const event of ['blur', 'show', 'hide', 'minimize', 'restore'] as const) win.on(event as 'show', () => performance.update())
   window.on('session-end', keepOpenPlaytime) // Windows is shutting down, so before-quit won't come.
   tray.apply(settings.closeToTray) // Before startsHidden, which needs the icon.
   applyStartup()
@@ -1446,7 +1509,7 @@ async function start(): Promise<void> {
     keepOpenPlaytime()
     presence.close() // The game may stay open, but Obsidian no longer knows for how long.
     if (tidying.size || isBusy()) send('notice', 'Obsidian will close when it has finished with your game and its saves.')
-    void Promise.allSettled([tasks.stopAll(), finishPlaying()])
+    void Promise.allSettled([tasks.stopAll(), finishPlaying(), performance.stop()])
       .then(() => Promise.all([store.settle(), savedQueue.settle(), accounts.settle(), history.settle()]))
       .finally(() => {
         stopped = true

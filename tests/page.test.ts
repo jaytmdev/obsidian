@@ -8,6 +8,7 @@ const folder = 'C:\\app\\renderer'
 
 it("finds the page's own files", () => {
   expect(pageFile(folder, 'obsidian-app://ui/index.html')).toBe(join(folder, 'index.html'))
+  expect(pageFile(folder, 'obsidian-app://overlay/overlay.html')).toBe(join(folder, 'overlay.html'))
   expect(pageFile(folder, 'obsidian-app://ui/assets/a.js?v=1')).toBe(join(folder, 'assets', 'a.js'))
 })
 

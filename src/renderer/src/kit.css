@@ -1,7 +1,4 @@
 /* The parts every page is made of. See kit.tsx for what draws them. */
-/* Under the SIL Open Font License, which is in public/licenses and comes with the app. Cut down to Latin letters. */
-@font-face { font-family: 'Montserrat'; src: url(./fonts/montserrat.woff2) format('woff2'); font-weight: 500 900; font-display: block; }
-
 /* All of it comes from a theme's own colours, so a new theme needs nothing more. Each is also set again for the preview of a theme. */
 :root, [data-theme] {
   /* From the edge of a panel to what is in it. Its rows reach back over that. */

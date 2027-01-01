@@ -1,6 +1,7 @@
 import type { CheckPart, CheckResult, WindowsPage } from './checkup'
 import type { CustomColours } from './custom-theme'
 import type { ModsApi } from './mods'
+import type { Corner, Measuring, OverlaySize, ReadingId, Readings, SessionPerformance } from './performance'
 
 export type StoreId =
   | 'steam' | 'epic' | 'gog' | 'amazon' | 'ubisoft' | 'ea' | 'battlenet' | 'xbox' | 'manual'
@@ -279,6 +280,16 @@ export interface Settings {
   seenVersion: string
   /** Say so when an achievement is unlocked in an open game. On unless it is false. */
   achievementPopups?: boolean
+  /** Figures about the open game in a window over it. Off unless it is true. The rest has defaults in performance.ts. */
+  overlay?: boolean
+  overlayCorner?: Corner
+  overlaySize?: OverlaySize
+  overlayOpacity?: number
+  overlayReadings?: ReadingId[]
+  /** Keys that show and hide the overlay. Empty or missing means none. */
+  overlayShortcut?: string
+  /** Show them in Obsidian too, while it can be seen. On unless it is false. */
+  liveReadings?: boolean
 }
 
 /** One time a game was open. */
@@ -290,6 +301,8 @@ export interface PlaySession {
   minutes: number
   /** The same to the second. Sessions from before Obsidian counted those have none. */
   seconds?: number
+  /** What was measured meanwhile, when anything was. */
+  performance?: SessionPerformance
 }
 
 /** What is left of sessions from long ago. */
@@ -420,6 +433,11 @@ export interface AppState {
   running: Record<string, 'starting' | 'running'>
   /** Seconds each open game has been running. The page hears of every further one through onPlayed. */
   played: Record<string, number>
+  /** When each of them was opened, by the clock. */
+  opened?: Record<string, number>
+  measuring?: Measuring
+  /** Download progress, 0 to 100, of the tool that measures frames. */
+  frameToolInstall?: number
   settings: Settings
   helpers: HelperStatus[]
   storeAccounts: StoreAccount[]
@@ -635,4 +653,10 @@ export interface ObsidianApi extends ModsApi {
   dismissCheck(key: string, dismissed: boolean): Promise<void>
   /** Opens a page of Windows' own settings. */
   openWindowsPage(page: WindowsPage): Promise<void>
+  /** Says whether the page shows figures about the open game. Nothing is measured for it otherwise. */
+  watchReadings(on: boolean): Promise<void>
+  onReadings(cb: (of: { gameId: string; readings: Readings }) => void): () => void
+  /** Downloads the tool that measures frames from its maker's release, verifies it and starts using it. */
+  installFrameTool(): Promise<void>
+  removeFrameTool(): Promise<void>
 }

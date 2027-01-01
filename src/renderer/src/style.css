@@ -1,3 +1,6 @@
+/* Under the SIL Open Font License, which is in public/licenses and comes with the app. Cut down to Latin letters. */
+@font-face { font-family: 'Montserrat'; src: url(./fonts/montserrat.woff2) format('woff2'); font-weight: 500 900; font-display: block; }
+
 /* Each also applies to the preview of it in Settings, so every theme sets every colour. */
 :root, [data-theme='obsidian'] {
   --bg: #0d0817;
@@ -225,7 +228,10 @@ button:disabled { cursor: default; opacity: 0.55; }
 @media (min-height: 1060px) { .side .recents > :nth-child(n + 4) { display: flex; } }
 @media (max-height: 959px) { .side .recents, .nav-label:has(+ .recents) { display: none; } }
 /* What is done to the whole library stays at the bottom. */
-.side-end { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; position: sticky; bottom: -12px; z-index: 1; margin: auto -12px -12px; padding: 12px; background: linear-gradient(to top, color-mix(in srgb, var(--side) 90%, var(--bg)) 80%, transparent); }
+.side-end { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.side-foot { position: sticky; bottom: -12px; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: auto -12px -12px; padding: 14px 12px 12px; background: linear-gradient(to top, color-mix(in srgb, var(--side) 92%, var(--bg)) 84%, transparent); }
+/* What the focus moves to must not end up under it. */
+.side { scroll-padding-bottom: 120px; }
 .side-end .nav { justify-content: center; padding: 6px; background: var(--quiet); }
 .side-end .nav:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .side-end .wide { grid-column: 1 / -1; color: var(--text); }
@@ -235,11 +241,12 @@ button:disabled { cursor: default; opacity: 0.55; }
   .shell:not([data-big]) .side .brand { height: 28px; margin-bottom: 8px; }
   .shell:not([data-big]) .side .nav { min-height: 31px; padding-block: 3px; }
   .shell:not([data-big]) .nav-label { margin-top: 5px; }
-  .shell:not([data-big]) .side-end { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 8px; }
+  .shell:not([data-big]) .side-end { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .shell:not([data-big]) .side-foot { gap: 6px; padding-top: 8px; }
   .shell:not([data-big]) .side-end .wide { grid-column: auto; }
   .shell:not([data-big]) .side-end .wide span { display: none; }
 }
-@media (max-height: 560px) { .side-end { position: static; } }
+@media (max-height: 560px) { .side-foot { position: static; } }
 .shelf { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .shelf .nav { padding-right: 34px; }
 /* Seen when pointed at or moved to. It stays in the tab order all the time. */
@@ -292,8 +299,6 @@ main { overflow-y: auto; scrollbar-gutter: stable; position: relative; will-chan
 .btn.tall { min-height: 52px; border-radius: 12px; }
 .btn.icon:is(.tall, .fav) { width: 52px; min-height: 52px; border-radius: 12px; }
 .btn.icon svg { width: 20px; height: 20px; }
-/* Open already, so it is a sign rather than a button. */
-.btn.play.on, .btn.play.on:disabled { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 20%, var(--panel-solid)); color: var(--text); box-shadow: none; opacity: 1; }
 .link { border: 0; background: none; padding: 0; text-align: left; }
 .link:hover { text-decoration: underline; }
 .link.inline { color: var(--accent); text-decoration: underline; }
@@ -684,7 +689,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .shell[data-big] .side { padding: 0 8px 12px; gap: 10px; }
 .shell[data-big] .side :is(.brand, .nav-label) { display: none; }
 .shell[data-big] .side nav { gap: 6px; }
-.shell[data-big] .side-end { position: static; grid-template-columns: minmax(0, 1fr); margin-inline: 0; padding: 14px 0 0; background: none; }
+.shell[data-big] .side-foot { position: static; margin-inline: 0; padding: 14px 0 0; background: none; }
+.shell[data-big] .side-end { grid-template-columns: minmax(0, 1fr); }
 .shell[data-big] .nav[aria-current]::before { display: none; }
 .shell[data-big] .nav { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; border-left: 0; border-bottom: 3px solid transparent; font-size: 12px; text-align: center; }
 .shell[data-big] .nav[aria-current] { border-bottom-color: var(--accent); }

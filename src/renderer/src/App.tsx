@@ -28,6 +28,7 @@ import { PadHints } from './PadHints'
 import { WhatsNew } from './ReleaseNotes'
 import { AccountsPage, DownloadsPage, StoragePage } from './pages'
 import { Palette } from './Palette'
+import { PlayingNow } from './PlayingStatus'
 import type { Command } from './commands'
 import type { SettingId } from './settings-list'
 import { SettingsPage } from './SettingsPage'
@@ -479,14 +480,17 @@ export function App(): ReactNode {
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
           </nav>
-          <div className="side-end">
-            <button className="nav wide" aria-label={t('nav.addGame')} title={t('nav.addGame')} onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
-            {tool(<Icon name="import" />, t('import.title'), () => setOverlay('import'))}
-            {tool(
-              <Icon name="refresh" className={state.scanning ? 'spin' : ''} />, state.scanning ? t('nav.refreshing') : t('nav.refresh'),
-              () => void attempt(() => window.obsidian.refresh()), state.scanning
-            )}
-            {!big && tool(<Icon name="fullscreen" />, t('big.enter'), toggleBig)}
+          <div className="side-foot">
+            <PlayingNow state={state} onOpen={openGame} />
+            <div className="side-end">
+              <button className="nav wide" aria-label={t('nav.addGame')} title={t('nav.addGame')} onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
+              {tool(<Icon name="import" />, t('import.title'), () => setOverlay('import'))}
+              {tool(
+                <Icon name="refresh" className={state.scanning ? 'spin' : ''} />, state.scanning ? t('nav.refreshing') : t('nav.refresh'),
+                () => void attempt(() => window.obsidian.refresh()), state.scanning
+              )}
+              {!big && tool(<Icon name="fullscreen" />, t('big.enter'), toggleBig)}
+            </div>
           </div>
         </aside>
 

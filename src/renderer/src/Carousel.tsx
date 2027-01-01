@@ -5,10 +5,9 @@ import { isNear, pickSlides, stepTo, swipe, type Reason, type Slide } from './ca
 import './carousel.css'
 import { Icon, type IconName } from './Icon'
 import { t } from './i18n'
-import { PlayClock } from './Playtime'
+import { focusWhenLost, PlayingStatus } from './PlayingStatus'
 import { seenCounts } from './seen-counts'
 import type { PlainKey } from './shortcuts'
-import { StopButton, type Stopper } from './StopGame'
 import { ThemeArt } from './ThemeArt'
 import { Art, FavoriteButton, useAttempt } from './ui'
 import { agoPhrase, formatPlaytime } from './view'
@@ -47,11 +46,10 @@ const calm = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 interface Props {
   state: AppState
-  stopper: Stopper
   onOpen: (g: Game) => void
 }
 
-export function Carousel({ state, stopper, onOpen }: Props): ReactNode {
+export function Carousel({ state, onOpen }: Props): ReactNode {
   const attempt = useAttempt()
   const { games, running } = state
   const slides = useMemo(() => {
@@ -91,12 +89,12 @@ export function Carousel({ state, stopper, onOpen }: Props): ReactNode {
     return () => document.removeEventListener('visibilitychange', look)
   }, [])
   // A game that is opened comes to the front.
-  const open = slides[0]?.reason === 'playing' ? slides[0].id : ''
+  const openId = slides[0]?.reason === 'playing' ? slides[0].id : ''
   useEffect(() => {
-    if (!open) return
-    last = open
-    setCurrent(open)
-  }, [open])
+    if (!openId) return
+    last = openId
+    setCurrent(openId)
+  }, [openId])
   useEffect(() => {
     if (!moving || hovered || focused) return
     const timer = setTimeout(() => show(stepTo(at, 1, slides.length)), STAY_MS)
@@ -108,6 +106,13 @@ export function Carousel({ state, stopper, onOpen }: Props): ReactNode {
   if (!game) return null
   const why = WHY[slide.reason]
   const ready = game.installed && !game.setupPending
+  const open = !!running[game.id]
+  const others = (
+    <>
+      <FavoriteButton on={game.favorite} onToggle={() => void attempt(() => window.obsidian.patchGame(game.id, { favorite: !game.favorite }))} />
+      <button className="btn tall" onClick={() => onOpen(game)}>{t('library.details')}</button>
+    </>
+  )
   const release = (e: PointerEvent): void => {
     const start = from.current
     from.current = null
@@ -136,19 +141,21 @@ export function Carousel({ state, stopper, onOpen }: Props): ReactNode {
       {/* Read out when the user changes it, and not when it changes by itself. */}
       <div className="resume-text" id="slide" aria-live={moving ? 'off' : 'polite'}>
         <div role="group" aria-roledescription="slide" aria-label={t('carousel.slide', { title: game.title, n: at + 1, total: slides.length })}>
-          <p className="why" data-reason={slide.reason}><Icon name={why.icon} />{t(why.text)}<PlayClock id={game.id} before=" " /></p>
+          {!open && <p className="why" data-reason={slide.reason}><Icon name={why.icon} />{t(why.text)}</p>}
           <h2>{game.title}</h2>
-          <p>{lastPlayedText(game)}</p>
-          <div className="row">
-            {ready && (
-              <button className={`btn primary play ${running[game.id] ? 'on' : ''}`} disabled={!!running[game.id]} onClick={() => void attempt(() => window.obsidian.launch(game.id))}>
-                {running[game.id] ? <Icon name="game" /> : <Icon name="play" />} {running[game.id] ? t('common.playing') : slide.reason === 'continue' ? t('library.resume') : t('game.play')}
-              </button>
-            )}
-            {running[game.id] && <StopButton game={game} stopper={stopper} />}
-            <FavoriteButton on={game.favorite} onToggle={() => void attempt(() => window.obsidian.patchGame(game.id, { favorite: !game.favorite }))} />
-            <button className="btn tall" onClick={() => onOpen(game)}>{t('library.details')}</button>
-          </div>
+          {open ? <PlayingStatus game={game} state={state} variant="banner">{others}</PlayingStatus> : (
+            <>
+              <p>{lastPlayedText(game)}</p>
+              <div className="row">
+                {ready && (
+                  <button ref={slide.reason === 'continue' ? focusWhenLost : undefined} className="btn primary play" onClick={() => void attempt(() => window.obsidian.launch(game.id))}>
+                    <Icon name="play" />{slide.reason === 'continue' ? t('library.resume') : t('game.play')}
+                  </button>
+                )}
+                {others}
+              </div>
+            </>
+          )}
         </div>
       </div>
       {slides.length > 1 && (

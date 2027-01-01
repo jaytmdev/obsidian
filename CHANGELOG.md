@@ -29,6 +29,11 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 - **Save a problem report** in the console writes one text file with the log, what failed and what the check-up found, for when
   you ask someone for help. Names and sign-in codes are taken out. Obsidian sends it nowhere, so read it before you share it.
 - Updating a mod that is turned off leaves it off.
+- **Performance overlay**: a small window over your game with the figures you choose, such as processor, graphics card and
+  memory. It is off until you switch it on under **Settings**, and never touches the game. It shows over borderless and
+  windowed games, not over exclusive full screen. For FPS and frame times, Obsidian can download Intel's free PresentMon.
+- A game that is open says so in one place: since when, for how long, how it is running, and **Stop**, in the library, on its
+  page and in the side bar. Last sessions show the average FPS and the memory used, when those were measured.
 
 ## 1.1.7
 

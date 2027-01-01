@@ -147,6 +147,12 @@ export class SessionTracker {
     return Object.fromEntries([...this.sessions].flatMap(([id, s]) => (s.runningSince ? [[id, s.openedAt ?? s.runningSince]] : [])))
   }
 
+  /** The processes of a running game at the last look. */
+  pids(gameId: string): number[] {
+    const session = this.sessions.get(gameId)
+    return session?.runningSince ? [...session.pids] : []
+  }
+
   /**
    * Checks all library games against running processes to detect games started outside the launcher.
    * Games already tracked are skipped. Detected games get a session that ends when the process stops.

@@ -5,9 +5,13 @@ export default defineConfig({
   main: {},
   // A sandboxed preload must be CommonJS.
   preload: {
-    build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } }
+    build: {
+      rollupOptions: { input: { index: 'src/preload/index.ts', overlay: 'src/preload/overlay.ts' }, output: { format: 'cjs', entryFileNames: '[name].cjs' } }
+    }
   },
   renderer: {
+    // The overlay over a game is a small page of its own.
+    build: { rollupOptions: { input: { index: 'src/renderer/index.html', overlay: 'src/renderer/overlay.html' } } },
     plugins: [
       react(),
       {

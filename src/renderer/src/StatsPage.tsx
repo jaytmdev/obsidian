@@ -7,6 +7,7 @@ import { EmptyState, PageHeader, Segmented } from './kit'
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
 import { Pager } from './Pager'
+import { SessionFacts } from './PlayingStatus'
 import { formatSession } from './Playtime'
 import { sessionList } from './session-list'
 import './stats.css'
@@ -113,7 +114,7 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
               {recent.map((s) => (
                 <tr key={`${s.gameId} ${s.start}`}>
                   <td>{name(byId.get(s.gameId))}</td>
-                  <td>{formatDateTime(s.start)}</td>
+                  <td>{formatDateTime(s.start)}<SessionFacts session={s} /></td>
                   <td className="num">{formatSession(s)}</td>
                 </tr>
               ))}
@@ -211,7 +212,7 @@ export function GameSessions({ game, state }: { game: Game; state: AppState }): 
         <ul className="game-sessions">
           {list.map((s) => (
             <li key={s.start}>
-              <span>{formatDateTime(s.start)}</span><b>{formatSession(s)}</b>
+              <span>{formatDateTime(s.start)}<SessionFacts session={s} /></span><b>{formatSession(s)}</b>
               <i aria-hidden="true" style={{ width: `${(s.minutes / most) * 100}%` }} />
             </li>
           ))}

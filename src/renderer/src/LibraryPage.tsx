@@ -158,7 +158,7 @@ export function LibraryPage({
 
   return (
     <>
-      {filter.shelf === 'all' && !filtered && <Carousel state={state} stopper={stopper} onOpen={onOpen} />}
+      {filter.shelf === 'all' && !filtered && <Carousel state={state} onOpen={onOpen} />}
 
       <header className="bar">
         <h1>{heading} <small role="status">{formatNumber(games.length)}</small></h1>

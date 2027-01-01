@@ -1,6 +1,6 @@
 /**
- * Downloads the store tools from their official GitHub releases. A file only gets the name Obsidian
- * runs once it matches the SHA-256 that GitHub publishes for it.
+ * Downloads the store tools, and the one that measures frames, from their official GitHub releases. A file only
+ * gets the name Obsidian runs once it matches the SHA-256 that GitHub publishes for it, or the one written here.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
@@ -8,10 +8,17 @@ import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { HelperId } from '../shared/types'
 
-const TOOLS: Record<HelperId, { repo: string; asset: string }> = {
+export type ToolId = HelperId | 'presentmon'
+
+/** Both package lists for Windows, Scoop's main one and winget's, give this fingerprint for the file below. */
+export const FRAME_TOOL = { version: 'v2.6.1', sha256: '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a' }
+
+/** With `pinned`, only that version is used. It reads what Windows says about other programs, so it is never just the newest. */
+const TOOLS: Record<ToolId, { repo: string; asset: string; pinned?: typeof FRAME_TOOL }> = {
   legendary: { repo: 'legendary-gl/legendary', asset: 'legendary_windows_x64.exe' },
   gogdl: { repo: 'Heroic-Games-Launcher/heroic-gogdl', asset: 'gogdl_windows_x86_64.exe' },
-  nile: { repo: 'imLinguin/nile', asset: 'nile_windows_x86_64.exe' }
+  nile: { repo: 'imLinguin/nile', asset: 'nile_windows_x86_64.exe' },
+  presentmon: { repo: 'GameTechDev/PresentMon', asset: `PresentMon-${FRAME_TOOL.version.slice(1)}-x64.exe`, pinned: FRAME_TOOL }
 }
 
 const API_HOSTS = ['api.github.com']
@@ -30,7 +37,8 @@ const STALLED = 'The download stopped responding. Check your connection and try 
 interface Release {
   version: string
   url: string
-  size: number
+  /** Missing for a version that is written here, where the fingerprint says enough. */
+  size?: number
   sha256: string
 }
 
@@ -44,18 +52,18 @@ export interface HelperInstallerDeps {
   dir: string
   fetch: typeof fetch
   /** Percent done, then null when the download has ended either way. */
-  onProgress(id: HelperId, percent: number | null): void
+  onProgress(id: ToolId, percent: number | null): void
   /** How long the connection may stay silent. */
   stallMs?: number
 }
 
 export class HelperInstaller {
-  private readonly busy = new Set<HelperId>()
-  private readonly checked = new Map<HelperId, { at: number; version: string }>()
+  private readonly busy = new Set<ToolId>()
+  private readonly checked = new Map<ToolId, { at: number; version: string }>()
 
   constructor(private readonly deps: HelperInstallerDeps) {}
 
-  async install(id: HelperId): Promise<string> {
+  async install(id: ToolId): Promise<string> {
     const { asset } = tool(id)
     if (this.busy.has(id)) throw new Error(`Obsidian is already downloading ${id}.`)
     this.busy.add(id)
@@ -81,13 +89,20 @@ export class HelperInstaller {
     }
   }
 
-  installedPath(id: HelperId): string | null {
+  installedPath(id: ToolId): string | null {
     const file = this.path(id, tool(id).asset)
     return statSync(file, { throwIfNoEntry: false })?.isFile() ? file : null
   }
 
+  /** Takes the tool away again. */
+  async remove(id: ToolId): Promise<void> {
+    await rm(this.path(id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {
+      throw new Error(`Windows wouldn't let Obsidian delete ${id}. Close any program that is using it, then try again.`)
+    })
+  }
+
   /** The latest version, if it is newer than the one Obsidian installed. Null if Obsidian installed none. */
-  async newerVersion(id: HelperId): Promise<string | null> {
+  async newerVersion(id: ToolId): Promise<string | null> {
     if (!this.installedPath(id)) return null
     let latest = this.checked.get(id)
     if (!latest || Date.now() - latest.at > CHECK_EVERY_MS) {
@@ -101,11 +116,11 @@ export class HelperInstaller {
     return !installed || isNewer(latest.version, installed) ? latest.version : null
   }
 
-  private path(id: HelperId, ...rest: string[]): string {
+  private path(id: ToolId, ...rest: string[]): string {
     return join(this.deps.dir, 'tools', id, ...rest)
   }
 
-  private installedVersion(id: HelperId): string | null {
+  private installedVersion(id: ToolId): string | null {
     try {
       const { version } = JSON.parse(readFileSync(this.path(id, 'installed.json'), 'utf8')) as Partial<Installed>
       return typeof version === 'string' ? version : null
@@ -114,8 +129,9 @@ export class HelperInstaller {
     }
   }
 
-  private async latest(id: HelperId): Promise<Release> {
-    const { repo, asset } = tool(id)
+  private async latest(id: ToolId): Promise<Release> {
+    const { repo, asset, pinned } = tool(id)
+    if (pinned) return { ...pinned, url: `https://github.com/${repo}/releases/download/${pinned.version}/${asset}` }
     const watch = this.watch()
     let answer: { tag_name?: unknown; assets?: unknown }
     try {
@@ -146,11 +162,12 @@ export class HelperInstaller {
     return { version: answer.tag_name, url, size, sha256: sha256.toLowerCase() }
   }
 
-  private async download(id: HelperId, release: Release, part: string): Promise<void> {
+  private async download(id: ToolId, release: Release, part: string): Promise<void> {
     const watch = this.watch()
     try {
       const response = await this.request(release.url, FILE_HOSTS, watch.signal)
       if (!response.body) throw new Error(OFFLINE)
+      const size = release.size ?? Number(response.headers.get('content-length')) // Only to show how far along it is.
       const hash = createHash('sha256')
       const out = await open(part, 'w')
       let received = 0
@@ -159,18 +176,18 @@ export class HelperInstaller {
         for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
           watch.alive()
           received += chunk.byteLength
-          if (received > release.size) break
+          if (received > (release.size ?? MAX_BYTES)) break
           hash.update(chunk)
           await out.writeFile(chunk) // Carries on from the last write, and never writes only part of a chunk.
-          const percent = Math.floor((received / release.size) * 100)
+          const percent = size ? Math.min(100, Math.floor((received / size) * 100)) : 0
           if (percent > shown) this.deps.onProgress(id, (shown = percent))
         }
         await out.sync()
       } finally {
         await out.close()
       }
-      if (received !== release.size || hash.digest('hex') !== release.sha256) {
-        throw new Error(`The ${id} download didn't match GitHub's checksum, so Obsidian deleted it. Try again.`)
+      if ((release.size !== undefined && received !== release.size) || hash.digest('hex') !== release.sha256) {
+        throw new Error(`The ${id} download didn't match its checksum, so Obsidian deleted it. Try again.`)
       }
     } catch (err) {
       throw watch.signal.aborted ? new Error(STALLED) : err
@@ -219,7 +236,7 @@ export class HelperInstaller {
   }
 }
 
-function tool(id: HelperId): { repo: string; asset: string } {
+function tool(id: ToolId): (typeof TOOLS)[ToolId] {
   if (!Object.hasOwn(TOOLS, id)) throw new Error("Obsidian doesn't know that store tool.")
   return TOOLS[id]
 }
@@ -237,7 +254,7 @@ function refusal(response: Response): string {
 }
 
 /** Moves the new file into place. Antivirus often holds a new program for a moment, so try a few times. */
-async function replace(from: string, to: string, id: HelperId): Promise<void> {
+async function replace(from: string, to: string, id: ToolId): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await rename(from, to)

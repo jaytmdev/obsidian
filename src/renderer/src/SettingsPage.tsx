@@ -6,6 +6,7 @@ import { GlobalKeys } from './GlobalKeys'
 import { formatDateTime, formatPercent, rich, t } from './i18n'
 import { ImportLibrary } from './ImportLibrary'
 import { AccentChoice, LanguageRow, ThemeChoice } from './Look'
+import { OverlaySettings } from './OverlaySettings'
 import { controlId, SavedContext, SettingRow, Switch } from './SettingRow'
 import './settings.css'
 import { groupAt, GROUP_IDS, GROUPS, settingOf, type GroupId, type SettingId } from './settings-list'
@@ -161,6 +162,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole
               <Switch id="minimise" on={settings.minimizeOnLaunch} onChange={(minimizeOnLaunch) => set({ minimizeOnLaunch })} />
               <Switch id="achievementPopups" on={settings.achievementPopups !== false} hint={t('settings.achievementPopupsHint')} onChange={(achievementPopups) => set({ achievementPopups })} />
             </section>
+            <OverlaySettings state={state} set={set} />
             <DiscordSettings settings={settings} set={set} />
           </Group>
           <Group id="downloads">
@@ -188,7 +190,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole
             <section className="card">
               <p>{rich('settings.controlsHint', { keys: <kbd>{t('common.quickLaunchKeys')}</kbd> })}</p>
               <button className="btn" data-setting="keys" onClick={onKeys}>{t('keys.title')}</button>
-              <GlobalKeys keys={settings.globalShortcut} onChange={(globalShortcut) => set({ globalShortcut })} />
+              <GlobalKeys id="globalKey" hint={t('settings.globalKeyHint')} keys={settings.globalShortcut} onChange={(globalShortcut) => set({ globalShortcut })} />
             </section>
           </Group>
           <Group id="about">

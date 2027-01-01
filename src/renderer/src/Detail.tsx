@@ -20,10 +20,10 @@ import { TaskProgress } from './pages'
 import { canBackUp, Saves } from './Saves'
 import { SetupDialog } from './SetupDialog'
 import { GameSessions } from './StatsPage'
-import { StopButton, useStopGame } from './StopGame'
+import { focusWhenLost, PlayingStatus } from './PlayingStatus'
 import { keepTab, lastTab, tabsFor, type GameTab } from './tabs'
 import { Art, Confirm, FavoriteButton, playLabel, useAttempt, useNotice } from './ui'
-import { LivePlaytime, PlayClock } from './Playtime'
+import { LivePlaytime } from './Playtime'
 import { formatAgo, formatSize, type Copies } from './view'
 
 export type PrimaryAction = 'play' | 'setup' | 'install' | 'store-install' | 'none'
@@ -124,7 +124,6 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
   const logo = game.logo === brokenLogo ? undefined : game.logo
   const play = (skipSetup = false): void => void attempt(() => window.obsidian.launch(game.id, skipSetup))
   const notice = useNotice()
-  const stopper = useStopGame(state.running)
   const running = state.running[game.id]
   const busy = task && task.status !== 'done' && task.status !== 'failed'
   // The queue refuses jobs on a game that is open.
@@ -196,13 +195,12 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             </h1>
             <p className="hero-meta">{meta.map((part) => <span key={String(part)}>{part}</span>)}</p>
             <div className="actions">
-              {primary !== 'none' && (
-                <button className={`btn primary play ${running ? 'on' : ''}`} autoFocus disabled={primaryLocked(primary, !!running, task)} onClick={start}>
-                  {running ? <Icon name="game" /> : game.installed ? <Icon name="play" /> : <Icon name="downloads" />}{' '}
-                  {primary === 'store-install' && !running ? t('game.installInStore', { store: storeName(game.store) }) : playLabel(game, running)}
+              {primary !== 'none' && !running && (
+                <button ref={focusWhenLost} className="btn primary play" disabled={primaryLocked(primary, false, task)} onClick={start}>
+                  <Icon name={game.installed ? 'play' : 'downloads'} />
+                  {primary === 'store-install' ? t('game.installInStore', { store: storeName(game.store) }) : playLabel(game, undefined)}
                 </button>
               )}
-              {running && <StopButton game={game} stopper={stopper} />}
               {game.installed && game.helper && game.updateAvailable && <button className="btn tall" disabled={locked} onClick={() => queue('update')}><Icon name="update" />{t('game.update')}</button>}
               <FavoriteButton on={game.favorite} onToggle={() => patch({ favorite: !game.favorite })} />
               <button
@@ -214,9 +212,9 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
         </div>
       </header>
 
+      {running && <PlayingStatus game={game} state={state} variant="page" />}
       <dl className="stat-strip">
-        <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>
-        {running === 'running' && <div className="live"><dt>{t('game.thisSession')}</dt><dd><PlayClock id={game.id} /></dd></div>}
+        {running !== 'running' && <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>}
         <div><dt>{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
         {achievements && (
           <div className="with-ring">
@@ -369,7 +367,6 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
           )}
         </Menu>
       )}
-      {stopper.dialogs}
       {installing && <InstallDialog game={game} state={state} copies={others} onClose={() => setInstalling(false)} />}
       {editingOptions && <GameOptions game={game} canBackUp={canBackUp(game, state)} onClose={() => setEditingOptions(false)} />}
       {choosingArt && <ArtworkDialog game={game} onClose={() => setChoosingArt(false)} />}

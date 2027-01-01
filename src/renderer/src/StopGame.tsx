@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import type { AppState, Game } from '../../shared/types'
 import { t } from './i18n'
+import { Icon } from './Icon'
+import { focusWhenLost } from './PlayingStatus'
 import { Confirm, useAttempt } from './ui'
 
 export interface Stopper {
@@ -42,12 +44,12 @@ export function useStopGame(running: AppState['running']): Stopper {
   }
 }
 
-/** Stays where it is while the game closes, so that the focus isn't lost. */
-export function StopButton({ game, stopper }: { game: Game; stopper: Stopper }): ReactNode {
+/** Stays where it is while the game closes, so that the focus isn't lost. `main` is for where it takes the place of Play, and with `takesFocus` the focus that was on that too. */
+export function StopButton({ game, stopper, main, takesFocus }: { game: Game; stopper: Stopper; main?: boolean; takesFocus?: boolean }): ReactNode {
   const busy = stopper.stopping === game.id
   return (
-    <button className="btn tall" aria-disabled={busy} onClick={() => !busy && stopper.ask(game)}>
-      {busy ? t('stop.stopping') : t('stop.action')}
+    <button ref={takesFocus ? focusWhenLost : undefined} className={main ? 'btn tall stop' : 'btn'} aria-disabled={busy} onClick={() => !busy && stopper.ask(game)}>
+      {main && <Icon name="stop" />}{busy ? t('stop.stopping') : t('stop.action')}
     </button>
   )
 }

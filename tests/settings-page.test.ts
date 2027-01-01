@@ -35,15 +35,15 @@ describe('the settings page', () => {
 
   it('can change every setting there is, except those kept elsewhere', () => {
     const elsewhere = ['helperPaths', 'welcomed', 'library', 'savedFilters', 'seenVersion'] // Accounts, and what Obsidian remembers by itself.
-    const all = [...Object.keys(settings), 'accent', 'ambient', 'achievementPopups', 'customTheme']
+    const all = [...Object.keys(settings), 'accent', 'ambient', 'achievementPopups', 'customTheme', 'overlay', 'overlayCorner', 'overlaySize', 'overlayOpacity', 'overlayReadings', 'overlayShortcut', 'liveReadings']
     expect(SETTINGS.flatMap((s) => s.saves ?? []).sort()).toEqual(all.filter((key) => !elsewhere.includes(key)).sort())
   })
 
   it('draws switches as checkboxes that their name is the label of', () => {
     const html = draw({ closeToTray: true })
     const switches = [...html.matchAll(/<input type="checkbox" class="switch" id="([\w-]+)"/g)].map((m) => m[1]!)
-    expect(switches).toHaveLength(13)
-    expect(html.match(/type="checkbox"/g)).toHaveLength(13)
+    expect(switches).toHaveLength(15)
+    expect(html.match(/type="checkbox"/g)).toHaveLength(15)
     for (const id of switches) expect(html).toContain(`<label for="${id}">${settingName(id.replace('setting-', '') as SettingId)}</label>`)
     expect(html).toMatch(/id="setting-tray"[^>]*checked=""/)
     // What is described by something has to find it.
