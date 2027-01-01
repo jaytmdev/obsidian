@@ -9,7 +9,7 @@ export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'acco
 export type PageId = (typeof PAGES)[number]
 
 export type ShortcutId =
-  | `page-${PageId}` | 'search' | 'palette' | 'preferences' | 'refresh' | 'play' | 'favorite' | 'fullscreen' | 'help' | 'console'
+  | `page-${PageId}` | 'search' | 'palette' | 'preferences' | 'refresh' | 'play' | 'favorite' | 'fullscreen' | 'help' | 'console' | 'undo'
 
 export interface Shortcut {
   id: ShortcutId
@@ -21,6 +21,8 @@ export interface Shortcut {
 /** The key browsers open their own console with. Obsidian has no other use for it. */
 export const CONSOLE_KEY = 'F12'
 
+const UNDO_KEYS = 'Ctrl+Z'
+
 export const SHORTCUTS: Shortcut[] = [
   ...PAGES.map((page, i): Shortcut => ({ id: `page-${page}`, keys: [`Ctrl+${i + 1}`], textKey: `nav.${page}` })),
   { id: 'search', keys: ['Ctrl+F'], textKey: 'keys.search' },
@@ -31,7 +33,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'favorite', keys: ['F'], textKey: 'keys.favorite' },
   { id: 'fullscreen', keys: ['F11'], textKey: 'keys.fullscreen' },
   { id: 'help', keys: ['F1', '?'], textKey: 'keys.help' },
-  { id: 'console', keys: [CONSOLE_KEY], textKey: 'keys.console' }
+  { id: 'console', keys: [CONSOLE_KEY], textKey: 'keys.console' },
+  { id: 'undo', keys: [UNDO_KEYS], textKey: 'undo.keys' }
 ]
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>
@@ -45,10 +48,10 @@ function keyName({ key, code, ctrlKey, altKey, shiftKey, metaKey }: KeyPress): s
   return `${ctrlKey ? 'Ctrl+' : ''}${altKey ? 'Alt+' : ''}${metaKey ? 'Win+' : ''}${shift ? 'Shift+' : ''}${name}`
 }
 
-/** The shortcut for a key press, if any. While typing, a single letter or sign is just text. */
+/** The shortcut for a key press, if any. While typing, a single letter or sign is just text, and the text box has an undo of its own. */
 export function matchShortcut(e: KeyPress, typing: boolean): ShortcutId | null {
   const name = keyName(e)
-  if (typing && name.length === 1) return null
+  if (typing && (name.length === 1 || name === UNDO_KEYS)) return null
   return SHORTCUTS.find((s) => s.keys.includes(name))?.id ?? null
 }
 

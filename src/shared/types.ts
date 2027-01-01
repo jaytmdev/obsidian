@@ -1,3 +1,4 @@
+import type { CustomColours } from './custom-theme'
 import type { ModsApi } from './mods'
 
 export type StoreId =
@@ -222,6 +223,8 @@ export interface SavedFilter extends Pick<LibraryView, 'store' | 'installed' | '
 
 export const THEMES = ['obsidian', 'midnight', 'ember', 'evergreen', 'neon', 'blackout', 'aurora', 'rosewood', 'graphite', 'daylight', 'frost', 'parchment'] as const
 export type ThemeId = (typeof THEMES)[number]
+/** One of Obsidian's own, or the one the user made. */
+export type ThemeChoiceId = ThemeId | 'custom'
 
 /** The text sizes to choose from. 1 is the usual one. */
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5] as const
@@ -232,7 +235,9 @@ export type AccentId = (typeof ACCENTS)[number]
 export interface Settings {
   accent?: AccentId
   ambient?: boolean
-  theme: ThemeId
+  theme: ThemeChoiceId
+  /** The colours of the 'custom' theme. Missing until some have been chosen. */
+  customTheme?: CustomColours
   coverSize: number
   installDir: string
   minimizeOnLaunch: boolean
@@ -442,6 +447,14 @@ export interface BulkPatch {
   removeCollection?: string
 }
 
+/** What a change to many games came to. */
+export interface BulkResult {
+  /** Games that weren't like that already. */
+  changed: number
+  /** To hand to undoGames. Null when nothing changed. */
+  undo: number | null
+}
+
 /** What is in a library file, for the user to choose from. */
 export interface LibrarySummary {
   savedAt: number
@@ -490,7 +503,9 @@ export interface ObsidianApi extends ModsApi {
   launch(id: string, skipSetup?: boolean): Promise<void>
   patchGame(id: string, patch: MetaPatch): Promise<void>
   /** Changes all of the games, or none when anything is wrong. */
-  patchGames(ids: string[], patch: BulkPatch): Promise<void>
+  patchGames(ids: string[], patch: BulkPatch): Promise<BulkResult>
+  /** Takes back the last change to many games, and says how many of them still were as it left them. */
+  undoGames(undo: number): Promise<number>
   /** A name that is already in use joins the two collections. */
   renameCollection(from: string, to: string): Promise<void>
   /** The games in it stay in the library. */

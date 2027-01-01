@@ -1,8 +1,8 @@
-import { useId, type ReactNode } from 'react'
-import type { ThemeId } from '../../shared/types'
+import { useId, type CSSProperties, type ReactNode } from 'react'
+import type { ThemeChoiceId } from '../../shared/types'
 
 // Small, decorative landscape swatches. Each uses the actual palette of its button.
-const scenes: Record<ThemeId, [string, string, number, number, string]> = {
+const scenes: Record<ThemeChoiceId, [string, string, number, number, string]> = {
   obsidian: ['#9552fc', '#342273', 128, 30, 'crystal'],
   midnight: ['#517ed4', '#15234f', 47, 22, 'peaks'],
   ember: ['#ff863c', '#8b2434', 114, 38, 'dunes'],
@@ -14,21 +14,25 @@ const scenes: Record<ThemeId, [string, string, number, number, string]> = {
   graphite: ['#aeb6be', '#474d56', 121, 24, 'towers'],
   daylight: ['#efa7c0', '#a48cec', 109, 29, 'hills'],
   frost: ['#b6e5fc', '#6496d5', 74, 23, 'peaks'],
-  parchment: ['#f2bf77', '#c58255', 63, 37, 'mesa']
+  parchment: ['#f2bf77', '#c58255', 63, 37, 'mesa'],
+  // Its colours are only known while it is drawn, and so is whether it is a light theme.
+  custom: ['light-dark(color-mix(in srgb, var(--accent) 45%, var(--bg)), var(--accent))', 'color-mix(in srgb, var(--accent) 35%, var(--bg))', 92, 28, 'peaks']
 }
 
-export function ThemeArt({ theme }: { theme: ThemeId }): ReactNode {
+/** `style` has the colours of a custom theme that isn't in use. Without it the page's own count. */
+export function ThemeArt({ theme, style }: { theme: ThemeChoiceId; style?: CSSProperties }): ReactNode {
   const id = useId()
   const [horizon, sky, x, position, scene] = scenes[theme]
   const y = Math.max(position, 26)
   const light = ['daylight', 'frost', 'parchment'].includes(theme)
-  const ink = light ? 'var(--accent)' : 'var(--side)'
+  const custom = theme === 'custom'
+  const ink = custom ? 'light-dark(var(--accent), var(--side))' : light ? 'var(--accent)' : 'var(--side)'
   const dunes = scene === 'dunes' || scene === 'hills' || scene === 'mesa'
   return (
-    <svg className="theme-art" data-theme={theme} viewBox="0 0 180 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className="theme-art" data-theme={theme} style={style} viewBox="0 0 180 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <linearGradient id={id} x2="0" y2="1">
-          <stop stopColor={light ? sky : 'var(--side)'} />
+          <stop stopColor={custom ? `light-dark(${sky}, var(--side))` : light ? sky : 'var(--side)'} />
           <stop offset=".72" stopColor={horizon} />
           <stop offset="1" stopColor={sky} />
         </linearGradient>
@@ -39,7 +43,7 @@ export function ThemeArt({ theme }: { theme: ThemeId }): ReactNode {
       <rect width="180" height="80" fill={`url(#${id})`} />
       {scene === 'lights' && <path d="M-5 0 Q48 62 86 18 T185 7 M-5 -12 Q48 53 86 10 T185 -2" fill="none" stroke="#71ffd3" strokeWidth="6" opacity=".36" />}
       {!light && Array.from({ length: 25 }, (_, i) =>
-        <circle key={i} cx={(i * 53 + 17) % 180} cy={(i * i * 3 + i) % 40} r={i % 4 ? .42 : .85} fill="white" opacity=".7" />)}
+        <circle key={i} cx={(i * 53 + 17) % 180} cy={(i * i * 3 + i) % 40} r={i % 4 ? .42 : .85} fill={custom ? 'light-dark(transparent, white)' : 'white'} opacity=".7" />)}
       <circle cx={x} cy={y} r="37" fill={`url(#${id}sun)`} />
       <circle cx={x} cy={y} r={dunes || scene === 'city' ? 18 : 11} fill={scene === 'city' ? '#ffdb9d' : '#fff9e9'} />
       {scene === 'eclipse' && <circle cx={x} cy={y} r="10" fill="black" />}

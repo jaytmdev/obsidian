@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, s
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join } from 'node:path'
 import { cleanGenres, COLLECTION_MAX, DESCRIPTION_MAX, DEVELOPER_MAX, GENRE_MAX, GENRES_MAX, isDay, NOTES_MAX } from '../shared/details'
+import { isCustomColours } from '../shared/custom-theme'
 import { isDiscordAppId } from '../shared/discord'
 import { formatDateTime, t } from '../shared/i18n'
 import { SAVED_FILTERS_MAX } from '../shared/library-view'
@@ -448,7 +449,8 @@ const GLOBAL_KEYS = /^(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?(?:[A-Z\d]|F(?:[1-9]
 const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   accent: (v) => ACCENTS.some(id => id === v),
   ambient: isFlag,
-  theme: (v) => THEMES.includes(v as ThemeId),
+  theme: (v) => v === 'custom' || THEMES.includes(v as ThemeId),
+  customTheme: isCustomColours,
   coverSize: (v) => typeof v === 'number' && v >= 50 && v <= 1000,
   installDir: (v) => isText(v) && isAbsolute(v),
   minimizeOnLaunch: isFlag,

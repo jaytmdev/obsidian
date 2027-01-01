@@ -25,6 +25,7 @@ const api: ObsidianApi = {
   launch: call('launch'),
   patchGame: call('patchGame'),
   patchGames: call('patchGames'),
+  undoGames: call('undoGames'),
   renameCollection: call('renameCollection'),
   deleteCollection: call('deleteCollection'),
   openFolder: call('openFolder'),

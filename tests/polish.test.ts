@@ -117,7 +117,7 @@ const contrast = (a: number[], b: number[]): number => (Math.max(luminance(a), l
 
 it('keeps text readable over the faint picture behind a game, whatever the picture', () => {
   const strength = Number(css.match(/^\.backdrop \{ --wash: ([\d.]+);/m)![1])
-  const onLight = Number(css.match(/^:root:is\(\[data-theme='daylight'\], \[data-theme='frost'\], \[data-theme='parchment'\]\) \.backdrop \{ --wash: ([\d.]+);/m)![1])
+  const onLight = Number(css.match(/^:root:is\(\[data-theme='daylight'\], \[data-theme='frost'\], \[data-theme='parchment'\], \[data-scheme='light'\]\) \.backdrop \{ --wash: ([\d.]+);/m)![1])
   // Nothing else decides how strong it is.
   expect(css.match(/^\.backdrop > \* \{[^}]*\}/m)![0]).toContain('opacity: var(--wash);')
   expect(css.split('--wash:').length).toBe(3)

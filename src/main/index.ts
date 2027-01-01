@@ -12,6 +12,7 @@ import trayOnLight from './tray-on-light.png?asset'
 // Built in, so "What's new" needs no connection and is about exactly this copy.
 import changelog from '../../CHANGELOG.md?raw'
 import { notesSince } from '../shared/changelog'
+import { FIRST_COLOURS } from '../shared/custom-theme'
 import { dayKey } from '../shared/days'
 import { DISCORD_APP_ID } from '../shared/discord'
 import { setLanguage, t } from '../shared/i18n'
@@ -21,11 +22,12 @@ import { noteLinks, plainNotes } from '../shared/release-notes'
 import {
   STORE_NAMES, type AppState, type Game, type GameOptions, type HelperId, type HelperStatus, type MetaPatch,
   type SaveFolderInfo, type ScanCandidate, type Settings, type ShopId, type StoreAccountId, type StoreId, type TaskKind, type ThemeId,
-  type ViewBounds
+  type BulkResult, type ViewBounds
 } from '../shared/types'
 import { StoreAccounts } from './accounts'
 import { trackAchievements } from './achievements'
 import { Activity } from './activity'
+import { recordChange, takeBack, type BulkChange } from './bulk-undo'
 import { Covers, IMAGE_TYPES } from './covers'
 import {
   applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
@@ -144,7 +146,7 @@ function watchPage(win: BrowserWindow, beforeReload: () => void): void {
   win.on('unresponsive', () => console.error('The page has stopped answering.'))
 }
 
-function createWindow({ theme, uiScale }: Settings, place: WindowPlace | undefined, beforeReload: () => void): BrowserWindow {
+function createWindow({ theme, customTheme = FIRST_COLOURS, uiScale }: Settings, place: WindowPlace | undefined, beforeReload: () => void): BrowserWindow {
   const displays = screen.getAllDisplays().map((d) => d.workArea)
   // Small text allows a smaller window. For large text applyView makes room later.
   const room = { width: Math.max(MIN_WIDTH, ...displays.map((d) => d.width)), height: Math.max(MIN_HEIGHT, ...displays.map((d) => d.height)) }
@@ -159,7 +161,7 @@ function createWindow({ theme, uiScale }: Settings, place: WindowPlace | undefin
     show: false,
     title: 'Obsidian',
     frame: false,
-    backgroundColor: THEME_BG[theme],
+    backgroundColor: theme === 'custom' ? customTheme.background : THEME_BG[theme],
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -808,21 +810,35 @@ async function start(): Promise<void> {
     pushState()
     for (const image of unused) await covers.remove(image)
   })
-  handle('patchGames', (ids: string[], patch: unknown) => {
+  /** The last change to many games, kept here so that the page can only ask for it back and not say what it was. */
+  let lastBulk: { undo: number; change: BulkChange | null } | undefined
+  handle('patchGames', (ids: string[], patch: unknown): BulkResult => {
     if (!Array.isArray(ids) || !ids.length || ids.length > 10_000) throw new Error('Choose between 1 and 10,000 games.')
     const inLibrary = new Set(library.games().map((g) => g.id))
     if (!ids.every((id) => inLibrary.has(id))) throw new Error('One of those games is no longer in your library, so nothing was changed.')
     const { addCollection, removeCollection, ...rest } = checkBulk(patch)
     const add = addCollection === undefined ? undefined : collectionName(addCollection, isCollection)
-    for (const id of new Set(ids)) {
-      const meta = store.meta(id)
-      applyPatch(meta, rest)
-      if (add === undefined && removeCollection === undefined) continue
-      const kept = (meta.collections ?? []).filter((c) => c !== removeCollection)
-      meta.collections = add === undefined || kept.includes(add) ? kept : [...kept, add]
-    }
+    const change = recordChange(store.data.meta, ids, () => {
+      for (const id of new Set(ids)) {
+        const meta = store.meta(id)
+        applyPatch(meta, rest)
+        if (add === undefined && removeCollection === undefined) continue
+        const kept = (meta.collections ?? []).filter((c) => c !== removeCollection)
+        meta.collections = add === undefined || kept.includes(add) ? kept : [...kept, add]
+      }
+    })
+    if (change.size) lastBulk = { undo: (lastBulk?.undo ?? 0) + 1, change }
     store.save()
     pushState()
+    return { changed: change.size, undo: change.size ? lastBulk!.undo : null }
+  })
+  handle('undoGames', (undo: unknown) => {
+    if (!lastBulk?.change || lastBulk.undo !== undo) throw new Error("That change can't be taken back any more.")
+    const restored = takeBack(store.data.meta, lastBulk.change)
+    lastBulk.change = null // Once only.
+    store.save()
+    pushState()
+    return restored
   })
 
   /** Games that aren't in the library now count too, as they may come back. */
