@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import type { BulkPatch, Game } from '../../shared/types'
 import { t } from './i18n'
 import { PickCollection, StatusDialog } from './LibraryDialogs'
-import { useAttempt } from './ui'
+import { useAttempt, useUndoOffer } from './ui'
 
 interface Props {
   /** The selected games, drawn or not. */
@@ -20,13 +20,30 @@ interface Props {
   onDone: () => void
 }
 
+/** What a change did to that many games. */
+function doneText({ hidden, favorite, addCollection, removeCollection }: BulkPatch, count: number): string {
+  if (hidden !== undefined) return t(hidden ? 'undo.hidden' : 'undo.unhidden', { count })
+  if (favorite !== undefined) return t(favorite ? 'undo.favorite' : 'undo.unfavorite', { count })
+  if (addCollection !== undefined) return t('undo.added', { count, name: addCollection.trim() })
+  if (removeCollection !== undefined) return t('undo.removed', { count, name: removeCollection })
+  return t('undo.status', { count })
+}
+
 /** What can be done with the selected games. Uninstalling many at once is left out on purpose. */
 export function SelectBar({ chosen, shown, collections, hidden, onAll, onInvert, onNone, onDone }: Props): ReactNode {
   const attempt = useAttempt()
   const [asking, setAsking] = useState<'status' | 'add' | 'remove' | null>(null)
   const storage = storageSummary(chosen)
   const none = !chosen.length
-  const patch = (change: BulkPatch): Promise<void> => window.obsidian.patchGames(chosen.map((g) => g.id), change)
+  const offerUndo = useUndoOffer()
+  const patch = async (change: BulkPatch): Promise<void> => {
+    const { changed, undo } = await window.obsidian.patchGames(chosen.map((g) => g.id), change)
+    if (undo === null) return // They were all like that already.
+    offerUndo(doneText(change, changed), async () => {
+      const restored = await window.obsidian.undoGames(undo)
+      return restored === changed ? t('undo.done') : restored ? t('undo.some', { count: restored }) : t('undo.none')
+    })
+  }
   const now = (change: BulkPatch) => () => void attempt(() => patch(change))
   const theirs = collections.filter((c) => chosen.some((g) => g.collections.includes(c)))
   const close = (): void => setAsking(null)

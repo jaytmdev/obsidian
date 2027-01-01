@@ -1,6 +1,7 @@
 import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
 import { applyAppearance, applyPlaying, isPlaying } from './appearance'
 import { DEFAULT_VIEW } from '../../shared/library-view'
 import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/types'
@@ -9,6 +10,7 @@ import { AddGame } from './AddGame'
 import { RenameCollection } from './Collections'
 import { ConsolePage } from './Console'
 import { ImportGames } from './ImportGames'
+import { CustomColoursContext } from './CustomTheme'
 import { Detail } from './Detail'
 import { CrashScreen } from './ErrorBoundary'
 import { pressOnCover } from './focused'
@@ -32,7 +34,7 @@ import { setPlayed } from './played'
 import { TitleBar } from './TitleBar'
 import { UpdateBanner } from './UpdateBanner'
 import { bannerVersion, restartBlock, versionNews } from './update-notice'
-import { AttemptContext, Confirm, errorText, Notice, NoticeContext, type Attempt } from './ui'
+import { AttemptContext, Confirm, errorText, Notice, NoticeContext, UndoContext, type Attempt, type UndoOffer } from './ui'
 import { useKeptView } from './kept-view'
 import { copiesOf, knownShelf, NO_FILTERS, pickRandom, seedFilter, type Filter } from './view'
 import { Welcome } from './Welcome'
@@ -65,6 +67,8 @@ export function App(): ReactNode {
   const [notices, setNotices] = useState<string[]>([])
   /** Good news. A new one gets a new number, and with it its full time on screen. */
   const [done, setDone] = useState<{ id: number; text: string } | null>(null)
+  /** What can be taken back. Apart from the good news, so that none of it takes this one's place. */
+  const [offer, setOffer] = useState<{ id: number; text: string; undo: () => Promise<string> } | null>(null)
   const [broken, setBroken] = useState<{ error: unknown } | null>(null)
   // Kept here rather than in the pages, so both last until Obsidian closes.
   const [filter, setFilter] = useState<Filter>({ ...DEFAULT_VIEW, query: '' })
@@ -154,9 +158,11 @@ export function App(): ReactNode {
     if (page !== 'library' || openId) setSelection(null)
   }, [page, openId])
 
+  // By what they are, as the state comes anew with every change.
+  const customKey = state?.settings.customTheme && themeCode(state.settings.customTheme)
   useLayoutEffect(() => {
     if (state) applyAppearance(document.documentElement, state.settings)
-  }, [state?.settings.theme, state?.settings.accent, state?.settings.ambient])
+  }, [state?.settings.theme, state?.settings.accent, state?.settings.ambient, customKey])
 
   // By whether, not by which: the state comes anew with every change, and the page is only told when this one does.
   const playing = !!state && isPlaying(state.running)
@@ -183,6 +189,13 @@ export function App(): ReactNode {
   const notice = useCallback((text: string) => setDone((last) => ({ id: (last?.id ?? 0) + 1, text })), [])
   const clearGoal = useCallback(() => setGoal(null), [])
   const clearDone = useCallback(() => setDone(null), [])
+  const offerUndo = useCallback<UndoOffer>((text, undo) => setOffer((last) => ({ id: (last?.id ?? 0) + 1, text, undo })), [])
+  const clearOffer = useCallback(() => setOffer(null), [])
+  const takeBack = (): void => {
+    if (!offer) return
+    setOffer(null) // At once, so that it is done only once.
+    void attempt(async () => notice(await offer.undo()))
+  }
   // An achievement unlocked in an open game is good news, and goes away by itself like the rest of it.
   useEffect(() => window.obsidian.onAchievements((change) => { if (change.notice) notice(change.notice) }), [notice])
 
@@ -196,6 +209,8 @@ export function App(): ReactNode {
     else if (openId !== null) setOpenId(null)
     else leaveConsole()
   }, [overlay, selection, openId, leaveConsole])
+  /** X plays nothing while games are selected or in Settings, so there it takes back what was just done. */
+  const padUndoes = !!offer && (selection !== null || (page === 'settings' && openId === null))
   const run = (action: ShortcutId | PageAction): void => {
     if (!state) return // Nothing below exists yet.
     const reachable = PAGES.find((p) => action === `page-${p}`)
@@ -203,6 +218,7 @@ export function App(): ReactNode {
     else if (action === 'preferences') go('settings')
     else if (action === 'palette') setOverlay((o) => (o === 'palette' ? null : 'palette'))
     else if (action === 'help') setOverlay((o) => (o === 'help' ? null : 'help'))
+    else if (action === 'undo') takeBack()
     else if (action === 'refresh') void (state.scanning || attempt(() => window.obsidian.refresh()))
     else if (action === 'fullscreen') toggleBig()
     else if (action === 'console') {
@@ -224,10 +240,12 @@ export function App(): ReactNode {
     }
   }
   const latestRun = useRef(run)
+  const latestPad = useRef<typeof run>(run)
   useEffect(() => {
     latestRun.current = run
+    latestPad.current = (action) => run(action === 'play' && padUndoes ? 'undo' : action)
   })
-  const onPadAction = useCallback((action: PageAction) => latestRun.current(action), [])
+  const onPadAction = useCallback((action: PageAction) => latestPad.current(action), [])
   useDirectionalInput(back, onPadAction, setPadUsed)
 
   useEffect(() => {
@@ -394,7 +412,7 @@ export function App(): ReactNode {
   const smartNow = smart && savedFilters.find((s) => s.id === smart.id)
 
   return (
-    <AttemptContext value={attempt}><NoticeContext value={notice}>
+    <AttemptContext value={attempt}><NoticeContext value={notice}><UndoContext value={offerUndo}><CustomColoursContext value={state.settings.customTheme ?? FIRST_COLOURS}>
       <div className="shell" data-big={big || undefined}>
         {!big && <TitleBar />}
         <aside className="side">
@@ -456,11 +474,12 @@ export function App(): ReactNode {
             <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} fromConsole={consoleView === 'left'} onConsole={() => setConsoleView('open')} onUpdateCheck={() => setLater(null)} onNotes={showNotes} goal={goal} onGoal={clearGoal} />
           )}
         </main>
-        {padUsed && <PadHints selecting={selection !== null} />}
+        {padUsed && <PadHints selecting={selection !== null} undo={padUndoes} />}
 
         <div className="toasts">
           {/* Always there, as screen readers only read out changes to something they already know. */}
           <div role="status">{done && <Notice key={done.id} text={done.text} onDone={clearDone} />}</div>
+          <div role="status">{offer && <Notice key={offer.id} text={offer.text} onDone={clearOffer} onUndo={takeBack} />}</div>
           {message && (
             <div className="toast" role="alert">
               <span>{message}</span>
@@ -532,6 +551,6 @@ export function App(): ReactNode {
         {overlay === 'add' && <AddGame onClose={() => setOverlay(null)} onAdded={(id) => { returnTo.current = null; setOverlay(null); setOpenId(id) }} />}
         {overlay === 'import' && <ImportGames onClose={() => setOverlay(null)} onImported={(count) => { setOverlay(null); notice(count ? t('notice.imported', { count }) : t('import.nothingNew')); void window.obsidian.refresh() }} />}
       </div>
-    </NoticeContext></AttemptContext>
+    </CustomColoursContext></UndoContext></NoticeContext></AttemptContext>
   )
 }

@@ -18,6 +18,47 @@ export const en = {
   'common.notInstalled': 'Not installed',
   // On a button or cover of a game that is open.
   'common.playing': 'Playing',
+  // A notice with this button comes after a change to several games, and after the appearance was reset.
+  'undo.button': 'Undo',
+  'undo.keys': 'Undo the last change to several games, or a reset of the appearance',
+  'undo.done': 'Undone',
+  // Some of the games had been changed again in the meantime. {count} is how many were put back.
+  'undo.some': { one: '{count} game is as it was. The others have been changed since.', other: '{count} games are as they were. The others have been changed since.' },
+  'undo.none': 'Nothing was undone, as everything has been changed again since.',
+  'undo.hidden': { one: '{count} game hidden', other: '{count} games hidden' },
+  'undo.unhidden': { one: '{count} game no longer hidden', other: '{count} games no longer hidden' },
+  'undo.favorite': { one: '{count} game added to favourites', other: '{count} games added to favourites' },
+  'undo.unfavorite': { one: '{count} game removed from favourites', other: '{count} games removed from favourites' },
+  'undo.status': { one: 'Play status of {count} game changed', other: 'Play status of {count} games changed' },
+  // {name} is a collection.
+  'undo.added': { one: '{count} game added to {name}', other: '{count} games added to {name}' },
+  'undo.removed': { one: '{count} game removed from {name}', other: '{count} games removed from {name}' },
+  'undo.look': 'Appearance reset',
+  // The theme the user makes. "Cards" are the boxes, buttons and menus on top of the background.
+  'settings.theme.custom': 'Custom',
+  'custom.title': 'Your colours',
+  'custom.hint': 'Choose four colours, and Obsidian works out the rest from them.',
+  'custom.background': 'Background',
+  'custom.surface': 'Cards',
+  'custom.text': 'Text',
+  'custom.accent': 'Accent',
+  // For screen readers: the box where a colour is typed. {colour} is one of the four above.
+  'custom.hex': '{colour} as a colour code, such as #AD77FF',
+  // {colours} is a list of the four above.
+  'custom.changed': 'Shown a little differently, so that text stays readable: {colours}',
+  'custom.noGlow': 'The ambient glow is off, as text would be hard to read in it with these colours.',
+  'custom.sliders': 'Fine-tune with sliders',
+  'custom.colour': 'Colour',
+  'custom.h': 'Hue',
+  'custom.s': 'Saturation',
+  'custom.l': 'Lightness',
+  // A short text that holds the four colours, to send to someone else.
+  'custom.code': 'Theme code',
+  'custom.copy': 'Copy code',
+  'custom.copied': 'Theme code copied',
+  'custom.paste': 'Paste a theme code',
+  'custom.use': 'Use',
+  'custom.badCode': "That isn't a theme code. Copy all of it, from OBS1 to the last colour, and try again.",
   // The strip above the page when a new version of Obsidian has been downloaded. {version} is a number such as 1.2.3.
   'banner.label': 'Obsidian update',
   'banner.ready': 'Obsidian {version} is ready to install.',

@@ -35,7 +35,7 @@ describe('the settings page', () => {
 
   it('can change every setting there is, except those kept elsewhere', () => {
     const elsewhere = ['helperPaths', 'welcomed', 'library', 'savedFilters', 'seenVersion'] // Accounts, and what Obsidian remembers by itself.
-    const all = [...Object.keys(settings), 'accent', 'ambient', 'achievementPopups']
+    const all = [...Object.keys(settings), 'accent', 'ambient', 'achievementPopups', 'customTheme']
     expect(SETTINGS.flatMap((s) => s.saves ?? []).sort()).toEqual(all.filter((key) => !elsewhere.includes(key)).sort())
   })
 

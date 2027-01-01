@@ -8,6 +8,14 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
+  in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.
+- Quick launch (Ctrl K) finds pages, actions and settings too. Games still come first. Start with **>** to see only the rest.
+- Changing many games at once, or resetting the appearance, can be taken back: choose **Undo** in the message that
+  follows, or press Ctrl Z. Games you have changed again since stay as they are.
+- A theme of your own: choose **Custom** under **Settings** and pick four colours. Obsidian works out the rest, keeps
+  text readable, and gives you a short code to share the theme with.
+
 ## 1.1.5
 
 - Obsidian now tells you above the page when a new version is ready, with what's new in it. Choose
@@ -24,8 +32,5 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 - Mods: add a mod from a .zip file on a game's page, browse and install from Thunderstore for games that use BepInEx or
   MelonLoader, and Minecraft mods from Modrinth. Obsidian keeps the game's own files, so switching a mod off or removing it
   puts them back. Mods are other people's work, installed at your own risk.
-- **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
-  in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.
-- Quick launch (Ctrl K) finds pages, actions and settings too. Games still come first. Start with **>** to see only the rest.
 - A calmer look: pictures come in softly, artwork runs into the page, progress bars say what they mean, and
   Obsidian stands still while a game is open.

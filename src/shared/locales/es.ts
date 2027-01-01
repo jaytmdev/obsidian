@@ -13,6 +13,47 @@ export const es: Locale = {
   'common.notInstalled': 'No instalado',
   // On a button or cover of a game that is open.
   'common.playing': 'Jugando',
+  // A notice with this button comes after a change to several games, and after the appearance was reset.
+  'undo.button': 'Deshacer',
+  'undo.keys': 'Deshacer el último cambio en varios juegos o el restablecimiento de la apariencia',
+  'undo.done': 'Cambio deshecho',
+  // Some of the games had been changed again in the meantime. {count} is how many were put back.
+  'undo.some': { one: '{count} juego está como antes. Los demás se han cambiado desde entonces.', many: '{count} de juegos están como antes. Los demás se han cambiado desde entonces.', other: '{count} juegos están como antes. Los demás se han cambiado desde entonces.' },
+  'undo.none': 'No se ha deshecho nada, porque todo se ha vuelto a cambiar desde entonces.',
+  'undo.hidden': { one: '{count} juego ocultado', many: '{count} de juegos ocultados', other: '{count} juegos ocultados' },
+  'undo.unhidden': { one: '{count} juego ya no está oculto', many: '{count} de juegos ya no están ocultos', other: '{count} juegos ya no están ocultos' },
+  'undo.favorite': { one: '{count} juego añadido a favoritos', many: '{count} de juegos añadidos a favoritos', other: '{count} juegos añadidos a favoritos' },
+  'undo.unfavorite': { one: '{count} juego quitado de favoritos', many: '{count} de juegos quitados de favoritos', other: '{count} juegos quitados de favoritos' },
+  'undo.status': { one: 'Estado de {count} juego cambiado', many: 'Estado de {count} de juegos cambiado', other: 'Estado de {count} juegos cambiado' },
+  // {name} is a collection.
+  'undo.added': { one: '{count} juego añadido a {name}', many: '{count} de juegos añadidos a {name}', other: '{count} juegos añadidos a {name}' },
+  'undo.removed': { one: '{count} juego quitado de {name}', many: '{count} de juegos quitados de {name}', other: '{count} juegos quitados de {name}' },
+  'undo.look': 'Apariencia restablecida',
+  // The theme the user makes. "Cards" are the boxes, buttons and menus on top of the background.
+  'settings.theme.custom': 'Personalizado',
+  'custom.title': 'Tus colores',
+  'custom.hint': 'Elige cuatro colores y Obsidian calculará los demás a partir de ellos.',
+  'custom.background': 'Fondo',
+  'custom.surface': 'Tarjetas',
+  'custom.text': 'Texto',
+  'custom.accent': 'Acento',
+  // For screen readers: the box where a colour is typed. {colour} is one of the four above.
+  'custom.hex': '{colour} como código de color, por ejemplo #AD77FF',
+  // {colours} is a list of the four above.
+  'custom.changed': 'Se muestra algo distinto para que el texto se pueda leer: {colours}',
+  'custom.noGlow': 'El resplandor ambiental está desactivado, porque con estos colores costaría leer el texto.',
+  'custom.sliders': 'Ajustar con controles deslizantes',
+  'custom.colour': 'Color',
+  'custom.h': 'Tono',
+  'custom.s': 'Saturación',
+  'custom.l': 'Luminosidad',
+  // A short text that holds the four colours, to send to someone else.
+  'custom.code': 'Código del tema',
+  'custom.copy': 'Copiar código',
+  'custom.copied': 'Código del tema copiado',
+  'custom.paste': 'Pega un código de tema',
+  'custom.use': 'Usar',
+  'custom.badCode': 'Eso no es un código de tema. Cópialo entero, desde OBS1 hasta el último color, e inténtalo de nuevo.',
   // The strip above the page when a new version of Obsidian has been downloaded. {version} is a number such as 1.2.3.
   'banner.label': 'Actualización de Obsidian',
   'banner.ready': 'Obsidian {version} está listo para instalarse.',

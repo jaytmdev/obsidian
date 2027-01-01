@@ -48,6 +48,8 @@ describe('a key press', () => {
     expect(matchShortcut(press('f'), true)).toBeNull()
     expect(matchShortcut(press('?', { shiftKey: true }), true)).toBeNull()
     expect(matchShortcut(ctrl('f'), true)).toBe('search')
+    // A text box takes back what was typed in it.
+    expect([matchShortcut(ctrl('z'), true), matchShortcut(ctrl('z'), false)]).toEqual([null, 'undo'])
     expect(matchShortcut(press('F1'), true)).toBe('help')
     expect(matchShortcut(press('F12'), true)).toBe('console')
   })

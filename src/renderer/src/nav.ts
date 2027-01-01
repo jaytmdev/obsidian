@@ -131,7 +131,7 @@ export function useDirectionalInput(
       if (el instanceof HTMLOptionElement) return // An open list, which has the focus on its choices.
       if (el instanceof HTMLTextAreaElement || (el instanceof HTMLSelectElement && el.matches(':open'))) return
       if (el instanceof HTMLInputElement && el.type === 'date') return // Up and down change the day, month or year.
-      if (el instanceof HTMLInputElement && el.type !== 'checkbox' && (dir === 'left' || dir === 'right')) return
+      if (el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'color' && (dir === 'left' || dir === 'right')) return
       e.preventDefault()
       moveFocus(dir)
     }

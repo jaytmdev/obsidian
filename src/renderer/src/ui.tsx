@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { Game } from '../../shared/types'
 import { t } from './i18n'
 import { artClass, seenArt } from './seen'
+import { showKeys } from './shortcuts'
 
 /** Runs an action and shows its error, if any, to the user. */
 export type Attempt = (action: () => Promise<unknown>) => Promise<boolean>
@@ -12,28 +13,50 @@ export const useAttempt = (): Attempt => useContext(AttemptContext)
 export const NoticeContext = createContext<(text: string) => void>(() => {})
 export const useNotice = (): ((text: string) => void) => useContext(NoticeContext)
 
+/** Says what was done and offers to take it back. `undo` does that, and returns what to say then. */
+export type UndoOffer = (text: string, undo: () => Promise<string>) => void
+export const UndoContext = createContext<UndoOffer>(() => {})
+export const useUndoOffer = (): UndoOffer => useContext(UndoContext)
+
 const NOTICE_MS = 5000
+/** Long enough to read it, think again and get there. */
+const UNDO_MS = 10_000
 
 /** Goes away by itself, but not while someone is pointing at it or has moved to it. */
-export function Notice({ text, onDone }: { text: string; onDone: () => void }): ReactNode {
+export function Notice({ text, onDone, onUndo }: { text: string; onDone: () => void; onUndo?: () => void }): ReactNode {
+  const undoable = !!onUndo
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const held = hovered || focused
+  /** Where the focus came from. It would be lost with the button that is pressed. */
+  const from = useRef<EventTarget | null>(null)
+  const leave = (then: () => void) => () => {
+    if (from.current instanceof HTMLElement && from.current.isConnected) from.current.focus()
+    then()
+  }
   useEffect(() => {
     if (held) return
-    const timer = setTimeout(onDone, NOTICE_MS)
+    const timer = setTimeout(onDone, undoable ? UNDO_MS : NOTICE_MS)
     return () => clearTimeout(timer)
-  }, [held, onDone])
+  }, [held, undoable, onDone])
   return (
     <div
       className="toast quiet"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={(e) => {
+        setFocused(true)
+        if (!e.currentTarget.contains(e.relatedTarget)) from.current = e.relatedTarget
+      }}
       onBlur={() => setFocused(false)}
     >
       <span>{text}</span>
-      <button className="btn small" onClick={onDone}>{t('app.dismiss')}</button>
+      {onUndo && (
+        <button className="btn small" aria-keyshortcuts="Control+Z" onClick={leave(onUndo)}>
+          {t('undo.button')}<kbd aria-hidden="true">{showKeys('Ctrl+Z')}</kbd>
+        </button>
+      )}
+      <button className="btn small" onClick={leave(onDone)}>{t('app.dismiss')}</button>
     </div>
   )
 }

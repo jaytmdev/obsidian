@@ -27,7 +27,7 @@ interface Entry extends Findable {
 
 /** In the order of the page. */
 const LIST = {
-  theme: { group: 'appearance', name: 'settings.theme', words: ['words.theme'], saves: ['theme'] },
+  theme: { group: 'appearance', name: 'settings.theme', words: ['words.theme'], saves: ['theme', 'customTheme'] },
   accent: { group: 'appearance', name: 'settings.accent', words: ['words.accent'], saves: ['accent'] },
   ambient: { group: 'appearance', name: 'settings.ambient', words: ['words.ambient'], saves: ['ambient'] },
   resetLook: { group: 'appearance', name: 'settings.resetLook', words: ['words.resetLook'] },

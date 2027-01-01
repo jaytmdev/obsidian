@@ -13,6 +13,47 @@ export const de: Locale = {
   'common.notInstalled': 'Nicht installiert',
   // On a button or cover of a game that is open.
   'common.playing': 'Läuft',
+  // A notice with this button comes after a change to several games, and after the appearance was reset.
+  'undo.button': 'Rückgängig',
+  'undo.keys': 'Letzte Änderung an mehreren Spielen oder das Zurücksetzen der Darstellung rückgängig machen',
+  'undo.done': 'Rückgängig gemacht',
+  // Some of the games had been changed again in the meantime. {count} is how many were put back.
+  'undo.some': { one: '{count} Spiel ist wieder wie vorher. Die anderen wurden inzwischen geändert.', other: '{count} Spiele sind wieder wie vorher. Die anderen wurden inzwischen geändert.' },
+  'undo.none': 'Nichts wurde rückgängig gemacht, da inzwischen alles erneut geändert wurde.',
+  'undo.hidden': { one: '{count} Spiel ausgeblendet', other: '{count} Spiele ausgeblendet' },
+  'undo.unhidden': { one: '{count} Spiel wieder eingeblendet', other: '{count} Spiele wieder eingeblendet' },
+  'undo.favorite': { one: '{count} Spiel zu Favoriten hinzugefügt', other: '{count} Spiele zu Favoriten hinzugefügt' },
+  'undo.unfavorite': { one: '{count} Spiel aus Favoriten entfernt', other: '{count} Spiele aus Favoriten entfernt' },
+  'undo.status': { one: 'Spielstatus von {count} Spiel geändert', other: 'Spielstatus von {count} Spielen geändert' },
+  // {name} is a collection.
+  'undo.added': { one: '{count} Spiel zu {name} hinzugefügt', other: '{count} Spiele zu {name} hinzugefügt' },
+  'undo.removed': { one: '{count} Spiel aus {name} entfernt', other: '{count} Spiele aus {name} entfernt' },
+  'undo.look': 'Darstellung zurückgesetzt',
+  // The theme the user makes. "Cards" are the boxes, buttons and menus on top of the background.
+  'settings.theme.custom': 'Eigenes Design',
+  'custom.title': 'Deine Farben',
+  'custom.hint': 'Wähle vier Farben, und Obsidian leitet die übrigen daraus ab.',
+  'custom.background': 'Hintergrund',
+  'custom.surface': 'Karten',
+  'custom.text': 'Text',
+  'custom.accent': 'Akzent',
+  // For screen readers: the box where a colour is typed. {colour} is one of the four above.
+  'custom.hex': '{colour} als Farbcode, zum Beispiel #AD77FF',
+  // {colours} is a list of the four above.
+  'custom.changed': 'Etwas anders dargestellt, damit Text lesbar bleibt: {colours}',
+  'custom.noGlow': 'Das Umgebungslicht ist aus, da Text darin mit diesen Farben schwer zu lesen wäre.',
+  'custom.sliders': 'Mit Reglern fein einstellen',
+  'custom.colour': 'Farbe',
+  'custom.h': 'Farbton',
+  'custom.s': 'Sättigung',
+  'custom.l': 'Helligkeit',
+  // A short text that holds the four colours, to send to someone else.
+  'custom.code': 'Design-Code',
+  'custom.copy': 'Code kopieren',
+  'custom.copied': 'Design-Code kopiert',
+  'custom.paste': 'Design-Code einfügen',
+  'custom.use': 'Verwenden',
+  'custom.badCode': 'Das ist kein Design-Code. Kopiere ihn vollständig, von OBS1 bis zur letzten Farbe, und versuche es noch einmal.',
   // The strip above the page when a new version of Obsidian has been downloaded. {version} is a number such as 1.2.3.
   'banner.label': 'Obsidian-Update',
   'banner.ready': 'Obsidian {version} kann installiert werden.',

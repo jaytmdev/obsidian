@@ -44,7 +44,7 @@ export function Welcome({ state, onClose, onAccounts, onImport }: Props): ReactN
       {step === 0 && (
         <>
           <LanguageChoice state={state} set={set} />
-          <ThemeChoice theme={settings.theme} set={set} />
+          <ThemeChoice theme={settings.theme} set={set} builtIn />
         </>
       )}
       {step === 1 && (
