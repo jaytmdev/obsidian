@@ -98,6 +98,7 @@ export const ptBR: Locale = {
   'library.quickLaunch': 'Início rápido',
   'library.store': 'Loja',
   'library.allStores': 'Todas as lojas',
+  'library.exclude': 'Excluir correspondências',
   'library.searchHelp': 'Escolha um filtro para a busca. Edite valores, combine filtros ou use o sinal de menos para excluir resultados. Salve a busca como prateleira.',
   'library.moreFilters': 'Mais filtros',
   'library.installed': 'Instalados',

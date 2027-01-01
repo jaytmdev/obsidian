@@ -97,6 +97,7 @@ export const de: Locale = {
   'library.quickLaunch': 'Schnellstart',
   'library.store': 'Shop',
   'library.allStores': 'Alle Shops',
+  'library.exclude': 'Treffer ausschließen',
   'library.searchHelp': 'Wähle einen Filter für die Suche. Ändere Werte, kombiniere Filter oder setze ein Minuszeichen davor, um Treffer auszuschließen. Speichere die Suche als Regal.',
   'library.moreFilters': 'Weitere Filter',
   'library.installed': 'Installiert',

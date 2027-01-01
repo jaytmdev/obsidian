@@ -100,6 +100,7 @@ export const fr: Locale = {
   'library.quickLaunch': 'Lancement rapide',
   'library.store': 'Boutique',
   'library.allStores': 'Toutes les boutiques',
+  'library.exclude': 'Exclure les résultats correspondants',
   'library.searchHelp': 'Choisissez un filtre à ajouter à la recherche. Modifiez les valeurs, combinez les filtres ou ajoutez un signe moins devant un filtre pour l’exclure. Enregistrez la recherche comme étagère.',
   'library.moreFilters': 'Autres filtres',
   'library.installed': 'Installation',

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
 import { t } from './i18n'
 import { Dialog } from './ui'
@@ -18,11 +18,21 @@ export function SearchTools({ query, apply, close }: {
   apply: (value: string, start: number, end: number) => void
   close: () => void
 }): ReactNode {
+  const [exclude, setExclude] = useState(false)
   return (
     <Dialog title={t('library.moreFilters')} onClose={close} className="search-tools">
+      <div className="row">
+        <h2 className="grow">{t('library.moreFilters')}</h2>
+        <button type="button" className="btn" onClick={close}>{t('common.close')}</button>
+      </div>
       <p>{t('library.searchHelp')}</p>
+      <label className="check">
+        <input type="checkbox" checked={exclude} onChange={e => setExclude(e.target.checked)} />
+        {t('library.exclude')}
+      </label>
       <div className="search-examples">
-        {examples.map(([label, token]) => {
+        {examples.map(([label, example]) => {
+          const token = exclude ? '-' + example : example
           const value = [query.trim(), token].filter(Boolean).join(' ')
           const quote = value.indexOf('"', value.length - token.length)
           return (
