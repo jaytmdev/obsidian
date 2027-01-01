@@ -280,7 +280,7 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
   const locked = (id: string): boolean => isLocked(id, state, tasks)
   return (
     <div
-      className="page hub" data-dragging={dragging || undefined}
+      className="page hub mod-library" data-dragging={dragging || undefined}
       onDragOver={(e) => {
         if (!hasFiles(e)) return
         e.preventDefault()
@@ -293,7 +293,6 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
         <button className="btn" disabled={checking || !lists?.length} onClick={() => void check(lists ?? [])}>{checking ? t('modHub.checking') : t('modHub.check')}</button>
         <button className="btn primary" onClick={() => void pick()}><Icon name="add" />{t('modHub.add')}</button>
       </PageHeader>
-      <p className="hint">{t('modHub.drop')} {t('mods.risk')}</p>
       {problem && <p className="warn" role="alert">{problem}</p>}
       {told && <p className="warn" role="status">{told}</p>}
       {unasked && <p className="hint" role="status">{t('modHub.unasked', { error: unasked })}</p>}
@@ -301,9 +300,9 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
         <Segmented<ModShow | 'browse'>
           label={t('modHub.show')}
           choices={[
-            { id: 'all', name: t(SHOW_TEXTS.all), count: formatNumber(counts.all) },
-            { id: 'browse', name: t('add.browse') },
-            { id: 'updates', name: t(SHOW_TEXTS.updates), count: formatNumber(counts.updates) },
+            { id: 'all', name: <><Icon name="mods" />{t(SHOW_TEXTS.all)}</>, count: formatNumber(counts.all) },
+            { id: 'browse', name: <><Icon name="search" />{t('add.browse')}</> },
+            { id: 'updates', name: <><Icon name="update" />{t(SHOW_TEXTS.updates)}</>, count: formatNumber(counts.updates) },
             { id: 'off', name: t(SHOW_TEXTS.off), count: formatNumber(counts.off) },
             ...(counts.attention || show === 'attention' ? [{ id: 'attention' as const, name: t(SHOW_TEXTS.attention), count: formatNumber(counts.attention) }] : [])
           ]}
@@ -317,6 +316,7 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
           />
         )}
       </div>
+      <p className="hint mod-guidance"><strong>{t('modHub.drop')}</strong> {t('mods.risk')}</p>
       {show === 'all' && lists && !lists.length && <EmptyState icon={<Icon name="mods" />}>{t('modHub.none')}</EmptyState>}
       {show !== 'browse' && lists && (lists.length > 0 || show !== 'all') && !shown.length && <p className="hint" role="status">{t('modHub.noMatch')}</p>}
       {shown.map((list) => (

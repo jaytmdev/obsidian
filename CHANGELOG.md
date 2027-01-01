@@ -8,6 +8,11 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- Game pages show the name alongside custom logos, with larger Play and Stop buttons on wide screens and icons for stats and tabs.
+- The launcher tracking tip now lines up with the session panel.
+- Wide Settings windows fit more theme previews in a row and highlight the setting you are using.
+- Mods now puts its navigation and search above the installation advice.
+
 - Play and Stop now share the same spot on the game page.
 - Games without a banner have a shorter header and a shortcut to choose artwork.
 - Playtime and other stats are easier to read. When a description is missing, About shows game details and shortcuts to edit them or open the folder.

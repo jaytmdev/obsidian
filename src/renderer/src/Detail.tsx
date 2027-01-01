@@ -9,7 +9,7 @@ import { Collections } from './Collections'
 import { StopButton, useStopGame } from './StopGame'
 import './detail.css'
 import { EditDetails } from './EditDetails'
-import { Icon } from './Icon'
+import { Icon, type IconName } from './Icon'
 import { GameOptions } from './GameOptions'
 import { formatNumber, perLanguage, storeName, t, type Key } from './i18n'
 import { InstallDialog } from './InstallDialog'
@@ -85,6 +85,10 @@ export function formatReleased(time: number | undefined, byUser = false): string
   if (time === undefined || !Number.isFinite(time) || (time === 0 && !byUser)) return null
   return releaseDate().format(time)
 }
+
+const TAB_ICONS = {
+  overview: 'home', achievements: 'trophy', mods: 'mods', saves: 'folder', manage: 'settings'
+} as const satisfies Record<GameTab, IconName>
 
 const TAB_NAMES = {
   overview: 'game.overview', achievements: 'achievements.title', mods: 'mods.title', saves: 'saves.title', manage: 'game.manage'
@@ -201,7 +205,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             <h1 className={logo ? 'has-logo' : ''}>
               {logo ? <img src={logo} alt={game.title} onError={() => setBrokenLogo(logo)} /> : game.title}
             </h1>
-            <p className="hero-meta">{meta.map((part) => <span key={String(part)}>{part}</span>)}</p>
+            <p className="hero-meta">{logo && <strong>{game.title}</strong>}{meta.map((part) => <span key={String(part)}>{part}</span>)}</p>
             <div className="actions">
               {running && <StopButton game={game} stopper={stopper} main takesFocus />}
               {primary !== 'none' && !running && (
@@ -224,14 +228,14 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       {stopper.dialogs}
       {running && <PlayingStatus game={game} state={state} variant="page" stopInHero />}
       {running === 'running' && game.store === 'manual' && !game.options.gameExe && /launcher/i.test((game.exe ?? '').split(/[\\/]/).at(-1)!) && (
-        <div className="row wrap">
+        <div className="row wrap tracking-hint">
           <p className="hint grow">{t('manage.launcherCounts')}</p>
           <button className="btn small" onClick={chooseCounted}>{t('manage.chooseCounted')}</button>
         </div>
       )}
       <dl className="stat-strip">
-        {running !== 'running' && <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>}
-        <div><dt>{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
+        {running !== 'running' && <div><dt><Icon name="clock" />{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>}
+        <div><dt><Icon name="stats" />{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
         {achievements && (
           <div className="with-ring">
             <dt>{t('achievements.title')}</dt>
@@ -239,7 +243,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             <dd><Ring percent={share(achievements.unlocked, achievements.total)} /></dd>
           </div>
         )}
-        <div><dt>{t('game.size')}</dt><dd>{game.installed ? formatSize(game.sizeBytes || undefined) : t('common.notInstalled')}</dd></div>
+        <div><dt><Icon name="storage" />{t('game.size')}</dt><dd>{game.installed ? formatSize(game.sizeBytes || undefined) : t('common.notInstalled')}</dd></div>
       </dl>
 
       {game.missing && (
@@ -262,7 +266,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       <Tabs
         of="game" label={t('game.parts')} current={tab} onChoose={show}
         tabs={tabs.map((id) => ({
-          id, name: t(TAB_NAMES[id]),
+          id, name: <><Icon name={TAB_ICONS[id]} />{t(TAB_NAMES[id])}</>,
           count: id === 'achievements' && achievements ? `${formatNumber(achievements.unlocked)}/${formatNumber(achievements.total)}`
             : id === 'mods' && mods ? formatNumber(mods) : undefined
         }))}
