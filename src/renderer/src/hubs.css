@@ -1,0 +1,25 @@
+/* The pages about all games at once: trophies, mods and the check-up. What they share with other pages is in kit.css. */
+.hub { grid-template-columns: minmax(0, 1fr); }
+.hub-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.hub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hub-bar input[type='search'] { flex: 1 1 200px; }
+
+.trophy-totals { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px 24px; }
+.trophy-totals > svg { width: 52px; height: 52px; color: var(--accent); stroke-width: 1.4; }
+.trophy-totals > :is(progress, p) { grid-column: 1 / -1; }
+/* A count, not a job under way, so it stands still. */
+.hub progress { width: 100%; }
+.hub progress::-webkit-progress-value { background: var(--accent); animation: none; }
+.trophies .link, .trophy-near .link { max-width: 100%; }
+.trophy-near { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+.trophy-near .card { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px; }
+.trophy-near .link { font-weight: 600; }
+.trophy-games { display: grid; gap: 6px; }
+.trophy-game { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 14px; width: 100%; padding: 8px 14px 8px 8px; border: 1px solid transparent; border-radius: var(--r-l); background: var(--raised); text-align: left; }
+.trophy-game:hover { border-color: var(--soft); }
+.trophy-game .thumb { width: 40px; height: 54px; padding: 0; border-radius: var(--r-s); object-fit: cover; }
+.trophy-game-text { display: grid; min-width: 0; }
+.trophy-count { color: var(--soft); font-variant-numeric: tabular-nums; }
+/* The ring shows the same, and this is for those who can't see it. */
+.trophy-game progress { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (forced-colors: active) { .trophy-game { border-color: ButtonText; } }

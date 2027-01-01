@@ -9,6 +9,28 @@ export const de: Locale = {
   'window.maximize': 'Maximieren',
   'window.restore': 'Wiederherstellen',
   'common.tryAgain': 'Erneut versuchen',
+  // The Trophies page: the achievements of all games together.
+  'nav.trophies': 'Trophäen',
+  'words.trophies': 'Erfolge Abschluss freigeschaltet Prozent',
+  'trophies.about': 'Was du in all deinen Spielen freigeschaltet hast, so wie Obsidian es zuletzt gesehen hat.',
+  'trophies.none': 'Noch nichts hier. Spiele ein Spiel von Steam, GOG oder Epic oder öffne seine Seite, dann werden seine Erfolge hier festgehalten.',
+  'trophies.readFailed': 'Deine Erfolge konnten nicht gelesen werden.',
+  'trophies.gamesCompleted': 'Abgeschlossene Spiele',
+  'trophies.gamesStarted': 'Spiele mit Erfolgen',
+  // Shown when games that were removed from the library are part of the totals.
+  'trophies.alsoGone': 'Hier zählen auch Spiele mit, die gerade nicht in deiner Bibliothek sind.',
+  'trophies.latest': 'Zuletzt freigeschaltet',
+  'trophies.closest': 'Am nächsten am Abschluss',
+  // Achievements that are still locked in a game.
+  'trophies.left': { one: 'Noch {count}', other: 'Noch {count}' },
+  'trophies.games': 'Spiel für Spiel',
+  'trophies.show': 'Angezeigte Spiele',
+  'trophies.all': 'Alle',
+  'trophies.inProgress': 'Angefangen',
+  'trophies.completed': 'Abgeschlossen',
+  'trophies.untouched': 'Nichts freigeschaltet',
+  'trophies.sortRecent': 'Letzter Erfolg',
+  'trophies.sortUnlocked': 'Meiste Erfolge',
   'common.optional': 'Optional',
   'common.notInstalled': 'Nicht installiert',
   // On a button or cover of a game that is open.

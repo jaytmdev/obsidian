@@ -14,6 +14,28 @@ export const en = {
   'window.maximize': 'Maximize',
   'window.restore': 'Restore',
   'common.tryAgain': 'Try again',
+  // The Trophies page: the achievements of all games together.
+  'nav.trophies': 'Trophies',
+  'words.trophies': 'achievements completion unlocked percent',
+  'trophies.about': 'What you have unlocked in all your games, as Obsidian last saw it.',
+  'trophies.none': 'Nothing here yet. Play a Steam, GOG or Epic game, or open its page, and its achievements are kept here.',
+  'trophies.readFailed': 'Your achievements could not be read.',
+  'trophies.gamesCompleted': 'Games completed',
+  'trophies.gamesStarted': 'Games with something unlocked',
+  // Shown when games that were removed from the library are part of the totals.
+  'trophies.alsoGone': 'This also counts games that are not in your library now.',
+  'trophies.latest': 'Recently unlocked',
+  'trophies.closest': 'Closest to completion',
+  // Achievements that are still locked in a game.
+  'trophies.left': { one: '{count} to go', other: '{count} to go' },
+  'trophies.games': 'Game by game',
+  'trophies.show': 'Games to show',
+  'trophies.all': 'All',
+  'trophies.inProgress': 'In progress',
+  'trophies.completed': 'Completed',
+  'trophies.untouched': 'Nothing unlocked',
+  'trophies.sortRecent': 'Latest unlock',
+  'trophies.sortUnlocked': 'Most unlocked',
   'common.optional': 'Optional',
   'common.notInstalled': 'Not installed',
   // On a button or cover of a game that is open.

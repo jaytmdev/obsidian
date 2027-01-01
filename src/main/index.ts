@@ -27,6 +27,8 @@ import {
 import { StoreAccounts } from './accounts'
 import { trackAchievements } from './achievements'
 import { AchievementCache } from './achievements/cache'
+import { AchievementFill } from './achievements/fill'
+import { trophyOverview } from './achievements/overview'
 import { Activity } from './activity'
 import { recordChange, takeBack, type BulkChange } from './bulk-undo'
 import { Covers, IMAGE_TYPES } from './covers'
@@ -94,6 +96,8 @@ let playLater: string | null = null
 /** How often to look for updates while Obsidian stays open, counted in tries of half an hour each. */
 const TRY_REFRESH_MS = 30 * 60_000
 const TRIES_PER_REFRESH = 12
+/** Once the start is over, when the PC has less to do. */
+const TROPHIES_AFTER_MS = 20_000
 
 /** For work nobody is waiting for. */
 const background = (work: Promise<unknown>): void =>
@@ -416,6 +420,7 @@ async function start(): Promise<void> {
       setImmediate(() => { // After onEnd, which may still need the game's files.
         void holdDownloads()
         tasks.wake()
+        if (scannedOnce) background(trophyFill.go()) // It stopped for the game.
       })
     },
     installPaths: () =>
@@ -479,6 +484,11 @@ async function start(): Promise<void> {
     tell,
     visible: () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized(),
     send: (change) => send('achievements', change)
+  })
+  const trophyFill = new AchievementFill({
+    games: () => library.games(),
+    busy: () => closing || Object.keys(sessions.state()).length > 0,
+    read: (game) => achievements.renew(game)
   })
   /** Games whose last update failed. Obsidian doesn't try those again by itself. */
   const failedUpdates = new Set<string>()
@@ -977,6 +987,10 @@ async function start(): Promise<void> {
   })
   handle('clearHistory', () => history.clear())
   handle('getAchievements', (id: string) => achievements.get(library.get(id)))
+  handle('getTrophies', async () => {
+    background(trophyFill.go())
+    return trophyOverview(await achievementCache.all(), new Set(library.games().filter((g) => g.hidden).map((g) => g.id)))
+  })
   handle('createShortcut', (id: string) => createShortcut(library.get(id)))
   handle('pick', async (kind: 'exe' | 'program' | 'image' | 'folder') => {
     const result = await dialog.showOpenDialog(window!, {
@@ -1388,6 +1402,7 @@ async function start(): Promise<void> {
   updater.watch()
   void firstScan.then(() => {
     setInterval(() => background(lookAndUpdate()), 30_000)
+    setTimeout(() => background(trophyFill.go()), TROPHIES_AFTER_MS)
   })
 }
 

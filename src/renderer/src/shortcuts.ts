@@ -5,7 +5,7 @@ import { t, type Key, type NamesIn } from './i18n'
 export type PlainKey = { [K in Key]: [NamesIn<K>] extends [never] ? K : never }[Key]
 
 /** The pages in the order of the sidebar. Ctrl and a digit open them, so a new page only has to be added here. */
-export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'accounts', 'settings'] as const
+export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'trophies', 'accounts', 'settings'] as const
 export type PageId = (typeof PAGES)[number]
 
 export type ShortcutId =

@@ -333,6 +333,22 @@ export interface GameAchievements {
   achievements: Achievement[]
 }
 
+/** How far along one game is, for a page about all of them. */
+export interface TrophyGame {
+  gameId: string
+  unlocked: number
+  total: number
+  /** When the newest was unlocked, where the store says. */
+  lastAt?: number
+}
+
+/** Everything unlocked, as the lists kept on this PC have it. */
+export interface TrophyOverview {
+  games: TrophyGame[]
+  /** The newest first. Only those with a date. */
+  recent: { gameId: string; achievement: Achievement }[]
+}
+
 /** A game's achievements were read again and have changed. */
 export interface AchievementsChange {
   gameId: string
@@ -606,4 +622,6 @@ export interface ObsidianApi extends ModsApi {
   /** What the game's store says there is to unlock in it, as last read. Null when that was never known. */
   getAchievements(id: string): Promise<GameAchievements | null>
   onAchievements(cb: (change: AchievementsChange) => void): () => void
+  /** All of it at once from what is kept on this PC, without asking any store. */
+  getTrophies(): Promise<TrophyOverview>
 }

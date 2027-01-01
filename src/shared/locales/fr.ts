@@ -12,6 +12,28 @@ export const fr: Locale = {
   'window.maximize': 'Agrandir',
   'window.restore': 'Restaurer',
   'common.tryAgain': 'Réessayer',
+  // The Trophies page: the achievements of all games together.
+  'nav.trophies': 'Trophées',
+  'words.trophies': 'succès complété débloqués pourcentage',
+  'trophies.about': 'Ce que vous avez débloqué dans tous vos jeux, tel qu’Obsidian l’a vu la dernière fois.',
+  'trophies.none': 'Rien ici pour l’instant. Jouez à un jeu Steam, GOG ou Epic, ou ouvrez sa page, et ses succès seront conservés ici.',
+  'trophies.readFailed': 'Impossible de lire vos succès.',
+  'trophies.gamesCompleted': 'Jeux terminés à 100\u00a0%',
+  'trophies.gamesStarted': 'Jeux avec au moins un succès',
+  // Shown when games that were removed from the library are part of the totals.
+  'trophies.alsoGone': 'Ce total compte aussi des jeux absents de votre bibliothèque en ce moment.',
+  'trophies.latest': 'Débloqués récemment',
+  'trophies.closest': 'Les plus près des 100\u00a0%',
+  // Achievements that are still locked in a game.
+  'trophies.left': { one: 'Plus que {count}', many: 'Plus que {count}', other: 'Plus que {count}' },
+  'trophies.games': 'Jeu par jeu',
+  'trophies.show': 'Jeux à afficher',
+  'trophies.all': 'Tous',
+  'trophies.inProgress': 'En cours',
+  'trophies.completed': 'Terminés',
+  'trophies.untouched': 'Rien de débloqué',
+  'trophies.sortRecent': 'Dernier succès',
+  'trophies.sortUnlocked': 'Plus de succès',
   'common.optional': 'Facultatif',
   'common.notInstalled': 'Non installé',
   // On a button or cover of a game that is open.

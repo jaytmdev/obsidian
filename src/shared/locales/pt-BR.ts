@@ -9,6 +9,28 @@ export const ptBR: Locale = {
   'window.maximize': 'Maximizar',
   'window.restore': 'Restaurar',
   'common.tryAgain': 'Tentar de novo',
+  // The Trophies page: the achievements of all games together.
+  'nav.trophies': 'Troféus',
+  'words.trophies': 'conquistas conclusão desbloqueadas porcentagem',
+  'trophies.about': 'O que você desbloqueou em todos os seus jogos, como o Obsidian viu pela última vez.',
+  'trophies.none': 'Nada aqui ainda. Jogue um jogo da Steam, GOG ou Epic, ou abra a página dele, e as conquistas ficam guardadas aqui.',
+  'trophies.readFailed': 'Não foi possível ler suas conquistas.',
+  'trophies.gamesCompleted': 'Jogos concluídos',
+  'trophies.gamesStarted': 'Jogos com alguma conquista',
+  // Shown when games that were removed from the library are part of the totals.
+  'trophies.alsoGone': 'Isto também conta jogos que não estão na sua biblioteca agora.',
+  'trophies.latest': 'Desbloqueadas recentemente',
+  'trophies.closest': 'Mais perto de concluir',
+  // Achievements that are still locked in a game.
+  'trophies.left': { one: 'Falta {count}', many: 'Faltam {count}', other: 'Faltam {count}' },
+  'trophies.games': 'Jogo por jogo',
+  'trophies.show': 'Jogos a mostrar',
+  'trophies.all': 'Todos',
+  'trophies.inProgress': 'Em andamento',
+  'trophies.completed': 'Concluídos',
+  'trophies.untouched': 'Nada desbloqueado',
+  'trophies.sortRecent': 'Última conquista',
+  'trophies.sortUnlocked': 'Mais conquistas',
   'common.optional': 'Opcional',
   'common.notInstalled': 'Não instalado',
   // On a button or cover of a game that is open.

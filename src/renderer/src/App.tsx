@@ -1,4 +1,4 @@
-import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
+import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
@@ -32,6 +32,7 @@ import { isTyping, matchShortcut, mayRun, PAGES, type Covering, type PageId, typ
 import { StatsPage } from './StatsPage'
 import { setPlayed } from './played'
 import { TitleBar } from './TitleBar'
+import { TrophiesPage } from './TrophiesPage'
 import { UpdateBanner } from './UpdateBanner'
 import { bannerVersion, restartBlock, versionNews } from './update-notice'
 import { AttemptContext, Confirm, errorText, Notice, NoticeContext, UndoContext, type Attempt, type UndoOffer } from './ui'
@@ -433,6 +434,7 @@ export function App(): ReactNode {
             {nav('downloads', <Icon name="downloads" />, t('nav.downloads'), pending)}
             {nav('storage', <HardDrive />, t('nav.storage'))}
             {nav('stats', <ChartColumn />, t('nav.stats'))}
+            {nav('trophies', <Trophy />, t('nav.trophies'))}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
             <div className="nav-sep" />
@@ -466,6 +468,8 @@ export function App(): ReactNode {
             <StoragePage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'stats' ? (
             <StatsPage state={state} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'trophies' ? (
+            <TrophiesPage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
           ) : consoleView === 'open' ? (
