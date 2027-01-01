@@ -11,7 +11,7 @@
 .install .steps input { width: 16px; flex: none; }
 
 /* One row for each mod, whose box is drawn as a switch. */
-.mods { display: grid; width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding: 0; list-style: none; }
+.mods, .card > .mods { display: grid; width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding: 0; list-style: none; }
 .mods li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px var(--pad); }
 .mods li:nth-child(odd) { background: var(--tone); }
 .mods .check { flex: 1 1 240px; min-width: 0; gap: 16px; overflow-wrap: anywhere; font-weight: 600; cursor: pointer; }
