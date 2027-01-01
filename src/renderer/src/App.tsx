@@ -1,4 +1,4 @@
-import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
@@ -18,6 +18,7 @@ import { setLanguage, t } from './i18n'
 import { KeysDialog } from './KeysDialog'
 import { NameShelf } from './LibraryDialogs'
 import { LibraryPage, type Place } from './LibraryPage'
+import { Logo } from './Logo'
 import { Menu, menuSpot } from './Menu'
 import { openMenu, topDialog, useDirectionalInput, type PageAction } from './nav'
 import { PadHints } from './PadHints'
@@ -391,7 +392,7 @@ export function App(): ReactNode {
     }
     return (
       <div key={`c:${name}`} className="shelf" onContextMenu={options}>
-        {shelf(`c:${name}`, <Tag />, name)}
+        {shelf(`c:${name}`, <Icon name="tag" />, name)}
         <button className="shelf-more" aria-haspopup="menu" aria-label={t('collection.options', { name })} onClick={options}><Ellipsis /></button>
       </div>
     )
@@ -404,7 +405,7 @@ export function App(): ReactNode {
     }
     return (
       <div key={`s:${id}`} className="shelf" onContextMenu={options}>
-        {shelf(`s:${id}`, <ListFilter />, name)}
+        {shelf(`s:${id}`, <Icon name="filter" />, name)}
         <button className="shelf-more" aria-haspopup="menu" aria-label={t('collection.options', { name })} onClick={options}><Ellipsis /></button>
       </div>
     )
@@ -416,8 +417,8 @@ export function App(): ReactNode {
       <div className="shell" data-big={big || undefined}>
         {!big && <TitleBar />}
         <aside className="side">
-          {big && <button className="nav big-exit" onClick={toggleBig}><Minimize /><span>{t('big.exit')}</span></button>}
-          <Icon name="logo" className="brand" label="Obsidian" />
+          {big && <button className="nav big-exit" onClick={toggleBig}><Icon name="windowed" /><span>{t('big.exit')}</span></button>}
+          <Logo label="Obsidian" />
           <small className="nav-label">{t('nav.library')}</small>
           <nav aria-label={t('nav.library')}>
             {shelf('all', <Icon name="library" />, t('nav.allGames'))}
@@ -425,23 +426,23 @@ export function App(): ReactNode {
             {collections.map(collectionShelf)}
             {savedFilters.map(smartShelf)}
             {(filter.shelf === 'hidden' || state.games.some((g) => g.hidden)) &&
-              shelf('hidden', filter.shelf === 'hidden' ? <Eye /> : <EyeOff />, t('nav.hidden'))}
+              shelf('hidden', filter.shelf === 'hidden' ? <Icon name="visible" /> : <Icon name="hidden" />, t('nav.hidden'))}
           </nav>
           <small className="nav-label">{t('nav.manage')}</small>
           <nav aria-label={t('nav.manage')} className="side-end">
             {nav('shops', <Icon name="store" />, t('nav.shops'))}
             {nav('downloads', <Icon name="downloads" />, t('nav.downloads'), pending)}
-            {nav('storage', <HardDrive />, t('nav.storage'))}
-            {nav('stats', <ChartColumn />, t('nav.stats'))}
+            {nav('storage', <Icon name="storage" />, t('nav.storage'))}
+            {nav('stats', <Icon name="stats" />, t('nav.stats'))}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
             <div className="nav-sep" />
             <button className="nav" onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
-            <button className="nav" onClick={() => setOverlay('import')}><Icon name="downloads" /><span>{t('import.title')}</span></button>
+            <button className="nav" onClick={() => setOverlay('import')}><Icon name="import" /><span>{t('import.title')}</span></button>
             <button className="nav" disabled={state.scanning} onClick={() => void attempt(() => window.obsidian.refresh())}>
               <Icon name="refresh" className={state.scanning ? 'spin' : ''} /><span>{state.scanning ? t('nav.refreshing') : t('nav.refresh')}</span>
             </button>
-            {!big && <button className="nav" onClick={toggleBig}><Maximize /><span>{t('big.enter')}</span></button>}
+            {!big && <button className="nav" onClick={toggleBig}><Icon name="fullscreen" /><span>{t('big.enter')}</span></button>}
           </nav>
         </aside>
 

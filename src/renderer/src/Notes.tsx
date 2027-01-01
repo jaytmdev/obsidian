@@ -1,7 +1,7 @@
-import { Star } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NOTES_MAX } from '../../shared/details'
 import type { Game } from '../../shared/types'
+import { Icon } from './Icon'
 import { formatNumber, t } from './i18n'
 import { useAttempt } from './ui'
 
@@ -103,7 +103,7 @@ export function Rating({ value, onChange }: { value: number; onChange: (rating: 
       {[1, 2, 3, 4, 5].map((n) => (
         <label key={n} className={n <= value ? 'lit' : ''} title={t('rating.stars', { count: n })}>
           <input type="radio" name="rating" aria-label={t('rating.stars', { count: n })} checked={value === n} onChange={() => onChange(n)} />
-          <Star fill={n <= value ? 'currentColor' : 'none'} />
+          <Icon name="favorite" className={n <= value ? '' : 'off'} />
         </label>
       ))}
       <label className="none">

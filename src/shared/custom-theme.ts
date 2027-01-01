@@ -100,21 +100,19 @@ export function fromHsl({ h, s, l }: Hsl): string {
   return toHex([part(0), part(8), part(4)])
 }
 
-/** The hue the icons are drawn in, which is that of Obsidian's own accent. */
-const ICON_HUE = 264
-/** Below this an accent has no colour to speak of, and the icons go grey with it. */
-const GREY = 12
-
 export interface CustomTheme {
   /** Every colour a theme in style.css sets, by the same names. */
   tokens: Record<string, string>
   light: boolean
-  greyIcons: boolean
   /** Text stays readable in the accent's glow and over the picture behind a game. Otherwise both are left out. */
   glow: boolean
   /** The chosen colours that are shown a little differently, so that text can be read. */
   changed: ColourKey[]
 }
+
+/** What an icon needs to stand out, and how far one of its facets goes towards the ground at most, in percent. */
+const SEEN = 3
+const ICON_CUT = { dark: 30, light: 14 }
 
 /** How strong .backdrop in style.css is, and the glow behind the page, each where it is strongest. */
 const WASH = { dark: 0.12, light: 0.08 }
@@ -150,16 +148,16 @@ export function deriveTheme(colours: CustomColours): CustomTheme {
   const bad = ink(light ? '#a92a17' : '#ff8f7d', tinted)
   const onAccent = [light ? WHITE : '#10121a', light ? '#10121a' : WHITE, BLACK].find((c) => readable(c, [accent])) ?? WHITE
 
-  const { h, s } = toHsl(accent)
-  const turn = (h - ICON_HUE + 540) % 360 - 180
+  let cut: number = light ? ICON_CUT.light : ICON_CUT.dark
+  while (cut > 0 && ![...grounds, mix(side, accent, TINT)].every((ground) => contrast(mix(accent, away, cut / 100), ground) >= SEEN)) cut--
+
   const shown: CustomColours = { background: bg, surface: raised, text, accent }
   return {
     tokens: {
       '--bg': bg, '--side': side, '--raised': raised, '--line': mix(raised, text, 0.18), '--text': text, '--soft': soft,
-      '--accent': accent, '--on-accent': onAccent, '--bad': bad, '--icon-hue': `${turn}deg`
+      '--accent': accent, '--on-accent': onAccent, '--bad': bad, '--icon-cut': `${cut}%`
     },
     light,
-    greyIcons: s < GREY,
     glow: [text, soft, bad].every((c) => readable(c, [washed, glowing])) && readable(accent, [washed]),
     changed: COLOUR_KEYS.filter((key) => shown[key] !== colours[key].toLowerCase())
   }

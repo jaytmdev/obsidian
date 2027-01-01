@@ -1,11 +1,12 @@
 /** Theme and language, which both Settings and the welcome ask for. */
 import type { ReactNode } from 'react'
 import { LANGUAGES } from '../../shared/languages'
-import { Check, RotateCcw } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { deriveTheme, FIRST_COLOURS } from '../../shared/custom-theme'
 import { compare, revert } from '../../shared/undo'
 import { accents, coloursOf, customStyle, LOOK_KEYS, lookOf, PLAIN_LOOK } from './appearance'
 import { CustomTheme, useCustomColours } from './CustomTheme'
+import { Icon } from './Icon'
 import { ThemeArt } from './ThemeArt'
 import { ACCENTS, THEMES, type AppState, type Settings } from '../../shared/types'
 import { matchLanguage, t } from './i18n'
@@ -75,7 +76,7 @@ export function AccentChoice({ settings, set }: { settings: Settings; set: (patc
       <Switch id="ambient" disabled={noGlow} on={!noGlow && settings.ambient !== false} onChange={ambient => set({ ambient })} />
       <div className="setting-buttons">
         <button className="btn small" data-setting="resetLook" onClick={() => void reset()}>
-          <RotateCcw aria-hidden="true" />{t('settings.resetLook')}
+          <Icon name="reset" />{t('settings.resetLook')}
         </button>
       </div>
     </>

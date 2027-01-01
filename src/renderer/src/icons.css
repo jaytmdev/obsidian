@@ -1,0 +1,44 @@
+/* Obsidian's icons. Everything here comes from one colour, --icon-ink, which is the theme's accent unless a place says otherwise.
+   --icon-cut is the theme's: how far a facet may go towards the ground behind it and still stand out from it by 3 to 1. */
+.icon-art {
+  --ink: var(--icon-ink, var(--accent));
+  --icon-light: light-dark(color-mix(in srgb, var(--ink), white var(--icon-cut)), color-mix(in srgb, var(--ink), white 55%));
+  --icon-mid: var(--ink);
+  --icon-deep: light-dark(color-mix(in srgb, var(--ink), black 48%), color-mix(in srgb, var(--ink), black var(--icon-cut)));
+  display: inline-block; flex: none; width: 20px; height: 20px;
+}
+.icon-art path { transition: fill var(--t-fast) var(--ease); }
+.icon-art .light { fill: var(--icon-light); }
+.icon-art .mid { fill: var(--icon-mid); }
+.icon-art .deep { fill: var(--icon-deep); }
+
+/* Larger than the words beside them, in rows that stay as high as they were. */
+.nav .icon-art { width: 22px; height: 22px; margin-block: -1px; }
+.shell[data-big] .nav .icon-art { width: 28px; height: 28px; }
+
+/* A star that isn't given is hollow, so that it isn't the colour alone that tells. */
+.icon-art .hollow { display: none; fill: var(--icon-mid); }
+:is([aria-pressed='false'] > .icon-art, .star-btn:not(.starred) > .icon-art, .icon-art.off):has(.hollow) path:not(.hollow) { display: none; }
+:is([aria-pressed='false'] > .icon-art, .star-btn:not(.starred) > .icon-art, .icon-art.off) .hollow { display: inline; }
+
+/* Where you are, and what is pointed at, catch more light. */
+.nav:is(:hover:not(:disabled), [aria-current]) .icon-art { --icon-ink: light-dark(color-mix(in srgb, var(--accent), black 12%), color-mix(in srgb, var(--accent), white 22%)); }
+/* A switch that is off has no colour, and neither has anything that can't be used. */
+:is(.btn[aria-pressed='false'], .star-btn:not(.starred), :disabled) .icon-art, .icon-art.off { --icon-ink: var(--soft); }
+.btn[aria-pressed='false']:hover .icon-art { --icon-ink: var(--text); }
+/* On the accent itself the colours turn round. */
+.btn.primary .icon-art { --icon-light: var(--on-accent); --icon-mid: color-mix(in srgb, var(--on-accent), var(--accent) 12%); --icon-deep: color-mix(in srgb, var(--on-accent), var(--accent) 24%); }
+/* A cover can be any colour, so on one these lie on a dark disc in every theme. */
+.grid .star-btn .icon-art { --icon-ink: light-dark(color-mix(in srgb, var(--accent), white 62%), var(--accent)); }
+.grid .star-btn:not(.starred) .icon-art { --icon-ink: white; }
+.play-btn .icon-art { --icon-ink: currentColor; }
+.grid :is(.star-btn, .play-btn) .icon-art { --icon-light: color-mix(in srgb, var(--ink), white 55%); --icon-deep: color-mix(in srgb, var(--ink), black 22%); }
+
+/* A pale accent has more saturation by its numbers than to the eye, and a grey one would give a blue stone. */
+.brand { --logo-ink: hsl(from var(--accent) h clamp(0, (s - 15) * 1.5, s) l); align-self: flex-start; width: auto; height: 32px; margin: 0 10px; }
+.brand .word { fill: var(--text); }
+
+/* High contrast shows each in the one colour of the words beside it. The outline alone says what it is. */
+@media (forced-colors: active) {
+  .icon-art path, .brand path { fill: currentColor !important; }
+}

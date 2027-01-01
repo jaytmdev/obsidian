@@ -1,16 +1,14 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { SHAPES } from './icon-shapes'
+import './icons.css'
 
-/** Obsidian's own icons, drawn once for dark backgrounds and once for light ones. */
-const files = import.meta.glob<string>('./brand/{dark,light}/*.svg', { eager: true, query: '?url', import: 'default' })
+export type IconName = keyof typeof SHAPES
 
-export type IconName =
-  | 'add' | 'back' | 'downloads' | 'favorite' | 'folder' | 'forward' | 'home' | 'library' | 'logo' | 'profile'
-  | 'refresh' | 'search' | 'settings' | 'store'
-
-const url = (mode: 'dark' | 'light', name: IconName): string => `url("${files[`./brand/${mode}/${name}.svg`]}")`
-
-/** Decoration, unless it has a label. The theme decides which drawing shows, in style.css. */
+/** One of Obsidian's own icons, in the colours of the theme. Decoration, unless it has a label. */
 export function Icon({ name, className = '', label }: { name: IconName; className?: string; label?: string }): ReactNode {
-  const style = { '--dark': url('dark', name), '--light': url('light', name) } as CSSProperties
-  return <span className={`icon-art ${className}`} style={style} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} />
+  return (
+    <svg className={`icon-art icon-${name} ${className}`.trim()} viewBox="0 0 24 24" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
+      {SHAPES[name].map(([tone, path], i) => <path key={i} className={tone} d={path} />)}
+    </svg>
+  )
 }

@@ -37,7 +37,7 @@ describe('the colours worked out from the four', () => {
     for (const colours of samples) {
       const { tokens, light, glow } = deriveTheme(colours)
       const said = JSON.stringify(colours)
-      for (const [key, value] of Object.entries(tokens)) expect(value, said).toMatch(key === '--icon-hue' ? /^-?\d+deg$/ : /^#[\da-f]{6}$/)
+      for (const [key, value] of Object.entries(tokens)) expect(value, said).toMatch(key === '--icon-cut' ? /^\d+%$/ : /^#[\da-f]{6}$/)
       for (const ground of ['--bg', '--side', '--raised']) {
         for (const ink of ['--text', '--soft', '--bad', '--accent']) expect(contrast(tokens[ground]!, tokens[ink]!), `${said} ${ground} ${ink}`).toBeGreaterThanOrEqual(4.5)
       }
@@ -58,18 +58,13 @@ describe('the colours worked out from the four', () => {
 
   it('leave good colours alone, and say which ones they had to change', () => {
     expect(deriveTheme(FIRST_COLOURS)).toMatchObject({
-      light: false, glow: true, changed: [], tokens: { '--bg': '#0d0817', '--raised': '#1c132c', '--text': '#f1edfb', '--accent': '#ad77ff', '--icon-hue': '0deg' }
+      light: false, glow: true, changed: [], tokens: { '--bg': '#0d0817', '--raised': '#1c132c', '--text': '#f1edfb', '--accent': '#ad77ff', '--icon-cut': '28%' }
     })
     expect(deriveTheme({ background: '#f7f2e7', surface: '#fffcf5', text: '#302318', accent: '#924019' })).toMatchObject({ light: true, glow: true, changed: [] })
     expect(deriveTheme({ ...FIRST_COLOURS, text: '#332244' }).changed).toEqual(['text'])
     expect(deriveTheme({ ...FIRST_COLOURS, surface: '#ffffff', accent: '#000000' }).changed).toEqual(['surface', 'accent'])
     // The background is always the one that was chosen, as the window opens in it.
     for (const colours of samples) expect(deriveTheme(colours).tokens['--bg']).toBe(colours.background)
-  })
-
-  it('give the icons no colour when the accent has none', () => {
-    expect(deriveTheme({ ...FIRST_COLOURS, accent: '#e3e7ed' }).greyIcons).toBe(false)
-    expect(deriveTheme({ ...FIRST_COLOURS, accent: '#dddddd' }).greyIcons).toBe(true)
   })
 })
 
@@ -122,7 +117,7 @@ describe('on the page', () => {
     expect(data).toEqual({ theme: 'midnight', accent: 'auto', ambient: 'true' })
     expect(style.size).toBe(0)
     applyAppearance(root, { theme: 'midnight', accent: 'mint' })
-    expect([...style.keys()]).toEqual(['--accent', '--on-accent', '--icon-hue'])
+    expect([...style.keys()]).toEqual(['--accent', '--on-accent'])
   })
 
   it('leaves the glow out where text could not be read in it', () => {
