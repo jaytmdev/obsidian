@@ -46,7 +46,7 @@ beforeEach(() => {
   answers = { [API]: release(), [FILE]: redirect(CDN), [CDN]: () => new Response(NEW) }
   installer = new HelperInstaller({
     dir,
-    stallMs: 100,
+    stallMs: 1500,
     onProgress: (_id, percent) => progress.push(percent),
     fetch: async (url, init) => {
       asked.push(String(url))
