@@ -210,25 +210,35 @@ button:disabled { cursor: default; opacity: 0.55; }
 .side { display: flex; flex-direction: column; gap: 6px; padding: 18px 12px 12px; border-right: 1px solid var(--hair); background: color-mix(in srgb, var(--side) 66%, transparent); overflow-y: auto; }
 /* No wider than the side bar, so that a long name is cut short. */
 .side nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.nav { position: relative; display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 6px 11px; border: 0; border-radius: var(--r-m); background: none; text-align: left; color: var(--soft); transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), scale var(--t-fast) var(--ease), filter var(--t-fast) var(--ease); }
+.nav { position: relative; display: flex; align-items: center; gap: 12px; min-height: 35px; padding: 5px 11px; border: 0; border-radius: var(--r-m); background: none; text-align: left; color: var(--soft); transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), scale var(--t-fast) var(--ease), filter var(--t-fast) var(--ease); }
 .nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav:hover:not(:disabled) { color: var(--text); background: var(--quiet); }
 .nav[aria-current], .nav[aria-current]:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--accent) 20%, transparent); font-weight: 600; }
 .nav[aria-current]::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--blend); }
-.nav-label { display: block; padding: 0 11px; margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
+.nav-label { display: block; padding: 0 11px; margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--soft); }
 .brand + .nav-label { margin-top: 0; }
 /* The games played last fill what would otherwise be empty. In a low window there is no such room. */
 .recents .nav { min-height: 42px; padding-block: 4px; font-size: 13px; }
 .recents .thumb { width: 24px; height: 34px; padding: 0; border-radius: 4px; }
 .recents .nav.on { color: var(--accent); }
 .recents > :nth-child(n + 4) { display: none; }
-@media (min-height: 1000px) { .side .recents > :nth-child(n + 4) { display: flex; } }
-@media (max-height: 859px) { .side .recents, .nav-label:has(+ .recents) { display: none; } }
+@media (min-height: 1060px) { .side .recents > :nth-child(n + 4) { display: flex; } }
+@media (max-height: 959px) { .side .recents, .nav-label:has(+ .recents) { display: none; } }
 /* What is done to the whole library stays at the bottom. */
 .side-end { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; position: sticky; bottom: -12px; z-index: 1; margin: auto -12px -12px; padding: 12px; background: linear-gradient(to top, color-mix(in srgb, var(--side) 90%, var(--bg)) 80%, transparent); }
 .side-end .nav { justify-content: center; padding: 6px; background: var(--quiet); }
 .side-end .nav:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .side-end .wide { grid-column: 1 / -1; color: var(--text); }
+/* In a low window everything is a little closer together, and the foot is a single row. */
+@media (max-height: 780px) {
+  .shell:not([data-big]) .side { gap: 2px; padding-top: 12px; }
+  .shell:not([data-big]) .side .brand { height: 28px; margin-bottom: 8px; }
+  .shell:not([data-big]) .side .nav { min-height: 31px; padding-block: 3px; }
+  .shell:not([data-big]) .nav-label { margin-top: 5px; }
+  .shell:not([data-big]) .side-end { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 8px; }
+  .shell:not([data-big]) .side-end .wide { grid-column: auto; }
+  .shell:not([data-big]) .side-end .wide span { display: none; }
+}
 @media (max-height: 560px) { .side-end { position: static; } }
 .shelf { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .shelf .nav { padding-right: 34px; }

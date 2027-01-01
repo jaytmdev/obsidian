@@ -321,7 +321,7 @@ try {
   await page.getByText(/^Failed:/).waitFor()
   await page.getByRole('button', { name: 'Play', exact: true }).waitFor()
 
-  for (const name of ['Downloads', 'Storage', 'Accounts', 'Settings']) {
+  for (const name of ['Downloads', 'Storage', 'Trophies', 'Mods', 'PC check-up', 'Accounts', 'Settings']) {
     await nav(name)
     await page.waitForTimeout(150)
     await shot(name.toLowerCase())
@@ -919,7 +919,7 @@ try {
   await page.waitForFunction(() => window.devicePixelRatio > 1.4)
   await windowSize(860, 560)
   await page.waitForFunction(() => window.innerWidth < 600)
-  for (const name of ['All games', 'Stores', 'Downloads', 'Storage', 'Statistics', 'Accounts', 'Settings']) {
+  for (const name of ['All games', 'Stores', 'Downloads', 'Storage', 'Statistics', 'Trophies', 'Mods', 'PC check-up', 'Accounts', 'Settings']) {
     await nav(name)
     await page.waitForTimeout(250)
     await fits(`${name} with large text`)
@@ -949,7 +949,7 @@ try {
 
   // Windows high contrast.
   await page.emulateMedia({ forcedColors: 'active' })
-  for (const name of ['All games', 'Storage', 'Statistics', 'Settings']) {
+  for (const name of ['All games', 'Storage', 'Statistics', 'Trophies', 'Mods', 'PC check-up', 'Settings']) {
     await nav(name)
     await page.waitForTimeout(250)
     assert.notEqual(await page.locator('.side [aria-current]').evaluate((el) => getComputedStyle(el).outlineStyle), 'none')

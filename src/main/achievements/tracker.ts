@@ -65,6 +65,11 @@ export class AchievementTracker {
     return this.cache.read(game.id)
   }
 
+  /** Reads a game that is closed again if it may have changed, and waits for that. */
+  async renew(game: Game): Promise<void> {
+    if (!this.open.has(game.id)) await this.look(game, null, ASK_CLOSED_EVERY_MS)
+  }
+
   /** Tells which games are open now. Call it whenever that changes. */
   follow(running: string[]): void {
     const now = Date.now()

@@ -23,6 +23,9 @@ type Now = Pick<AppState, 'versionNotes'> & { games: Pick<Game, 'hidden'>[] }
 /** These are actions too, and once is enough. */
 const TWICE: SettingId[] = ['fullScreen', 'console', 'keys']
 
+/** Other words for a page whose name doesn't say all that is on it. */
+const PAGE_WORDS: Partial<Record<PageId, PlainKey>> = { trophies: 'words.trophies', mods: 'words.mods', checkup: 'words.checkup' }
+
 const keysOf = (id: ShortcutId): string | undefined => SHORTCUTS.find((s) => s.id === id)?.keys[0]
 
 export function commandsNow(state: Now, big: boolean): Command[] {
@@ -38,7 +41,7 @@ export function commandsNow(state: Now, big: boolean): Command[] {
     action('fullscreen', big ? 'big.exit' : 'big.enter', ['words.fullScreen', 'big.enter'], 'fullscreen'),
     action('console', 'console.open', ['words.console'], 'console'),
     action('help', 'keys.title', ['words.keys'], 'help'),
-    ...PAGES.map((page): Command => ({ kind: 'page', page, name: `nav.${page}`, words: [], kindKey: 'palette.page', keys: keysOf(`page-${page}`) })),
+    ...PAGES.map((page): Command => ({ kind: 'page', page, name: `nav.${page}`, words: PAGE_WORDS[page] ? [PAGE_WORDS[page]] : [], kindKey: 'palette.page', keys: keysOf(`page-${page}`) })),
     ...settingsNow(state).filter(({ id }) => !TWICE.includes(id)).map(({ id, name, words, hint, group }): Command =>
       ({ kind: 'setting', setting: id, name, words, hint, place: [GROUPS[group], 'nav.settings'], kindKey: GROUPS[group] }))
   ]

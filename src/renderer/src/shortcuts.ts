@@ -4,9 +4,11 @@ import { t, type Key, type NamesIn } from './i18n'
 /** Texts with nothing to fill in. */
 export type PlainKey = { [K in Key]: [NamesIn<K>] extends [never] ? K : never }[Key]
 
-/** The pages in the order of the sidebar. Ctrl and a digit open them, so a new page only has to be added here. */
-export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'accounts', 'settings'] as const
+/** Every page. Ctrl and a digit open them in this order, 0 the tenth. Those that had a digit first keep it, wherever the sidebar has them. */
+export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'trophies', 'mods', 'checkup', 'accounts', 'settings'] as const
 export type PageId = (typeof PAGES)[number]
+/** The same as they stand in the sidebar, which the gamepad goes through. */
+export const SIDEBAR: readonly PageId[] = ['library', 'trophies', 'mods', 'stats', 'shops', 'downloads', 'storage', 'checkup', 'accounts', 'settings']
 
 export type ShortcutId =
   | `page-${PageId}` | 'search' | 'palette' | 'preferences' | 'refresh' | 'play' | 'favorite' | 'fullscreen' | 'help' | 'console' | 'undo'
@@ -24,7 +26,7 @@ export const CONSOLE_KEY = 'F12'
 const UNDO_KEYS = 'Ctrl+Z'
 
 export const SHORTCUTS: Shortcut[] = [
-  ...PAGES.map((page, i): Shortcut => ({ id: `page-${page}`, keys: [`Ctrl+${i + 1}`], textKey: `nav.${page}` })),
+  ...PAGES.map((page, i): Shortcut => ({ id: `page-${page}`, keys: [`Ctrl+${(i + 1) % 10}`], textKey: `nav.${page}` })),
   { id: 'search', keys: ['Ctrl+F'], textKey: 'keys.search' },
   { id: 'palette', keys: ['Ctrl+K'], textKey: 'keys.palette' },
   { id: 'preferences', keys: ['Ctrl+,'], textKey: 'keys.settings' },

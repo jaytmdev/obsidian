@@ -155,11 +155,37 @@ export interface ModManagers {
   offline: boolean
 }
 
+/** The mods of one game, for the page about all of them. */
+export interface GameModList {
+  gameId: string
+  mods: InstalledMod[]
+  /** Why the list can't be read or changed now. */
+  problem?: string
+}
+
+/** An installed game that a mod site has mods for. */
+export interface ModdableGame {
+  gameId: string
+  site: 'thunderstore' | 'modrinth'
+  /** As ThunderstoreGame has it. */
+  unsupported?: ThunderstoreGame['unsupported']
+}
+
 export interface ModsApi {
   /** The mod managers to recommend for a game. `unsupported` when Thunderstore has mods for it that Obsidian can't install. */
   modManagers(gameId: string, unsupported: boolean): Promise<ModManagers>
   /** Opens the page of its makers in the browser. Only for a manager that is recommended for the game. */
   openModManager(gameId: string, managerId: string): Promise<void>
+  /** Every installed game that has mods from Obsidian. Reads only what is on this PC. */
+  allMods(): Promise<GameModList[]>
+  /** Which installed games the mod sites know. Asks Thunderstore for its list of games when the last one is old. */
+  moddableGames(): Promise<ModdableGame[]>
+  /** Asks for a .zip file before the game is known. Null when the user thought better of it. */
+  pickModFile(): Promise<string | null>
+  /** The same for a file that was dropped on the page. */
+  dropModFile(file: File): Promise<string>
+  /** What is in such a file, and where it could go in this game. */
+  previewMod(gameId: string, file: string): Promise<ModPreview>
   /** Null when the game isn't Minecraft. */
   minecraftSetup(gameId: string): Promise<MinecraftSetup | null>
   /** `folder` is the usual one, or one the user picked. */

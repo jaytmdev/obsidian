@@ -1,0 +1,58 @@
+/* The pages about all games at once: trophies, mods and the check-up. What they share with other pages is in kit.css. */
+.hub-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
+.hub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.hub-bar input[type='search'] { flex: 1 1 220px; }
+
+/* A game without a cover still has a shape. */
+.hub .thumb.art-blank, .choose-game .thumb.art-blank { background: color-mix(in srgb, var(--accent) 14%, var(--side)); }
+/* With little room the buttons go below what they are for. */
+.hub .card-head > .grow { flex: 1 1 220px; }
+.hub .card-head h2 .link { max-width: 100%; }
+
+.trophy-totals { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 24px; }
+.trophy-totals > .trophy-cup { grid-row: 1 / span 2; }
+.trophy-totals > :is(progress, p) { grid-column: 2; }
+.trophy-totals > progress { height: 10px; }
+.trophy-totals .facts { align-items: flex-end; gap: 10px 44px; }
+.trophy-totals .facts > :first-child dd { font: 800 32px/1.15 var(--display); }
+/* A count, not a job under way, so it stands still. */
+.hub progress { width: 100%; }
+.hub progress::-webkit-progress-value { background: var(--blend); animation: none; }
+.trophies .link, .trophy-near .link { max-width: 100%; }
+.trophy > .link { justify-self: start; margin-top: 3px; font-size: 13px; }
+.trophy-near { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
+.trophy-near .card { gap: 10px; padding: 16px 18px; }
+.trophy-near .link { font-weight: 600; }
+.trophy-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 10px; }
+.trophy-game { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 16px; width: 100%; padding: 10px 18px 10px 10px; border: 1px solid var(--hair); border-radius: var(--r-l); background: color-mix(in srgb, var(--raised) 56%, transparent); text-align: left; transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.trophy-game:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--raised)); }
+.trophy-game .thumb { width: 42px; height: 60px; padding: 0; }
+.trophy-game-text { display: grid; gap: 2px; min-width: 0; }
+.trophy-count { color: var(--soft); font-variant-numeric: tabular-nums; }
+/* The ring shows the same, and this is for those who can't see it. */
+.trophy-game progress { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (forced-colors: active) { .trophy-game { border-color: ButtonText; } .hub progress::-webkit-progress-value { background: Highlight; } }
+
+/* Mods. The whole page takes a file that is dropped on it. */
+.hub[data-dragging] { outline: 2px dashed var(--accent); outline-offset: -12px; }
+.moddable { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 10px; }
+.moddable li { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--hair); border-radius: var(--r-l); background: color-mix(in srgb, var(--raised) 56%, transparent); overflow-wrap: anywhere; }
+.moddable .link { font-weight: 600; }
+.moddable small { display: block; }
+.moddable .thumb, .choose-game .thumb { width: 36px; height: 52px; padding: 0; }
+.choose-game { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 46vh; overflow-y: auto; margin: 0 -4px; padding: 4px; }
+.choose-game .nav { width: 100%; }
+
+/* The check-up. A row for each thing, told apart by its tone. */
+.card.rows > :is(.checks, .check-row) { width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); }
+.hub .check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 14px var(--pad); }
+.checks > .check-row:nth-child(odd) { background: var(--tone); }
+.check-row > .grow { flex: 1 1 320px; display: grid; gap: 3px; }
+.check-row h3 { font-size: 15px; }
+.check-row p { color: var(--soft); max-width: 90ch; font-size: 13.5px; overflow-wrap: anywhere; }
+.check-row p.warn { color: var(--bad); }
+.check-row ul:not(.checks) { display: grid; gap: 2px; font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.hub details.check-row { display: block; }
+.hub details .checks { margin: 8px calc(-1 * var(--pad)) -14px; }
+/* Where nothing has to be done, the words step back. */
+.checks > [data-state='problem'] { box-shadow: inset 3px 0 0 var(--bad); }

@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import type { SaveBackup } from '../shared/types'
 
 const KEPT = 10
@@ -26,7 +26,7 @@ const isFolder = async (path: string): Promise<boolean> => !!(await stat(path).c
 /** Whether a path is a folder or somewhere inside it. Windows ignores case, and so does `relative`. */
 export function within(path: string, folder: string): boolean {
   const way = relative(folder, path)
-  return !isAbsolute(way) && way !== '..' && !way.startsWith('..\\')
+  return !isAbsolute(way) && way !== '..' && !way.startsWith(`..${sep}`)
 }
 
 /** A path with its links followed, as far as it exists. */
@@ -264,6 +264,10 @@ async function versions(folder: string): Promise<string[]> {
   })
   return names.filter((name) => VERSION.test(name)).sort().reverse()
 }
+
+/** Whether a game has any backup, without looking into it. */
+export const hasBackup = async (backupDir: string, gameId: string): Promise<boolean> =>
+  (await versions(join(backupDir, backupFolder(gameId)))).length > 0
 
 async function needBackupDrive(backupDir: string): Promise<void> {
   if (!(await isFolder(parse(resolve(backupDir)).root))) throw noBackupDrive(backupDir)

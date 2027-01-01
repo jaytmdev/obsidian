@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ObsidianApi } from '../shared/types'
 
 const call =
@@ -66,6 +66,7 @@ const api: ObsidianApi = {
   openLogs: call('openLogs'),
   openDataFolder: call('openDataFolder'),
   copyDiagnostics: call('copyDiagnostics'),
+  saveProblemReport: call('saveProblemReport'),
   stopGame: call('stopGame'),
   getHistory: call('getHistory'),
   clearHistory: call('clearHistory'),
@@ -81,6 +82,10 @@ const api: ObsidianApi = {
   applyLibraryFile: call('applyLibraryFile'),
   getAchievements: call('getAchievements'),
   onAchievements: listen('achievements'),
+  getTrophies: call('getTrophies'),
+  getCheckup: call('getCheckup'),
+  dismissCheck: call('dismissCheck'),
+  openWindowsPage: call('openWindowsPage'),
   windowControl: call('windowControl'),
   isMaximized: call('isMaximized'),
   onMaximizedChange: listen('maximized-change'),
@@ -89,6 +94,12 @@ const api: ObsidianApi = {
   onOpenPalette: listen('open-palette'),
   getLog: call('getLog'),
   onLog: listen('log'),
+  allMods: call('allMods'),
+  moddableGames: call('moddableGames'),
+  pickModFile: call('pickModFile'),
+  // Electron knows where a dropped file is, and says '' for one the page made up. So the page can't name a file.
+  dropModFile: (file) => ipcRenderer.invoke('dropModFile', webUtils.getPathForFile(file)) as Promise<string>,
+  previewMod: call('previewMod'),
   listMods: call('listMods'),
   pickMod: call('pickMod'),
   modTarget: call('modTarget'),

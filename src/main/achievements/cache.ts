@@ -79,8 +79,9 @@ export class AchievementCache {
   async all(): Promise<GameAchievements[]> {
     const names = await readdir(this.dir).catch(() => [] as string[])
     const ids = new Set([...this.known.keys()])
+    const read = new Set([...ids].map((id) => this.file(id)))
     for (const name of names) {
-      if (!name.endsWith('.json')) continue
+      if (!name.endsWith('.json') || read.has(join(this.dir, name))) continue
       try {
         const { gameId } = JSON.parse(await readFile(join(this.dir, name), 'utf8')) as { gameId?: unknown }
         if (typeof gameId === 'string' && this.file(gameId) === join(this.dir, name)) ids.add(gameId)

@@ -17,8 +17,8 @@ describe('the table', () => {
   })
 
   it('gives every page a digit', () => {
-    expect(PAGES.length).toBeLessThan(10)
-    PAGES.forEach((page, i) => expect(matchShortcut(ctrl(`${i + 1}`, { code: `Digit${i + 1}` }), false)).toBe(`page-${page}`))
+    expect(PAGES.length).toBeLessThanOrEqual(10)
+    PAGES.forEach((page, i) => expect(matchShortcut(ctrl(`${(i + 1) % 10}`, { code: `Digit${(i + 1) % 10}` }), false)).toBe(`page-${page}`))
   })
 })
 
@@ -39,7 +39,7 @@ describe('a key press', () => {
 
   it('needs exactly the right keys', () => {
     for (const e of [
-      press('k'), press('Enter'), press('1', { code: 'Digit1' }), ctrl('0', { code: 'Digit0' }), ctrl('f', { altKey: true }), ctrl('f', { shiftKey: true }),
+      press('k'), press('Enter'), press('1', { code: 'Digit1' }), ctrl('f', { altKey: true }), ctrl('f', { shiftKey: true }),
       press('F', { shiftKey: true }), press('f', { metaKey: true }), press('F5', { shiftKey: true }), ctrl('F5'), press('Control')
     ]) expect(matchShortcut(e, false), JSON.stringify(e)).toBeNull()
   })

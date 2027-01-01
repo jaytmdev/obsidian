@@ -1,3 +1,4 @@
+import type { CheckPart, CheckResult, WindowsPage } from './checkup'
 import type { CustomColours } from './custom-theme'
 import type { ModsApi } from './mods'
 
@@ -333,6 +334,22 @@ export interface GameAchievements {
   achievements: Achievement[]
 }
 
+/** How far along one game is, for a page about all of them. */
+export interface TrophyGame {
+  gameId: string
+  unlocked: number
+  total: number
+  /** When the newest was unlocked, where the store says. */
+  lastAt?: number
+}
+
+/** Everything unlocked, as the lists kept on this PC have it. */
+export interface TrophyOverview {
+  games: TrophyGame[]
+  /** The newest first. Only those with a date. */
+  recent: { gameId: string; achievement: Achievement }[]
+}
+
 /** A game's achievements were read again and have changed. */
 export interface AchievementsChange {
   gameId: string
@@ -412,6 +429,8 @@ export interface AppState {
   scanning: boolean
   /** Stores whose scan failed, with a readable reason. */
   scanErrors: Partial<Record<StoreId, string>>
+  /** Problems the check-up found that haven't been put aside. */
+  checkupProblems?: number
 }
 
 export interface ManualGameInput {
@@ -574,6 +593,8 @@ export interface ObsidianApi extends ModsApi {
   openDataFolder(): Promise<void>
   /** Puts a description of this copy of Obsidian and its last log lines on the clipboard, without names. */
   copyDiagnostics(): Promise<void>
+  /** Asks where to, and writes one cleaned text file about this copy of Obsidian. Sends nothing. False when the user thought better of it. */
+  saveProblemReport(): Promise<boolean>
   /** Asks an open game to close, or with `force` ends it. False when it is still open after a few seconds. */
   stopGame(id: string, force: boolean): Promise<boolean>
   /** What was played, or only what is about one game. */
@@ -606,4 +627,12 @@ export interface ObsidianApi extends ModsApi {
   /** What the game's store says there is to unlock in it, as last read. Null when that was never known. */
   getAchievements(id: string): Promise<GameAchievements | null>
   onAchievements(cb: (change: AchievementsChange) => void): () => void
+  /** All of it at once from what is kept on this PC, without asking any store. */
+  getTrophies(): Promise<TrophyOverview>
+  /** Looks at Obsidian and the games, or at what Windows says about this PC. Only looks. `again` asks Windows anew. */
+  getCheckup(part: CheckPart, again?: boolean): Promise<CheckResult[]>
+  /** Puts a finding aside until it changes, or takes that back. */
+  dismissCheck(key: string, dismissed: boolean): Promise<void>
+  /** Opens a page of Windows' own settings. */
+  openWindowsPage(page: WindowsPage): Promise<void>
 }

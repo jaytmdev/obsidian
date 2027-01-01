@@ -19,6 +19,16 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 - The side bar lists the games you played last. Adding, importing and refreshing are at its foot.
 - You can switch on backing up saves before and after playing right where a game's saves are.
 - Scrolling through a large library is smoother.
+- **Trophies**, a new page in the sidebar: everything you have unlocked in all your games, the newest ones, the games you are
+  closest to completing, and each game's progress. It opens at once and needs no connection.
+- **Mods**, a new page in the sidebar: the mods of all your games in one list, with a search, updates for one or all of a
+  game, and the games you can browse mods for. Pick or drop a .zip file there and choose the game it is for.
+- **PC check-up**, a new page in the sidebar: looks at your stores, tools, games, drives and save backups, and at the graphics
+  driver, memory and a few Windows settings. It explains what it finds and offers a button that opens the right page. It
+  changes nothing by itself, and what you don't mind can be ignored.
+- **Save a problem report** in the console writes one text file with the log, what failed and what the check-up found, for when
+  you ask someone for help. Names and sign-in codes are taken out. Obsidian sends it nowhere, so read it before you share it.
+- Updating a mod that is turned off leaves it off.
 
 ## 1.1.7
 

@@ -1,7 +1,7 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, session, shell } from 'electron'
 import { existsSync, renameSync } from 'node:fs'
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -12,6 +12,7 @@ import trayOnLight from './tray-on-light.png?asset'
 // Built in, so "What's new" needs no connection and is about exactly this copy.
 import changelog from '../../CHANGELOG.md?raw'
 import { notesSince } from '../shared/changelog'
+import type { WindowsPage } from '../shared/checkup'
 import { FIRST_COLOURS } from '../shared/custom-theme'
 import { dayKey } from '../shared/days'
 import { DISCORD_APP_ID } from '../shared/discord'
@@ -27,8 +28,12 @@ import {
 import { StoreAccounts } from './accounts'
 import { trackAchievements } from './achievements'
 import { AchievementCache } from './achievements/cache'
+import { AchievementFill } from './achievements/fill'
+import { trophyOverview } from './achievements/overview'
 import { Activity } from './activity'
 import { recordChange, takeBack, type BulkChange } from './bulk-undo'
+import { Checkup, drivesNow, isReachable, missingGames, WINDOWS_ADDRESSES } from './checkup'
+import { askWindows } from './checkup/windows-facts'
 import { Covers, IMAGE_TYPES } from './covers'
 import {
   applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
@@ -52,8 +57,9 @@ import { scanFolder } from './scan-folder'
 import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
 import { afterGame, checkStep, finishPlaying, isBusy, lostGame, playGame, whileBusy, type PlayHooks } from './play'
 import { allowReload } from './reload'
+import { problemReport, REPORT_LINES } from './report'
 import {
-  backupSaves, checkSaveFolder, detectSavePath, listSaveBackups, measureFolder, moveBackups, overlaps, recoverRestores,
+  backupSaves, checkSaveFolder, detectSavePath, hasBackup, listSaveBackups, measureFolder, moveBackups, overlaps, recoverRestores,
   restoreSaves, usualPlaces, within
 } from './saves'
 import { SessionTracker } from './sessions'
@@ -94,6 +100,8 @@ let playLater: string | null = null
 /** How often to look for updates while Obsidian stays open, counted in tries of half an hour each. */
 const TRY_REFRESH_MS = 30 * 60_000
 const TRIES_PER_REFRESH = 12
+/** Once the start is over, when the PC has less to do. */
+const TROPHIES_AFTER_MS = 20_000
 
 /** For work nobody is waiting for. */
 const background = (work: Promise<unknown>): void =>
@@ -269,8 +277,9 @@ async function start(): Promise<void> {
   }
   const covers = new Covers(store.dir)
   let helperStatus: HelperStatus[] = HELPER_IDS.map((id) => ({ id, path: null, account: null }))
-  // A store tool may name the account in an error, and what the console shows gets copied into reports.
-  log.hide(() => helperStatus.flatMap(({ account }) => (account && account !== 'Signed in' ? [account] : [])))
+  /** A store tool may name the account in an error, and what the console shows gets copied into reports. */
+  const accountNames = (): string[] => helperStatus.flatMap(({ account }) => (account && account !== 'Signed in' ? [account] : []))
+  log.hide(accountNames)
   let scanning: Promise<void> | null = null
   let markScanned = (): void => {}
   /** Until then no store's games are known. */
@@ -305,7 +314,8 @@ async function start(): Promise<void> {
     drives: library.drives,
     tidying: [...tidying],
     scanning: scanning !== null,
-    scanErrors: library.errors
+    scanErrors: library.errors,
+    checkupProblems: checkup.problems
   })
   const jumpList = new JumpList()
   const pushState = (): void => {
@@ -416,6 +426,7 @@ async function start(): Promise<void> {
       setImmediate(() => { // After onEnd, which may still need the game's files.
         void holdDownloads()
         tasks.wake()
+        if (scannedOnce) background(trophyFill.go()) // It stopped for the game.
       })
     },
     installPaths: () =>
@@ -480,6 +491,11 @@ async function start(): Promise<void> {
     visible: () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized(),
     send: (change) => send('achievements', change)
   })
+  const trophyFill = new AchievementFill({
+    games: () => library.games(),
+    busy: () => closing || Object.keys(sessions.state()).length > 0,
+    read: (game) => achievements.renew(game)
+  })
   /** Games whose last update failed. Obsidian doesn't try those again by itself. */
   const failedUpdates = new Set<string>()
   const tasks = new TaskQueue({
@@ -506,11 +522,40 @@ async function start(): Promise<void> {
       if (task.status === 'failed') {
         console.error(`The ${task.kind} job for ${task.title} failed: ${task.error}`)
         background(rescan()) // It may have changed something before it failed.
+        recount()
       } else journal.taskDone(task)
       notifySettled(task)
     },
     save: (list) => savedQueue.save(JSON.stringify(list))
   })
+  const checkup = new Checkup({
+    file: join(store.dir, 'checkup.json'),
+    windows: () => askWindows(),
+    onProblems: () => pushState(),
+    obsidian: async () => {
+      const games = library.games()
+      const folder = settings.saveBackupDir
+      const reachable = !!folder && (await isReachable(folder))
+      const withSaves = games.filter((g) => g.savePath)
+      // One that can't be looked at isn't said to be missing.
+      const backedUp = await Promise.all(withSaves.map((g) => !reachable || hasBackup(folder, g.id).catch(() => true)))
+      return {
+        version: app.getVersion(), update: updater.status, scanned: scannedOnce, scanErrors: library.errors,
+        expired: accounts.status().filter((a) => a.status === 'expired').map((a) => a.id),
+        tools: HELPER_IDS.map((id) => ({
+          id, ready: !!helperStatus.find((h) => h.id === id)?.path, newer: helperUpdates[id],
+          needed: scannedOnce && (!!settings.helperPaths[id] || games.some((g) => g.installed && g.helper === id))
+        })),
+        missing: await missingGames(games),
+        failedJobs: tasks.list().filter((task) => task.status === 'failed').map(({ id, title, error }) => ({ id, title, error: error ?? '' })),
+        drives: await drivesNow(library.drives, settings.installDir),
+        backup: folder ? { reachable } : null,
+        withSaves: withSaves.length, withoutBackup: withSaves.filter((_, i) => !backedUp[i])
+      }
+    }
+  })
+  /** Keeps the badge right. Only what Obsidian can see itself, as asking Windows starts a program. */
+  const recount = (): void => background(checkup.run('obsidian'))
   const updater = new Updater({
     available: canUpdate({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, execPath: process.execPath }),
     onChange: (status) => {
@@ -725,6 +770,7 @@ async function start(): Promise<void> {
       markScanned() // Even after a failure, so that a waiting job can say what is wrong.
       pushState()
       noteUpdates(online)
+      recount()
       updatesOwed ||= online
       background(lookAndUpdate())
     })
@@ -952,8 +998,14 @@ async function start(): Promise<void> {
     tasks.add(id, game.title, kind, target, choices, kind === 'install' && !game.installed ? sizes.get(id) : undefined)
   })
   handle('pauseTask', (id: string) => tasks.pause(id))
-  handle('resumeTask', (id: string) => tasks.resume(id))
-  handle('dismissTask', (id: string) => tasks.dismiss(id))
+  handle('resumeTask', (id: string) => {
+    tasks.resume(id)
+    recount() // One that had failed is tried again.
+  })
+  handle('dismissTask', (id: string) => {
+    tasks.dismiss(id)
+    recount()
+  })
   handle('moveTask', (id: string, to: unknown) => {
     if (to !== 'first' && to !== 'up' && to !== 'down') throw new Error('Choose where to move that job.')
     tasks.move(id, to)
@@ -977,6 +1029,10 @@ async function start(): Promise<void> {
   })
   handle('clearHistory', () => history.clear())
   handle('getAchievements', (id: string) => achievements.get(library.get(id)))
+  handle('getTrophies', async () => {
+    background(trophyFill.go())
+    return trophyOverview(await achievementCache.all(), new Set(library.games().filter((g) => g.hidden).map((g) => g.id)))
+  })
   handle('createShortcut', (id: string) => createShortcut(library.get(id)))
   handle('pick', async (kind: 'exe' | 'program' | 'image' | 'folder') => {
     const result = await dialog.showOpenDialog(window!, {
@@ -1154,6 +1210,7 @@ async function start(): Promise<void> {
     handle,
     dir: store.dir,
     game: (id) => library.get(id),
+    games: () => library.games(),
     whileFree: withSaves, // A game's files are as much off limits as its saves while it is open or being worked on.
     isPicked: (path) => picked.has(path),
     openPage: (url) => shell.openExternal(url),
@@ -1171,6 +1228,19 @@ async function start(): Promise<void> {
     minecraft: join(places.roaming, '.minecraft')
   })
 
+  handle('getCheckup', (part: unknown, again: unknown) => {
+    if (part !== 'obsidian' && part !== 'windows') throw new Error('Choose what to check.')
+    return checkup.run(part, again === true)
+  })
+  handle('dismissCheck', (key: unknown, dismissed: unknown) => {
+    if (typeof key !== 'string') throw new Error('Choose a finding first.')
+    checkup.dismiss(key, dismissed === true)
+  })
+  handle('openWindowsPage', async (page: unknown) => {
+    if (typeof page !== 'string' || !Object.hasOwn(WINDOWS_ADDRESSES, page)) throw new Error("Obsidian doesn't know that page of Windows.")
+    await shell.openExternal(WINDOWS_ADDRESSES[page as WindowsPage])
+  })
+
   const openOwnFolder = async (path: string): Promise<void> => {
     await mkdir(path, { recursive: true }).catch(() => {}) // On a full or read-only drive, opening it says so.
     const error = await shell.openPath(path)
@@ -1179,22 +1249,33 @@ async function start(): Promise<void> {
   handle('openLogs', () => openOwnFolder(log.dir))
   handle('getLog', () => log.entries())
   handle('openDataFolder', () => openOwnFolder(store.dir))
-  handle('copyDiagnostics', async () => {
+  /** What someone who helps has to know about this copy of Obsidian. */
+  const about = (): string[] => {
     const counts = new Map<string, number>()
     for (const { store: id } of library.games()) counts.set(STORE_NAMES[id], (counts.get(STORE_NAMES[id]) ?? 0) + 1)
-    const lines = [
+    return [
       `Obsidian ${app.getVersion()}, Windows ${release()}, Electron ${process.versions['electron']}`,
       `Language: ${settings.language} (Windows: ${app.getLocale()}), theme: ${settings.theme}`,
       `Games: ${[...counts].map(([name, count]) => `${name} ${count}`).join(', ') || 'none'}`,
       `Tools set up: ${helperStatus.filter((h) => h.path).map((h) => h.id).join(', ') || 'none'}`,
-      ...Object.entries(library.errors).map(([id, error]) => `${STORE_NAMES[id as StoreId]}: ${error}`),
-      '',
-      ...log.tail(100) // The lines about what Obsidian was doing come between the problems.
+      ...Object.entries(library.errors).map(([id, error]) => `${STORE_NAMES[id as StoreId]}: ${error}`)
     ]
-    let text = redact(lines.join('\n'))
-    // A store tool may have named the account in an error.
-    for (const { account } of helperStatus) if (account && account !== 'Signed in') text = withoutName(text, account)
-    await clipboard.writeText(text)
+  }
+  handle('copyDiagnostics', async () => {
+    // The lines about what Obsidian was doing come between the problems.
+    const text = redact([...about(), '', ...log.tail(100)].join('\n'))
+    await clipboard.writeText(accountNames().reduce(withoutName, text))
+  })
+  handle('saveProblemReport', async () => {
+    const { canceled, filePath } = await dialog.showSaveDialog(window!, {
+      defaultPath: join(app.getPath('documents'), `Obsidian problem ${dayKey(Date.now())}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }]
+    })
+    if (canceled || !filePath) return false
+    if (within(filePath, store.dir)) throw new Error("Choose a folder outside Obsidian's own data folder.")
+    const checks = (await Promise.all([checkup.run('obsidian'), checkup.run('windows')])).flat()
+    const text = problemReport({ about: about(), checks, tasks: tasks.list(), log: log.tail(REPORT_LINES), at: Date.now(), names: accountNames() })
+    await writeFile(filePath, text)
+    return true
   })
 
   const needIdle = (): void => {
@@ -1389,6 +1470,7 @@ async function start(): Promise<void> {
   updater.watch()
   void firstScan.then(() => {
     setInterval(() => background(lookAndUpdate()), 30_000)
+    setTimeout(() => background(trophyFill.go()), TROPHIES_AFTER_MS)
   })
 }
 

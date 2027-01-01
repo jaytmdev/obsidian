@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import type { CheckAction } from '../../shared/checkup'
 import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
 import { applyAppearance, applyPlaying, isPlaying } from './appearance'
 import { DEFAULT_VIEW } from '../../shared/library-view'
@@ -8,6 +9,7 @@ import { Icon } from './Icon'
 import { AddGame } from './AddGame'
 import { Atmosphere } from './Atmosphere'
 import { RenameCollection } from './Collections'
+import { CheckupPage } from './CheckupPage'
 import { ConsolePage } from './Console'
 import { ImportGames } from './ImportGames'
 import { CustomColoursContext } from './CustomTheme'
@@ -20,6 +22,7 @@ import { NameShelf } from './LibraryDialogs'
 import { LibraryPage, type Place } from './LibraryPage'
 import { Logo } from './Logo'
 import { Menu, menuSpot } from './Menu'
+import { ModsPage } from './ModsPage'
 import { openMenu, topDialog, useDirectionalInput, type PageAction } from './nav'
 import { PadHints } from './PadHints'
 import { WhatsNew } from './ReleaseNotes'
@@ -29,10 +32,11 @@ import type { Command } from './commands'
 import type { SettingId } from './settings-list'
 import { SettingsPage } from './SettingsPage'
 import { ShopPage } from './Shop'
-import { isTyping, matchShortcut, mayRun, PAGES, type Covering, type PageId, type ShortcutId } from './shortcuts'
+import { isTyping, matchShortcut, mayRun, PAGES, SIDEBAR, type Covering, type PageId, type ShortcutId } from './shortcuts'
 import { StatsPage } from './StatsPage'
 import { setPlayed } from './played'
 import { TitleBar } from './TitleBar'
+import { TrophiesPage } from './TrophiesPage'
 import { UpdateBanner } from './UpdateBanner'
 import { bannerVersion, restartBlock, versionNews } from './update-notice'
 import { Art, AttemptContext, Confirm, errorText, Notice, NoticeContext, UndoContext, type Attempt, type UndoOffer } from './ui'
@@ -236,8 +240,8 @@ export function App(): ReactNode {
     } else if (action === 'favorite') {
       if (!pressOnCover('.star-btn') && open) void attempt(() => window.obsidian.patchGame(open.id, { favorite: !open.favorite }))
     } else {
-      const step = action === 'next' ? 1 : PAGES.length - 1
-      flushSync(() => go(PAGES[(PAGES.indexOf(page) + step) % PAGES.length]!))
+      const step = action === 'next' ? 1 : SIDEBAR.length - 1
+      flushSync(() => go(SIDEBAR[(SIDEBAR.indexOf(page) + step) % SIDEBAR.length]!))
       // What had the focus has gone. Moving on from the sidebar beats starting at the title bar.
       document.querySelector<HTMLElement>('.side [aria-current]')?.focus()
     }
@@ -366,6 +370,18 @@ export function App(): ReactNode {
       }
     }
   }
+  /** The button beside a finding of the check-up. Windows' own pages open in Windows. */
+  const followCheck = (action: CheckAction): void => {
+    if (action.kind === 'page') go(action.page)
+    else if (action.kind === 'setting') {
+      go('settings')
+      setGoal(action.setting)
+    } else if (action.kind === 'windows') void attempt(() => window.obsidian.openWindowsPage(action.page))
+    else {
+      const game = state.games.find((g) => g.id === action.gameId)
+      if (game) openGame(game)
+    }
+  }
   const message = error ?? notices[0] // What was just clicked comes first. The notices wait behind it.
   const update = state.update
   const offered = bannerVersion(update, later)
@@ -448,17 +464,23 @@ export function App(): ReactNode {
               </nav>
             </>
           )}
+          <small className="nav-label">{t('game.play')}</small>
+          <nav aria-label={t('game.play')} className="pages">
+            {nav('trophies', <Icon name="trophy" />, t('nav.trophies'))}
+            {nav('mods', <Icon name="mods" />, t('nav.mods'))}
+            {nav('stats', <Icon name="stats" />, t('nav.stats'))}
+          </nav>
           <small className="nav-label">{t('nav.manage')}</small>
           <nav aria-label={t('nav.manage')} className="pages">
             {nav('shops', <Icon name="store" />, t('nav.shops'))}
             {nav('downloads', <Icon name="downloads" />, t('nav.downloads'), pending)}
             {nav('storage', <Icon name="storage" />, t('nav.storage'))}
-            {nav('stats', <Icon name="stats" />, t('nav.stats'))}
+            {nav('checkup', <Icon name="checkup" />, t('nav.checkup'), state.checkupProblems)}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
           </nav>
           <div className="side-end">
-            <button className="nav wide" onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
+            <button className="nav wide" aria-label={t('nav.addGame')} title={t('nav.addGame')} onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
             {tool(<Icon name="import" />, t('import.title'), () => setOverlay('import'))}
             {tool(
               <Icon name="refresh" className={state.scanning ? 'spin' : ''} />, state.scanning ? t('nav.refreshing') : t('nav.refresh'),
@@ -489,6 +511,12 @@ export function App(): ReactNode {
             <StoragePage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'stats' ? (
             <StatsPage state={state} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'trophies' ? (
+            <TrophiesPage state={state} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'mods' ? (
+            <ModsPage state={state} tasks={tasks} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'checkup' ? (
+            <CheckupPage state={state} onAction={followCheck} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
           ) : consoleView === 'open' ? (

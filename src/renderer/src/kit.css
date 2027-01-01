@@ -105,7 +105,8 @@ main:has(.tabs) { scroll-padding: 64px 0 20px; }
 .empty-state .btn { color: var(--text); }
 .empty-state .btn.primary { color: var(--on-accent); }
 
-.ring { position: relative; display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(var(--accent), var(--accent-2) var(--part), color-mix(in srgb, var(--text) 14%, transparent) 0); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+.ring { position: relative; display: grid; place-items: center; flex: none; width: 42px; height: 42px; font: 700 11px var(--display); font-variant-numeric: tabular-nums; }
+.ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--accent), var(--accent-2) var(--part), color-mix(in srgb, var(--text) 14%, transparent) 0); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
 
 .achievements { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
 .trophy-sum { width: 100%; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 22px; }
@@ -151,7 +152,7 @@ main:has(.tabs) { scroll-padding: 64px 0 20px; }
   .tab[aria-selected='true'], .segmented [aria-pressed='true'] { outline: 3px solid Highlight; outline-offset: -3px; }
   .tab::after { background: Highlight; }
   .tabs::before { background: Canvas; }
-  .ring { display: none; }
+  .ring::before { display: none; }
   .trophy-progress progress::-webkit-progress-value { background: Highlight; }
 }
 @media (max-width: 760px) {
