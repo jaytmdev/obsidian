@@ -132,6 +132,9 @@ what they do, and you install them at your own risk.** Obsidian itself only copi
   loader and version, installs the mods it requires too, and keeps a file only when it has the size and SHA-512 Modrinth
   gives. It doesn't install the mod loader itself, and snapshots of Minecraft aren't offered. `.jar` files you put into
   the folder yourself stay as they are.
+- **Nexus Mods** isn't built in. Its rules allow a personal API key for testing and personal use only, not in a program
+  that is given out to others, so Obsidian first has to be registered with Nexus Mods. Until then, use "Manual download"
+  on a mod's page there and add the `.zip` with "Add mod from file".
 - A file of the game that a mod replaces is copied away first, and comes back when the mod is turned off or removed.
   Where two mods have the same file, the one installed later is used, and the other's returns when it goes.
 - A file that something else changed after a mod wrote it, such as settings you edited or a file the game updated, is
