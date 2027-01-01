@@ -33,7 +33,8 @@ const fake = vi.hoisted(() => {
     focused: true, listed: true, notes: [] as any[], refuses: [] as string[],
     moves: [] as [string, string][], saveTo: '',
     keys: {} as Record<string, () => void>, keysTaken: [] as string[], room: { x: 0, y: 0, width: 1920, height: 1040 },
-    version: '1', changelog: '', links: [] as string[]
+    version: '1', changelog: '', links: [] as string[],
+    updatable: false, looks: 0, found: null as unknown, installs: 0
   }
   class BrowserWindow extends Emitter {
     destroyed = false
@@ -103,6 +104,16 @@ const fake = vi.hoisted(() => {
 const s = fake.s
 
 vi.mock('electron', () => fake.electron)
+// An installed copy with somewhere to look for updates, when a test says so.
+vi.mock('../src/main/updater', async (original) => ({ ...(await original<object>()), canUpdate: () => s.updatable }))
+vi.mock('electron-updater', () => ({
+  default: {
+    autoUpdater: {
+      on: () => {}, downloadUpdate: async () => {}, quitAndInstall: () => void s.installs++,
+      checkForUpdates: async () => { s.looks++; return s.found }
+    }
+  }
+}))
 // Read at each start, as the mock itself is made once for the whole file.
 vi.mock('../CHANGELOG.md?raw', () => ({ get default() { return s.changelog } }))
 vi.mock('../src/main/helper-install', () => ({
@@ -193,7 +204,8 @@ beforeEach(() => {
     relaunches: [], answer: 0, asked: 0, picks: [], opened: [], folder: '', account: null, sync: async () => {}, scans: 0, prepares: 0,
     job: async () => async () => {}, play: async () => {}, after: async () => {}, protocols: {}, store: {}, stop: async () => true,
     focused: true, listed: true, notes: [], refuses: [], moves: [], saveTo: '',
-    keys: {}, keysTaken: [], room: { x: 0, y: 0, width: 1920, height: 1040 }, version: '1', changelog: '', links: []
+    keys: {}, keysTaken: [], room: { x: 0, y: 0, width: 1920, height: 1040 }, version: '1', changelog: '', links: [],
+    updatable: false, looks: 0, found: { isUpdateAvailable: false, updateInfo: { version: '1' } }, installs: 0
   })
   vi.stubEnv('OBSIDIAN_DATA_DIR', s.dir)
   vi.spyOn(process, 'chdir').mockImplementation(() => {}) // Windows can't delete the current folder.
@@ -481,6 +493,73 @@ describe("what's new in this version", () => {
       await expect(call('openNotesLink', other)).rejects.toThrow(/isn't in the release notes/)
     }
     expect(s.links).toHaveLength(1)
+  })
+})
+
+describe('a new version of Obsidian', () => {
+  const FOUR_HOURS = 4 * 60 * 60_000
+  const status = async (): Promise<AppState['update']> => (await state()).update
+  const ready = async (): Promise<void> => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    s.updatable = true
+    await boot()
+    await until(async () => !(await state()).scanning && (await status()).state !== 'checking')
+  }
+  /** Lets that much time pass, and everything it sets off come to rest. */
+  const pass = async (ms: number): Promise<void> => {
+    vi.advanceTimersByTime(ms)
+    await soon()
+    await until(async () => !(await state()).scanning && (await status()).state !== 'checking')
+  }
+
+  it('is looked for at the start and every few hours after, but not during a game or a job', async () => {
+    await ready()
+    expect(s.looks).toBe(1)
+    expect(await status()).toEqual({ state: 'current' })
+    await pass(FOUR_HOURS - 60_000)
+    expect(s.looks).toBe(1)
+    await pass(60_000)
+    expect(s.looks).toBe(2)
+    await call('launch', 'a')
+    await pass(FOUR_HOURS * 2)
+    expect(s.looks).toBe(2)
+    s.sessions.cancel('a')
+    await pass(30 * 60_000)
+    expect(s.looks).toBe(3)
+    let finish = (): void => {}
+    s.job = async () => () => new Promise<void>((r) => { finish = r })
+    await call('enqueue', 'a', 'update')
+    await until(async () => (await job())?.status === 'running')
+    await pass(FOUR_HOURS * 2)
+    expect(s.looks).toBe(3)
+    finish()
+  })
+
+  it('comes with its notes as text, whose links open, and is installed only when nothing is going on', async () => {
+    s.found = { isUpdateAvailable: true, updateInfo: { version: '2.0.0', releaseNotes: '<ul><li>New. <a href="https://example.com/new">More</a><script>alert(1)</script></li></ul>' } }
+    await ready()
+    expect(await status()).toEqual({ state: 'ready', version: '2.0.0', notes: '- New. [More](https://example.com/new)' })
+    await call('openNotesLink', 'https://example.com/new')
+    expect(s.links).toEqual(['https://example.com/new'])
+    await expect(call('openNotesLink', 'https://example.com/other')).rejects.toThrow(/isn't in the release notes/)
+    await call('launch', 'a')
+    await expect(call('installUpdate')).rejects.toThrow(/Close your game/)
+    s.sessions.cancel('a')
+    await pass(FOUR_HOURS * 2) // It is ready, so there is nothing more to look for.
+    expect(s.looks).toBe(1)
+    await call('installUpdate')
+    expect(s.installs).toBe(1)
+  })
+
+  it('is never looked for by a copy that has nowhere to look', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    await boot()
+    await until(async () => !(await state()).scanning)
+    vi.advanceTimersByTime(FOUR_HOURS * 3)
+    await soon()
+    await until(async () => !(await state()).scanning)
+    expect(s.looks).toBe(0)
+    expect(await status()).toEqual({ state: 'unavailable' })
   })
 })
 
