@@ -964,7 +964,7 @@ describe("the list on a game's page", () => {
     // A picture that was not on screen before waits unseen for its file, like a cover does.
     expect(html.match(/<img class="achievement-icon art-wait" src="https:\/\/cdn\.example\/(old|grey)\.jpg" alt=""/g)).toHaveLength(2)
     // A greyed one too, whose own opacity would otherwise win and show an empty box.
-    const sheet = (name: string): string => readFileSync(new URL(`../src/renderer/src/${name}.css`, import.meta.url), 'utf8')
+    const sheet = (name: string): string => readFileSync(new URL(`../src/renderer/src/${name}.css`, import.meta.url), 'utf8').replaceAll('\r\n', '\n') // As Windows checks it out.
     expect(sheet('style')).toMatch(/^img\.art-wait \{ opacity: 0; \}$/m)
     expect(sheet('detail')).toMatch(/^\.achievements \.locked \.achievement-icon \{[^}]*opacity: 0\.55; \}\n.*\n\.achievements \.locked img\.art-wait \{ opacity: 0; \}$/m)
     expect(html).not.toContain('<button')

@@ -83,8 +83,8 @@ describe('there and back', () => {
       window: { x: 1, y: 2, width: 900, height: 700, maximized: false }
     })
     Object.assign(store.data.settings, { theme: 'frost', installDir: 'D:\\Old', helperPaths: { nile: 'C:\\nile.exe' }, savedFilters: [shelf(1)], startWithWindows: true, autoUpdate: true, globalShortcut: 'Ctrl+Alt+O' })
-    old.history.add('steam:1', from, from + HOUR, 60)
-    old.history.add('manual:2', from, from + HOUR, 60)
+    old.history.add('steam:1', from, from + HOUR, 3600)
+    old.history.add('manual:2', from, from + HOUR, 3600)
     expect(await old.export()).toBe(0)
     const text = readFileSync(libraryFile(), 'utf8')
     for (const secret of ['nile.exe', 'covers', '"window"']) expect(text).not.toContain(secret)
@@ -110,7 +110,7 @@ describe('there and back', () => {
     expect(Object.keys(data.meta)).toEqual(['steam:1', 'manual:1'])
     expect(data.manual).toEqual([{ ...manual(1), cover: expect.stringMatching(/\\new\\covers\\/) }])
     expect(data.meta['manual:1']).toEqual({ args: '-window', notes: 'Hello' })
-    expect(fresh.played().sessions).toEqual([session('steam:1')]) // Nothing about the program that wasn't wanted.
+    expect(fresh.played().sessions).toEqual([{ ...session('steam:1'), seconds: 3600 }]) // Nothing about the program that wasn't wanted.
     expect(fresh.images()).toHaveLength(3)
     // What was there can still be found.
     expect(existsSync(join(fresh.dir, 'backups', 'history-before-import.json'))).toBe(true)
@@ -300,7 +300,7 @@ describe('when it fails', () => {
     vi.spyOn(mine.store, 'replaceAndFreeze').mockRejectedValueOnce(new Error('full'))
     await expect(mine.importer.apply(choice(), idle)).rejects.toThrow('full')
     same()
-    mine.history.add('a', from, from + HOUR, 60) // Both go on as before.
+    mine.history.add('a', from, from + HOUR, 3600) // Both go on as before.
     expect(mine.played().sessions).toHaveLength(2)
     vi.spyOn(mine.history, 'replace').mockRejectedValueOnce(new Error('held'))
     await expect(mine.importer.apply(choice(), idle)).rejects.toThrow('held')
