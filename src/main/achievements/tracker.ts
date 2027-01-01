@@ -134,12 +134,16 @@ export class AchievementTracker {
     this.seen.set(game.id, seen)
     const stamp = await source.stamp?.(game, language)
     if (stamp !== undefined ? stamp === seen.stamp : Date.now() - seen.askedAt < askEveryMs) return true
-    seen.askedAt = Date.now()
+    const askedBefore = seen.askedAt
+    seen.askedAt = Date.now() // Before the answer, so that a store in trouble isn't asked all the more.
 
     const list = await source.read(game, language)
     this.logged.delete(game.id)
     seen.stamp = stamp // Only now, so that a file caught half written is read again at the next look.
-    if (!list) return true
+    if (!list) {
+      seen.askedAt = askedBefore // The store wasn't asked after all, such as while signed out or busy.
+      return true
+    }
     const before = await this.cache.read(game.id)
     // Achievements don't go away, so a store that suddenly has none is having a bad moment.
     if (!list.length && before?.achievements.length) return true

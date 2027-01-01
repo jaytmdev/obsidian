@@ -52,7 +52,7 @@ function setUp(answers: (() => Response | Promise<Response>)[], extra: Partial<G
     if (!next) throw new Error('Nothing more was expected to be asked.')
     return next()
   }) as unknown as typeof fetch
-  const source = new GogSource({ signedIn: () => true, access, fetch: fetcher, ...extra })
+  const source = new GogSource({ account: () => 'someone', access, fetch: fetcher, ...extra })
   return { source, asked, access }
 }
 
@@ -108,13 +108,34 @@ describe('asking GOG', () => {
   })
 
   it('asks nobody while signed out', async () => {
-    let signedIn = false
-    const { source, asked, access } = setUp([() => json(ANSWER)], { signedIn: () => signedIn })
+    let account: string | null = null
+    const { source, asked, access } = setUp([() => json(ANSWER)], { account: () => account })
     expect(await source.read(game(), 'en')).toBeNull()
     expect(asked).toEqual([])
     expect(access).not.toHaveBeenCalled()
-    signedIn = true
+    account = 'someone'
     expect(await source.read(game(), 'en')).toHaveLength(3)
+  })
+
+  it("never asks with another account's sign-in", async () => {
+    let account: string | null = 'first'
+    const { source, asked, access } = setUp([() => json(ANSWER), () => json(ANSWER), () => json(ANSWER)], { account: () => account })
+    await source.read(game(), 'en')
+    account = 'second' // Signed out and in again on the Accounts page, with nothing read in between.
+    await source.read(game(), 'en')
+    account = null
+    await source.read(game(), 'en')
+    account = 'second'
+    await source.read(game(), 'en')
+    expect(access).toHaveBeenCalledTimes(3)
+    expect(asked.map((a) => (a.init.headers as Record<string, string>)['Authorization'])).toEqual(['Bearer token-1', 'Bearer token-2', 'Bearer token-3'])
+  })
+
+  it('asks gogdl once for two games opened together', async () => {
+    const { source, access } = setUp([() => json(ANSWER), () => json({ items: [] })])
+    const both = await Promise.all([source.read(game(), 'en'), source.read(game({ id: 'gog:2', appId: '2' }), 'en')])
+    expect(both.map((list) => list!.length)).toEqual([3, 0])
+    expect(access).toHaveBeenCalledTimes(1)
   })
 
   it("keeps a sign-in for a while, so gogdl isn't started every minute", async () => {
@@ -153,9 +174,14 @@ describe('asking GOG', () => {
     await expect(nonsense.source.read(game(), 'en')).rejects.toThrow("GOG's answer had no achievements in it.")
     await expect(nonsense.source.read(game(), 'en')).rejects.toThrow("GOG's answer had no achievements in it.")
     const offline = setUp([() => { throw new TypeError('fetch failed') }])
-    await expect(offline.source.read(game(), 'en')).rejects.toThrow('fetch failed')
+    await expect(offline.source.read(game(), 'en')).rejects.toThrow("The store couldn't be reached, or took too long to answer.")
     const slow = setUp([() => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError') }])
-    await expect(slow.source.read(game(), 'en')).rejects.toThrow('timeout')
+    await expect(slow.source.read(game(), 'en')).rejects.toThrow("The store couldn't be reached, or took too long to answer.")
+    // The time runs out in the middle of the answer.
+    const stalls = setUp([() => new Response(new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+    }))])
+    await expect(stalls.source.read(game(), 'en')).rejects.toThrow("The store couldn't be reached, or took too long to answer.")
     const noTool = setUp([], { access: async () => { throw new Error("Obsidian can't find gogdl.exe.") } })
     await expect(noTool.source.read(game(), 'en')).rejects.toThrow("can't find gogdl.exe")
   })

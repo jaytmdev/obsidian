@@ -26,8 +26,8 @@ export interface AchievementsSetup extends Announcer {
   /** Obsidian's data folder. */
   dir: string
   helpers: Pick<Helpers, 'gog' | 'epicAchievements'>
-  /** Whether a store tool is set up and signed in. */
-  signedIn(id: HelperId): boolean
+  /** The account a store tool is signed in to, or null when it isn't set up or signed in. */
+  account(id: HelperId): string | null
   game(id: string): Game | undefined
 }
 
@@ -55,8 +55,8 @@ export function trackAchievements(setup: AchievementsSetup): AchievementTracker 
     dir: setup.dir,
     sources: [
       new SteamSource({ findSteam, user: async (steam) => (await steamUser(steam))?.id ?? null }),
-      new GogSource({ signedIn: () => setup.signedIn('gogdl'), access: () => setup.helpers.gog.access(), fetch: fetcher }),
-      new EpicSource({ signedIn: () => setup.signedIn('legendary'), run: (id) => setup.helpers.epicAchievements(id) })
+      new GogSource({ account: () => setup.account('gogdl'), access: () => setup.helpers.gog.access(), fetch: fetcher }),
+      new EpicSource({ signedIn: () => setup.account('legendary') !== null, run: (id) => setup.helpers.epicAchievements(id) })
     ],
     game: setup.game,
     language: currentLanguage,

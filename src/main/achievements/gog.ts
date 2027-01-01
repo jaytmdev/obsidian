@@ -13,8 +13,8 @@ export interface GogAccess {
 }
 
 export interface GogDeps {
-  /** Whether Obsidian is signed in to GOG. Without that nothing is asked. */
-  signedIn(): boolean
+  /** The GOG account Obsidian is signed in to, or null. Without one nothing is asked. */
+  account(): string | null
   /** The current sign-in, which gogdl renews when it has run out. */
   access(): Promise<GogAccess>
   fetch: typeof fetch
@@ -54,7 +54,9 @@ export function gogAchievements(answer: unknown): Achievement[] | null {
 }
 
 export class GogSource implements AchievementSource {
-  private kept: { at: number; access: GogAccess } | null = null
+  private kept: { at: number; account: string; access: GogAccess } | null = null
+  /** gogdl being asked, so that two games opened together make one question of it. */
+  private asking: Promise<GogAccess> | null = null
 
   constructor(private readonly deps: GogDeps) {}
 
@@ -62,22 +64,29 @@ export class GogSource implements AchievementSource {
     return game.store === 'gog' && /^\d+$/.test(game.appId)
   }
 
-  private async access(): Promise<GogAccess> {
-    if (this.kept && Date.now() - this.kept.at < ACCESS_KEPT_MS) return this.kept.access
-    const access = await this.deps.access()
-    // Both end up in a web address or a header.
-    if (!/^\d+$/.test(access.userId) || !/^[\x21-\x7e]+$/.test(access.token)) throw new Error("GOG's sign-in made no sense to Obsidian.")
-    this.kept = { at: Date.now(), access }
-    return access
+  /** A sign-in is only good for the account it was made for, and that can change on the Accounts page. */
+  private access(account: string): Promise<GogAccess> {
+    const { kept } = this
+    if (kept && kept.account === account && Date.now() - kept.at < ACCESS_KEPT_MS) return Promise.resolve(kept.access)
+    this.asking ??= this.deps.access()
+      .then((access) => {
+        // Both end up in a web address or a header.
+        if (!/^\d+$/.test(access.userId) || !/^[\x21-\x7e]+$/.test(access.token)) throw new Error("GOG's sign-in made no sense to Obsidian.")
+        this.kept = { at: Date.now(), account, access }
+        return access
+      })
+      .finally(() => { this.asking = null })
+    return this.asking
   }
 
   async read(game: Game, language: LanguageCode): Promise<Achievement[] | null> {
-    if (!this.deps.signedIn()) {
+    const account = this.deps.account()
+    if (account === null) {
       this.kept = null
       return null
     }
     for (let tries = 0; ; tries++) {
-      const { token, userId } = await this.access()
+      const { token, userId } = await this.access(account)
       const answer = await ask(this.deps.fetch, `https://gameplay.gog.com/clients/${game.appId}/users/${userId}/achievements`, {
         headers: { Authorization: `Bearer ${token}`, 'X-Gog-Lc': LOCALES[language] }
       })

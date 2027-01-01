@@ -544,7 +544,7 @@ export interface ObsidianApi {
   readLibraryFile(): Promise<LibrarySummary | null>
   /** Uses the file that was read last, and restarts Obsidian. */
   applyLibraryFile(choice: LibraryChoice): Promise<void>
-  /** What the game's store says it has to unlock. Null when it has nothing, or when that isn't known. */
+  /** What the game's store says there is to unlock in it, as last read. Null when that was never known. */
   getAchievements(id: string): Promise<GameAchievements | null>
   onAchievements(cb: (change: AchievementsChange) => void): () => void
 }

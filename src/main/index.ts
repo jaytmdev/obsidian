@@ -404,7 +404,7 @@ async function start(): Promise<void> {
   const achievements = trackAchievements({
     dir: store.dir,
     helpers,
-    signedIn: (id) => helperStatus.some((h) => h.id === id && !!h.path && !!h.account),
+    account: (id) => helperStatus.find((h) => h.id === id && h.path)?.account ?? null,
     game: known,
     popups: () => settings.achievementPopups !== false,
     tell,

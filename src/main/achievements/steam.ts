@@ -83,11 +83,18 @@ export interface SteamFiles {
   user(steam: string): Promise<string | null>
 }
 
-/** How long to go by the Steam folder and user that were last found. */
-const SAME_PLACE_MS = 60_000
+/** How long to go by the Steam folder and user that were last found. Steam restarts to change either. */
+const SAME_PLACE_MS = 10 * 60_000
+/** And how soon to look again when there was no Steam, as it may only have been slow to answer. */
+const LOOK_AGAIN_MS = 60_000
+
+interface Place {
+  steam: string
+  user: string | null
+}
 
 export class SteamSource implements AchievementSource {
-  private place: { at: number; found: Promise<{ steam: string; user: string | null } | null> } | null = null
+  private place: { at: number; missing: boolean; found: Promise<Place | null> } | null = null
 
   constructor(private readonly deps: SteamFiles) {}
 
@@ -96,14 +103,17 @@ export class SteamSource implements AchievementSource {
   }
 
   /** Asking Windows where Steam is starts a program, so it isn't done at every look. */
-  private where(): Promise<{ steam: string; user: string | null } | null> {
-    if (this.place && Date.now() - this.place.at < SAME_PLACE_MS) return this.place.found
-    const found = (async () => {
+  private where(): Promise<Place | null> {
+    const last = this.place
+    if (last && Date.now() - last.at < (last.missing ? LOOK_AGAIN_MS : SAME_PLACE_MS)) return last.found
+    const found = (async (): Promise<Place | null> => {
       const steam = await this.deps.findSteam()
       const user = steam ? await this.deps.user(steam) : null
       return steam ? { steam, user: user && /^\d+$/.test(user) ? user : null } : null
     })().catch(() => null)
-    this.place = { at: Date.now(), found }
+    const place = { at: Date.now(), missing: false, found }
+    void found.then((where) => { place.missing = !where })
+    this.place = place
     return found
   }
 

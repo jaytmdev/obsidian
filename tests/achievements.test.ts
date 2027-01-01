@@ -348,12 +348,29 @@ describe("Steam's files", () => {
     })
 
     it("doesn't ask where Steam is at every look", async () => {
-      const findSteam = vi.fn(async () => dir)
+      vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] })
+      let there = true
+      const findSteam = vi.fn(async () => {
+        if (!there) throw new Error('Windows took too long to answer.')
+        return dir
+      })
       const steam = new SteamSource({ findSteam, user: async () => '12345' })
       await steam.stamp(game(), 'en')
       await steam.read(game(), 'en')
       await steam.stamp(game({ appId: '10' }), 'en')
+      vi.setSystemTime(1_000_000 + 9 * 60_000)
+      await steam.stamp(game(), 'en')
       expect(findSteam).toHaveBeenCalledTimes(1)
+      // Now and then it does, and when Windows doesn't answer it asks again sooner.
+      there = false
+      vi.setSystemTime(1_000_000 + 11 * 60_000)
+      expect(await steam.stamp(game(), 'en')).toBe('')
+      expect(await steam.read(game(), 'en')).toBeNull()
+      expect(findSteam).toHaveBeenCalledTimes(2)
+      there = true
+      vi.setSystemTime(1_000_000 + 12 * 60_000 + 1)
+      expect(await steam.stamp(game(), 'en')).not.toBe('')
+      expect(findSteam).toHaveBeenCalledTimes(3)
     })
   })
 })
@@ -592,6 +609,24 @@ describe('keeping up with the games', () => {
     await tracker.get(gog)
     await tick(0)
     expect((await tracker.get(gog))!.total).toBe(1)
+  })
+
+  it('asks again at the next chance when a store could not tell, as while signed out', async () => {
+    const store = fake('gog')
+    store.list = null
+    const { tracker, changes, tick } = setUp(store)
+    expect(await tracker.get(gog)).toBeNull()
+    store.list = [ach('a')] // Signed in meanwhile.
+    expect((await tracker.get(gog))!.total).toBe(1)
+    // The same for a game that is open: once the store can tell again, the very next look asks it.
+    store.list = null
+    tracker.follow(['gog:1'])
+    await tick(3 * 60_000 + 1000)
+    store.list = [ach('a'), ach('b')]
+    await tick(LOOK_EVERY_MS)
+    expect((await tracker.get(gog))!.total).toBe(2)
+    expect(changes).toHaveLength(2)
+    tracker.stop()
   })
 
   it('asks a store once a minute while its game is open, and once more after it closes', async () => {
@@ -841,14 +876,14 @@ describe('the stores together', () => {
     })
     const told: { title: string; body: string }[] = []
     const sent: AchievementsChange[] = []
-    const signedIn = { gogdl: true, legendary: true, nile: true }
+    const accounts: Record<string, string | null> = { gogdl: 'someone', legendary: 'someone' }
     const tracker = trackAchievements({
       dir,
       helpers: {
         gog: { access: async () => ({ token: 'token', userId: '5' }) },
         epicAchievements: async (id: string) => ({ code: 0, stdout: JSON.stringify({ completed: [], uninitiated: [{ name: id, display_name: 'From Epic' }] }), stderr: '' })
       } as unknown as Parameters<typeof trackAchievements>[0]['helpers'],
-      signedIn: (id) => signedIn[id],
+      account: (id) => accounts[id] ?? null,
       game: (id) => [gwent, rocket, amazon].find((g) => g.id === id),
       popups: () => true,
       tell: (message) => void told.push(message),
@@ -860,7 +895,7 @@ describe('the stores together', () => {
     expect((await tracker.get(rocket))!.achievements).toMatchObject([{ id: 'Sugar', name: 'From Epic', unlocked: false }])
     expect(await tracker.get(amazon)).toBeNull()
     // Signed out of Epic: what was read before still shows.
-    signedIn.legendary = false
+    accounts['legendary'] = null
     expect((await tracker.get(rocket))!.total).toBe(1)
 
     tracker.follow(['gog:7'])

@@ -15,6 +15,10 @@ export interface AskOptions {
 const TIMEOUT_MS = 15_000
 const MAX_BYTES = 4 * 1024 * 1024
 
+/** Says why in plain words, whatever went wrong underneath. */
+const unreachable = (): Error => new Error("The store couldn't be reached, or took too long to answer.")
+const tooLong = (): Error => new Error('The answer was far too long.')
+
 /** Throws when the store can't be reached, takes too long, sends too much or points somewhere else. */
 export async function ask(fetcher: typeof fetch, url: string, options: AskOptions = {}): Promise<Answer> {
   const maxBytes = options.maxBytes ?? MAX_BYTES
@@ -22,24 +26,31 @@ export async function ask(fetcher: typeof fetch, url: string, options: AskOption
     headers: options.headers,
     redirect: 'error',
     signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS)
+  }).catch(() => {
+    throw unreachable()
   })
   const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
-  const tooBig = (): Error => new Error('The answer was far too long.')
   if (Number(response.headers.get('content-length') ?? 0) > maxBytes) {
     await response.body?.cancel().catch(() => {})
-    throw tooBig()
+    throw tooLong()
   }
   // The length isn't always given, and needn't be true, so count what really arrives.
   const parts: Uint8Array[] = []
   let size = 0
   const reader = response.body?.getReader()
-  for (let part = await reader?.read(); reader && part && !part.done; part = await reader.read()) {
-    size += part.value.byteLength
+  const next = async (): Promise<Uint8Array | null> => {
+    const part = await reader?.read().catch(() => {
+      throw unreachable() // The time can run out in the middle of an answer too.
+    })
+    return part && !part.done ? part.value : null
+  }
+  for (let part = await next(); part; part = await next()) {
+    size += part.byteLength
     if (size > maxBytes) {
-      await reader.cancel().catch(() => {})
-      throw tooBig()
+      await reader?.cancel().catch(() => {})
+      throw tooLong()
     }
-    parts.push(part.value)
+    parts.push(part)
   }
   return { status: response.status, type, bytes: Buffer.concat(parts) }
 }

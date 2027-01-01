@@ -50,6 +50,8 @@ export function epicAchievements(answer: unknown): Achievement[] | null {
 
 export class EpicSource implements AchievementSource {
   private tooOldSince = -Infinity
+  /** Settles when legendary has answered the last question. */
+  private last: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly deps: EpicDeps) {}
 
@@ -58,7 +60,17 @@ export class EpicSource implements AchievementSource {
     return game.store === 'epic' && /^\w[\w.-]*$/.test(game.appId)
   }
 
-  async read(game: Game): Promise<Achievement[] | null> {
+  /**
+   * One game at a time. legendary takes turns with save syncs, and with several games waiting in that
+   * line, a sync before the start of a game would have to wait for all of them.
+   */
+  read(game: Game): Promise<Achievement[] | null> {
+    const answer = this.last.then(() => this.ask(game))
+    this.last = answer.catch(() => {})
+    return answer
+  }
+
+  private async ask(game: Game): Promise<Achievement[] | null> {
     if (!this.deps.signedIn() || Date.now() - this.tooOldSince < TOO_OLD_FOR_MS) return null
     const result = await this.deps.run(game.appId)
     if (!result) return null

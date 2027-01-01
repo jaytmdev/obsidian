@@ -111,6 +111,29 @@ describe('asking legendary', () => {
     await expect(gone.source.read(game())).rejects.toThrow("can't find legendary.exe")
   })
 
+  it('starts one legendary at a time, however many games are asked about', async () => {
+    const order: string[] = []
+    const waiting: (() => void)[] = []
+    const { source } = setUp([], {
+      run: async (id) => {
+        order.push(`start ${id}`)
+        await new Promise<void>((done) => waiting.push(done))
+        order.push(`end ${id}`)
+        if (id === 'B') throw new Error('B went wrong.')
+        return printed(JSON.stringify(ANSWER))
+      }
+    })
+    const all = ['A', 'B', 'C'].map((appId) => source.read(game({ appId })).then((list) => list!.length, (err: Error) => err.message))
+    for (let turn = 0; turn < 3; turn++) {
+      await vi.waitFor(() => expect(waiting).toHaveLength(turn + 1))
+      expect(order).toHaveLength(2 * turn + 1)
+      waiting[turn]!()
+    }
+    // One that fails doesn't hold up the next.
+    expect(await Promise.all(all)).toEqual([4, 'B went wrong.', 4])
+    expect(order).toEqual(['start A', 'end A', 'start B', 'end B', 'start C', 'end C'])
+  })
+
   it('says when legendary is too old, and then leaves it alone for a while', async () => {
     vi.useFakeTimers({ now: 1_000_000 })
     const usage = "usage: legendary [-h] ...\nlegendary: error: argument <command>: invalid choice: 'achievements' (choose from 'activate', 'alias')\n"
