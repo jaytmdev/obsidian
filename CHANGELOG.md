@@ -11,6 +11,10 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 - What you've done is kept safer. Achievements you unlocked stay unlocked even if a store forgets them, playtime a store
   once reported is remembered, and achievements are part of an exported library. Play history and achievements each keep a
   spare copy for when a file is damaged.
+- New icons everywhere, drawn as cut stones in one style. They and the stone in Obsidian's name take the colour of your theme
+  and accent, are larger in the side bar and in full screen, and a star you haven't given is hollow.
+- **Mods** on a game's page recommends mod managers for more than 200 games, says who makes each one, and opens its
+  official page. Obsidian doesn't download or start them.
 
 ## 1.1.6
 
@@ -21,8 +25,6 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
   follows, or press Ctrl Z. Games you have changed again since stay as they are.
 - A theme of your own: choose **Custom** under **Settings** and pick four colours. Obsidian works out the rest, keeps
   text readable, and gives you a short code to share the theme with.
-- New icons everywhere, drawn as cut stones in one style. They and the stone in Obsidian's name take the colour of your theme
-  and accent, are larger in the side bar and in full screen, and a star you haven't given is hollow.
 
 ## 1.1.5
 

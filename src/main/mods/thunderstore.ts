@@ -136,7 +136,7 @@ export function readEcosystem(raw: unknown): Ecosystem {
 }
 
 /** A name without its capitals, accents, signs and trade marks. */
-const plainTitle = (title: string): string => title.replace(/[\u2122\u00ae\u00a9]/g, '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '')
+export const plainTitle = (title: string): string => title.replace(/[\u2122\u00ae\u00a9]/g, '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '')
 const PLATFORMS: Partial<Record<string, string>> = { steam: 'steam', epic: 'epic-games-store', xbox: 'xbox-game-pass' }
 
 /** The community of a game: by the store's own id where the schema has it, else by a name that is exactly the same. */

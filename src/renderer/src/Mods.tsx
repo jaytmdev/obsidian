@@ -5,6 +5,7 @@ import { BrowseMods, type ModSite } from './BrowseMods'
 import { t } from './i18n'
 import { MinecraftSetupForm } from './MinecraftSetup'
 import { ModInstallDialog } from './ModInstallDialog'
+import { ModManagers } from './ModManagers'
 import { LOADER_NAMES, modFacts, needsReading, reportText } from './mods-view'
 import { Confirm, errorText, useAttempt, useNotice } from './ui'
 
@@ -156,6 +157,7 @@ export function Mods({ game, locked }: Props): ReactNode {
           }}
         />
         {ready && <button className="btn small" onClick={() => setSettingUp(false)}>{t('common.cancel')}</button>}
+        <ModManagers gameId={game.id} unsupported={false} />
       </section>
     )
   }
@@ -200,6 +202,7 @@ export function Mods({ game, locked }: Props): ReactNode {
         )}
       </div>
       {!minecraft && thunderstore?.unsupported && <p className="hint">{t('mods.thunderstore.unsupported', { name: thunderstore.name })}</p>}
+      <ModManagers gameId={game.id} unsupported={!minecraft && !!thunderstore?.unsupported} />
       <p className="hint">{t('mods.risk')}</p>
       {adding && (
         <ModInstallDialog
