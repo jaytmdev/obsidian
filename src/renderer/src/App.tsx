@@ -1,6 +1,7 @@
-import { Blocks, ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag, Trophy } from 'lucide-react'
+import { Blocks, ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Stethoscope, Tag, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import type { CheckAction } from '../../shared/checkup'
 import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
 import { applyAppearance, applyPlaying, isPlaying } from './appearance'
 import { DEFAULT_VIEW } from '../../shared/library-view'
@@ -8,6 +9,7 @@ import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/typ
 import { Icon } from './Icon'
 import { AddGame } from './AddGame'
 import { RenameCollection } from './Collections'
+import { CheckupPage } from './CheckupPage'
 import { ConsolePage } from './Console'
 import { ImportGames } from './ImportGames'
 import { CustomColoursContext } from './CustomTheme'
@@ -365,6 +367,18 @@ export function App(): ReactNode {
       }
     }
   }
+  /** The button beside a finding of the check-up. Windows' own pages open in Windows. */
+  const followCheck = (action: CheckAction): void => {
+    if (action.kind === 'page') go(action.page)
+    else if (action.kind === 'setting') {
+      go('settings')
+      setGoal(action.setting)
+    } else if (action.kind === 'windows') void attempt(() => window.obsidian.openWindowsPage(action.page))
+    else {
+      const game = state.games.find((g) => g.id === action.gameId)
+      if (game) openGame(game)
+    }
+  }
   const message = error ?? notices[0] // What was just clicked comes first. The notices wait behind it.
   const update = state.update
   const offered = bannerVersion(update, later)
@@ -437,6 +451,7 @@ export function App(): ReactNode {
             {nav('stats', <ChartColumn />, t('nav.stats'))}
             {nav('trophies', <Trophy />, t('nav.trophies'))}
             {nav('mods', <Blocks />, t('nav.mods'))}
+            {nav('checkup', <Stethoscope />, t('nav.checkup'), state.checkupProblems)}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
             <div className="nav-sep" />
@@ -474,6 +489,8 @@ export function App(): ReactNode {
             <TrophiesPage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'mods' ? (
             <ModsPage state={state} tasks={tasks} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'checkup' ? (
+            <CheckupPage state={state} onAction={followCheck} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
           ) : consoleView === 'open' ? (

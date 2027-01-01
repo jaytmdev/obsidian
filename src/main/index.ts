@@ -12,6 +12,7 @@ import trayOnLight from './tray-on-light.png?asset'
 // Built in, so "What's new" needs no connection and is about exactly this copy.
 import changelog from '../../CHANGELOG.md?raw'
 import { notesSince } from '../shared/changelog'
+import type { WindowsPage } from '../shared/checkup'
 import { FIRST_COLOURS } from '../shared/custom-theme'
 import { dayKey } from '../shared/days'
 import { DISCORD_APP_ID } from '../shared/discord'
@@ -31,6 +32,8 @@ import { AchievementFill } from './achievements/fill'
 import { trophyOverview } from './achievements/overview'
 import { Activity } from './activity'
 import { recordChange, takeBack, type BulkChange } from './bulk-undo'
+import { Checkup, drivesNow, isReachable, missingGames, WINDOWS_ADDRESSES } from './checkup'
+import { askWindows } from './checkup/windows-facts'
 import { Covers, IMAGE_TYPES } from './covers'
 import {
   applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
@@ -55,7 +58,7 @@ import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
 import { afterGame, checkStep, finishPlaying, isBusy, lostGame, playGame, whileBusy, type PlayHooks } from './play'
 import { allowReload } from './reload'
 import {
-  backupSaves, checkSaveFolder, detectSavePath, listSaveBackups, measureFolder, moveBackups, overlaps, recoverRestores,
+  backupSaves, checkSaveFolder, detectSavePath, hasBackup, listSaveBackups, measureFolder, moveBackups, overlaps, recoverRestores,
   restoreSaves, usualPlaces, within
 } from './saves'
 import { SessionTracker } from './sessions'
@@ -309,7 +312,8 @@ async function start(): Promise<void> {
     drives: library.drives,
     tidying: [...tidying],
     scanning: scanning !== null,
-    scanErrors: library.errors
+    scanErrors: library.errors,
+    checkupProblems: checkup.problems
   })
   const jumpList = new JumpList()
   const pushState = (): void => {
@@ -516,11 +520,40 @@ async function start(): Promise<void> {
       if (task.status === 'failed') {
         console.error(`The ${task.kind} job for ${task.title} failed: ${task.error}`)
         background(rescan()) // It may have changed something before it failed.
+        recount()
       } else journal.taskDone(task)
       notifySettled(task)
     },
     save: (list) => savedQueue.save(JSON.stringify(list))
   })
+  const checkup = new Checkup({
+    file: join(store.dir, 'checkup.json'),
+    windows: () => askWindows(),
+    onProblems: () => pushState(),
+    obsidian: async () => {
+      const games = library.games()
+      const folder = settings.saveBackupDir
+      const reachable = !!folder && (await isReachable(folder))
+      const withSaves = games.filter((g) => g.savePath)
+      // One that can't be looked at isn't said to be missing.
+      const backedUp = await Promise.all(withSaves.map((g) => !reachable || hasBackup(folder, g.id).catch(() => true)))
+      return {
+        version: app.getVersion(), update: updater.status, scanned: scannedOnce, scanErrors: library.errors,
+        expired: accounts.status().filter((a) => a.status === 'expired').map((a) => a.id),
+        tools: HELPER_IDS.map((id) => ({
+          id, ready: !!helperStatus.find((h) => h.id === id)?.path, newer: helperUpdates[id],
+          needed: scannedOnce && (!!settings.helperPaths[id] || games.some((g) => g.installed && g.helper === id))
+        })),
+        missing: await missingGames(games),
+        failedJobs: tasks.list().filter((task) => task.status === 'failed').map(({ id, title, error }) => ({ id, title, error: error ?? '' })),
+        drives: await drivesNow(library.drives, settings.installDir),
+        backup: folder ? { reachable } : null,
+        withSaves: withSaves.length, withoutBackup: withSaves.filter((_, i) => !backedUp[i])
+      }
+    }
+  })
+  /** Keeps the badge right. Only what Obsidian can see itself, as asking Windows starts a program. */
+  const recount = (): void => background(checkup.run('obsidian'))
   const updater = new Updater({
     available: canUpdate({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, execPath: process.execPath }),
     onChange: (status) => {
@@ -735,6 +768,7 @@ async function start(): Promise<void> {
       markScanned() // Even after a failure, so that a waiting job can say what is wrong.
       pushState()
       noteUpdates(online)
+      recount()
       updatesOwed ||= online
       background(lookAndUpdate())
     })
@@ -962,8 +996,14 @@ async function start(): Promise<void> {
     tasks.add(id, game.title, kind, target, choices, kind === 'install' && !game.installed ? sizes.get(id) : undefined)
   })
   handle('pauseTask', (id: string) => tasks.pause(id))
-  handle('resumeTask', (id: string) => tasks.resume(id))
-  handle('dismissTask', (id: string) => tasks.dismiss(id))
+  handle('resumeTask', (id: string) => {
+    tasks.resume(id)
+    recount() // One that had failed is tried again.
+  })
+  handle('dismissTask', (id: string) => {
+    tasks.dismiss(id)
+    recount()
+  })
   handle('moveTask', (id: string, to: unknown) => {
     if (to !== 'first' && to !== 'up' && to !== 'down') throw new Error('Choose where to move that job.')
     tasks.move(id, to)
@@ -1183,6 +1223,19 @@ async function start(): Promise<void> {
     fetch: (...args) => fetch(...args),
     version: app.getVersion(),
     minecraft: join(places.roaming, '.minecraft')
+  })
+
+  handle('getCheckup', (part: unknown, again: unknown) => {
+    if (part !== 'obsidian' && part !== 'windows') throw new Error('Choose what to check.')
+    return checkup.run(part, again === true)
+  })
+  handle('dismissCheck', (key: unknown, dismissed: unknown) => {
+    if (typeof key !== 'string') throw new Error('Choose a finding first.')
+    checkup.dismiss(key, dismissed === true)
+  })
+  handle('openWindowsPage', async (page: unknown) => {
+    if (typeof page !== 'string' || !Object.hasOwn(WINDOWS_ADDRESSES, page)) throw new Error("Obsidian doesn't know that page of Windows.")
+    await shell.openExternal(WINDOWS_ADDRESSES[page as WindowsPage])
   })
 
   const openOwnFolder = async (path: string): Promise<void> => {

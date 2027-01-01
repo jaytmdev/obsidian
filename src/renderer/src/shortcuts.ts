@@ -4,8 +4,8 @@ import { t, type Key, type NamesIn } from './i18n'
 /** Texts with nothing to fill in. */
 export type PlainKey = { [K in Key]: [NamesIn<K>] extends [never] ? K : never }[Key]
 
-/** The pages in the order of the sidebar. Ctrl and a digit open them, so a new page only has to be added here. */
-export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'trophies', 'mods', 'accounts', 'settings'] as const
+/** The pages in the order of the sidebar. Ctrl and a digit open them, 0 the tenth, so a new page only has to be added here. */
+export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'trophies', 'mods', 'checkup', 'accounts', 'settings'] as const
 export type PageId = (typeof PAGES)[number]
 
 export type ShortcutId =
@@ -24,7 +24,7 @@ export const CONSOLE_KEY = 'F12'
 const UNDO_KEYS = 'Ctrl+Z'
 
 export const SHORTCUTS: Shortcut[] = [
-  ...PAGES.map((page, i): Shortcut => ({ id: `page-${page}`, keys: [`Ctrl+${i + 1}`], textKey: `nav.${page}` })),
+  ...PAGES.map((page, i): Shortcut => ({ id: `page-${page}`, keys: [`Ctrl+${(i + 1) % 10}`], textKey: `nav.${page}` })),
   { id: 'search', keys: ['Ctrl+F'], textKey: 'keys.search' },
   { id: 'palette', keys: ['Ctrl+K'], textKey: 'keys.palette' },
   { id: 'preferences', keys: ['Ctrl+,'], textKey: 'keys.settings' },

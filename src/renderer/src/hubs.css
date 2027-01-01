@@ -35,3 +35,13 @@
 .moddable .thumb, .choose-game .thumb { width: 32px; height: 46px; padding: 0; }
 .choose-game { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 46vh; overflow-y: auto; margin: 0 -4px; padding: 4px; }
 .choose-game .nav { width: 100%; }
+
+/* The check-up. */
+.hub .check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 14px 20px; }
+.checks > .check-row + .check-row { border-top: 1px solid var(--line); }
+.check-row > .grow { flex: 1 1 320px; display: grid; gap: 4px; }
+.check-row h3 { font-size: 15px; }
+.check-row p { color: var(--soft); max-width: none; overflow-wrap: anywhere; }
+.check-row ul:not(.checks) { display: grid; gap: 2px; font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.hub details.check-row { display: block; }
+.hub details .checks { margin: 8px -20px -14px; }

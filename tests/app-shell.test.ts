@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CheckResult } from '../src/shared/checkup'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
 import type { ModBatch, ModList, ModPage, ModPlan, ModPreview } from '../src/shared/mods'
 import type { AppState, BulkResult, SaveBackup, SavedFilter, ScanCandidate, Settings, Task, TrophyOverview } from '../src/shared/types'
@@ -1794,6 +1795,35 @@ describe('Discord', () => {
     await until(() => s.quits > 0)
     expect(s.presence.filter((told) => told === 'closed')).toHaveLength(1)
     expect(s.presence.indexOf('closed')).toBeGreaterThan(0)
+  })
+})
+
+describe('the check-up', () => {
+  it('counts problems for the badge, and lets one be put aside', async () => {
+    s.job = async () => async () => { throw new Error('The drive is full.') }
+    await boot()
+    await until(async () => !(await state()).scanning)
+    const before = (await state()).checkupProblems ?? 0
+    await call('enqueue', 'a', 'update')
+    await until(async () => (await job())?.status === 'failed')
+    await until(async () => (await state()).checkupProblems === before + 1)
+    const found = ((await call('getCheckup', 'obsidian')) as CheckResult[]).find((c) => c.id === 'jobs')!
+    expect(found).toMatchObject({ state: 'problem', items: ['A: The drive is full.'], dismissed: false })
+    await call('dismissCheck', found.key, true)
+    expect((await state()).checkupProblems).toBe(before)
+    await call('dismissCheck', found.key, false)
+    await call('dismissTask', (await job())!.id)
+    await until(async () => (await state()).checkupProblems === before)
+  })
+
+  it('opens the pages of Windows it knows, and nothing else', async () => {
+    await boot()
+    await call('openWindowsPage', 'power')
+    expect(s.links).toEqual(['ms-settings:powersleep'])
+    for (const bad of ['ms-settings:about', 'toString', '', 5, undefined]) await expect(call('openWindowsPage', bad)).rejects.toThrow(/doesn't know/)
+    await expect(call('getCheckup', 'registry')).rejects.toThrow(/what to check/)
+    await expect(call('dismissCheck', 'made.up', true)).rejects.toThrow(/changed since/)
+    expect(s.links).toHaveLength(1)
   })
 })
 

@@ -265,6 +265,10 @@ async function versions(folder: string): Promise<string[]> {
   return names.filter((name) => VERSION.test(name)).sort().reverse()
 }
 
+/** Whether a game has any backup, without looking into it. */
+export const hasBackup = async (backupDir: string, gameId: string): Promise<boolean> =>
+  (await versions(join(backupDir, backupFolder(gameId)))).length > 0
+
 async function needBackupDrive(backupDir: string): Promise<void> {
   if (!(await isFolder(parse(resolve(backupDir)).root))) throw noBackupDrive(backupDir)
 }

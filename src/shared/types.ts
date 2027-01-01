@@ -1,3 +1,4 @@
+import type { CheckPart, CheckResult, WindowsPage } from './checkup'
 import type { CustomColours } from './custom-theme'
 import type { ModsApi } from './mods'
 
@@ -428,6 +429,8 @@ export interface AppState {
   scanning: boolean
   /** Stores whose scan failed, with a readable reason. */
   scanErrors: Partial<Record<StoreId, string>>
+  /** Problems the check-up found that haven't been put aside. */
+  checkupProblems?: number
 }
 
 export interface ManualGameInput {
@@ -624,4 +627,10 @@ export interface ObsidianApi extends ModsApi {
   onAchievements(cb: (change: AchievementsChange) => void): () => void
   /** All of it at once from what is kept on this PC, without asking any store. */
   getTrophies(): Promise<TrophyOverview>
+  /** Looks at Obsidian and the games, or at what Windows says about this PC. Only looks. `again` asks Windows anew. */
+  getCheckup(part: CheckPart, again?: boolean): Promise<CheckResult[]>
+  /** Puts a finding aside until it changes, or takes that back. */
+  dismissCheck(key: string, dismissed: boolean): Promise<void>
+  /** Opens a page of Windows' own settings. */
+  openWindowsPage(page: WindowsPage): Promise<void>
 }
