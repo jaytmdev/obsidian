@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.10
+
 - Game pages show the name alongside custom logos, with larger Play and Stop buttons on wide screens and icons for stats and tabs.
 - The launcher tracking tip now lines up with the session panel.
 - Wide Settings windows fit more theme previews in a row and highlight the setting you are using.
