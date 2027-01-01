@@ -12,3 +12,12 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
   **Restart to update**, or **Later** to go on with what you were doing.
 - A copy that stays open, or in the tray, looks for a new version every few hours instead of only when it starts.
 - After an update, Obsidian shows once what's new. You can read it again under **Settings**.
+- Playtime is now counted to the second. A game that is open shows a clock for this session, in the library and
+  on its page, and its total counts up while you play.
+- Obsidian can show the game you are playing on Discord, with its cover and how long it has been open. Switch it on
+  under **Settings**; hidden games are never shown.
+- A console under **Settings** shows what Obsidian has been doing, line by line, to filter and copy when something goes wrong.
+- A game's page lists its achievements for Steam, GOG and Epic games, with how far along you are. Obsidian tells you
+  when you unlock one, with a Windows notification for GOG and Epic games. Steam shows its own.
+- A calmer look: pictures come in softly, artwork runs into the page, progress bars say what they mean, and
+  Obsidian stands still while a game is open.
