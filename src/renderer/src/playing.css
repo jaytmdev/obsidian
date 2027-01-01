@@ -1,0 +1,48 @@
+/* A game that is open now. It stands still like everything else meanwhile, so the dot glows and doesn't pulse. */
+.playing-dot { flex: none; display: inline-block; width: 9px; height: 9px; border: 2px solid var(--soft); border-radius: 50%; }
+.playing-dot[data-on] { border: 0; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+.playing dl { margin: 0; }
+.playing dd { margin: 0; font: 600 18px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.playing dt { font-size: 12px; color: var(--soft); }
+.playing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px; }
+.playing-now { display: flex; align-items: center; gap: 11px; padding-left: 3px; }
+.playing-now b { font: 600 20px var(--display); }
+.playing-now span { color: var(--soft); }
+.playing-times, .playing-readings { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+.playing .btn svg { width: 14px; height: 14px; }
+
+.on-page { display: grid; gap: 16px; margin: 16px 28px 4px; padding: 16px 20px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line)); border-radius: var(--r-l); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
+.on-page .playing-head > .btn { margin-left: auto; }
+.on-page .playing-readings { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+.playing-readings > div { min-width: 0; }
+.playing-readings div > i { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: color-mix(in srgb, var(--text) 13%, transparent); overflow: hidden; }
+.playing-readings div > i > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+
+/* Over the picture, where the text is light in every theme. */
+.on-banner { display: grid; gap: 12px; justify-items: start; }
+.on-banner .playing-head { gap: 12px 28px; }
+.on-banner .playing-head > .btn { order: 1; flex-basis: auto; }
+.on-banner :is(dt, .playing-now span) { color: rgb(242 246 247 / 0.8); }
+.on-banner .playing-dot[data-on] { background: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 80%, transparent); }
+
+.in-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 4px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line)); border-radius: var(--r-m); background: color-mix(in srgb, var(--accent) 9%, var(--side)); }
+.playing-game { display: grid; gap: 1px; min-width: 0; padding: 5px 6px; border: 0; border-radius: var(--r-s); background: none; text-align: left; }
+.playing-game small { display: flex; align-items: center; gap: 7px; white-space: pre; }
+.playing-game .playing-dot { width: 7px; height: 7px; margin-left: 3px; }
+.playing-game > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.playing-stop { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--soft); }
+.playing-stop svg { width: 13px; height: 13px; }
+.in-side button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.in-side [aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.shell[data-big] .in-side { display: none; } /* The side bar is a row of tiles there, and the banner says it. */
+
+.session-facts { display: block; }
+
+@media (max-width: 760px) {
+  .on-page { margin-inline: 18px; }
+}
+@media (forced-colors: active) {
+  .playing-dot[data-on], .playing-readings div > i > i { forced-color-adjust: none; background: Highlight; }
+  .playing-readings div > i { border: 1px solid CanvasText; }
+  .on-banner :is(dt, .playing-now span) { color: CanvasText; }
+}

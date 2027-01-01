@@ -5,6 +5,9 @@ import { extname, isAbsolute, join, relative } from 'node:path'
 
 export const PAGE_SCHEME = 'obsidian-app'
 export const PAGE_URL = `${PAGE_SCHEME}://ui/index.html`
+/** A host of its own, as Chromium keeps the text size for each host, and changing one page's would change the other's. */
+export const OVERLAY_URL = `${PAGE_SCHEME}://overlay/overlay.html`
+const HOSTS = ['ui', 'overlay']
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -23,7 +26,7 @@ export function pageFile(folder: string, address: string): string | null {
     const file = join(folder, decodeURIComponent(url.pathname))
     const way = relative(folder, file)
     const inside = way !== '' && !isAbsolute(way) && !way.startsWith('..')
-    return url.host === 'ui' && inside && TYPES[extname(file).toLowerCase()] ? file : null
+    return HOSTS.includes(url.host) && inside && TYPES[extname(file).toLowerCase()] ? file : null
   } catch {
     return null
   }

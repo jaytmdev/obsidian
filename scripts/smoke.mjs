@@ -197,7 +197,7 @@ try {
   // Launch it and check that the session starts and ends by itself.
   await page.evaluate(() => window.obsidian.updateSettings({ minimizeOnLaunch: false }))
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.getByRole('button', { name: 'Playing' }).waitFor({ timeout: 25_000 })
+  await page.locator('main').getByRole('group', { name: 'Playing' }).waitFor({ timeout: 25_000 })
   await shot('playing')
   assert.ok(existsSync(join(out, 'before.txt')), 'the step before should have run')
   assert.ok(!existsSync(join(out, 'after.txt')), 'the step after should wait for the game to close')

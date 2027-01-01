@@ -6,6 +6,7 @@ import { isCustomColours } from '../shared/custom-theme'
 import { isDiscordAppId } from '../shared/discord'
 import { formatDateTime, t } from '../shared/i18n'
 import { SAVED_FILTERS_MAX } from '../shared/library-view'
+import { CORNERS, OVERLAY_OPACITIES, OVERLAY_SIZES, READINGS } from '../shared/performance'
 import {
   ACCENTS, PLAY_STATUSES, THEMES, UI_SCALES, type BulkPatch, type GameMeta, type GameOptions, type ManualGameInput, type MetaPatch, type PlayStatus,
   type Settings, type ThemeId
@@ -448,6 +449,9 @@ const TOOLS = ['legendary', 'gogdl', 'nile']
 /** Shift alone would take a capital letter or a sign away from every other program. */
 const GLOBAL_KEYS = /^(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?(?:[A-Z\d]|F(?:[1-9]|1\d|2[0-4])|Space)$/
 
+const isGlobalKeys = (v: unknown): boolean => typeof v === 'string' && (v === '' || GLOBAL_KEYS.test(v))
+const oneOf = (list: readonly unknown[]) => (v: unknown): boolean => list.includes(v)
+
 const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   accent: (v) => ACCENTS.some(id => id === v),
   ambient: isFlag,
@@ -468,7 +472,7 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   keepAwake: isFlag,
   autoUpdate: isFlag,
   welcomed: isFlag,
-  globalShortcut: (v) => typeof v === 'string' && (v === '' || GLOBAL_KEYS.test(v)),
+  globalShortcut: isGlobalKeys,
   uiScale: (v) => (UI_SCALES as readonly unknown[]).includes(v),
   startFullScreen: isFlag,
   library: isLibraryView,
@@ -478,7 +482,14 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   discordAppId: isDiscordAppId,
   discordShowPlaytime: isFlag,
   seenVersion: (v) => typeof v === 'string' && /^[\w.+-]{0,40}$/.test(v),
-  achievementPopups: isFlag
+  achievementPopups: isFlag,
+  overlay: isFlag,
+  overlayCorner: oneOf(CORNERS),
+  overlaySize: oneOf(OVERLAY_SIZES),
+  overlayOpacity: oneOf(OVERLAY_OPACITIES),
+  overlayReadings: (v) => Array.isArray(v) && v.every(oneOf(READINGS)) && new Set(v).size === v.length,
+  overlayShortcut: isGlobalKeys,
+  liveReadings: isFlag
 }
 
 export const isSetting = (key: string, value: unknown): boolean =>

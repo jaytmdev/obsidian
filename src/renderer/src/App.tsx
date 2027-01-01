@@ -24,6 +24,7 @@ import { PadHints } from './PadHints'
 import { WhatsNew } from './ReleaseNotes'
 import { AccountsPage, DownloadsPage, StoragePage } from './pages'
 import { Palette } from './Palette'
+import { PlayingNow } from './PlayingStatus'
 import type { Command } from './commands'
 import type { SettingId } from './settings-list'
 import { SettingsPage } from './SettingsPage'
@@ -443,6 +444,7 @@ export function App(): ReactNode {
             </button>
             {!big && <button className="nav" onClick={toggleBig}><Maximize /><span>{t('big.enter')}</span></button>}
           </nav>
+          <PlayingNow state={state} onOpen={openGame} />
         </aside>
 
         {offered !== null && (

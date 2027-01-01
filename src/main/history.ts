@@ -2,6 +2,7 @@
 import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { MINUTES_MAX, splitByDay } from '../shared/days'
+import type { SessionPerformance } from '../shared/performance'
 import type { History, PlayDay, PlaySession } from '../shared/types'
 import { isId as isSafe, isObject, isTime, readWhenFree, replaceFile, SavedFile } from './data'
 
@@ -10,15 +11,27 @@ const SESSIONS_MAX = 50_000
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 500 && isSafe(v)
 const isMinutes = (v: unknown): v is number => typeof v === 'number' && v >= 1 && v <= MINUTES_MAX
 
+const within = (v: unknown, most: number): v is number => typeof v === 'number' && v > 0 && v <= most
+
+/** What was measured during a session. Figures no PC can have are left out, and the rest stays. */
+function readPerformance(value: unknown): SessionPerformance | undefined {
+  if (!isObject(value)) return undefined
+  const { seconds, fps, low, memory } = value
+  if (!within(seconds, MINUTES_MAX * 60)) return undefined
+  const fine = { ...(within(fps, 10_000) && { fps }), ...(within(low, 10_000) && { low }), ...(within(memory, 2 ** 46) && { memory }) }
+  return Object.keys(fine).length ? { seconds, ...fine } : undefined
+}
+
 function readSession(value: unknown): PlaySession[] {
   if (!isObject(value)) return []
-  const { gameId, start, end, minutes, seconds } = value
+  const { gameId, start, end, minutes, seconds, performance } = value
   if (!isId(gameId) || !isTime(start) || !isTime(end) || !isMinutes(minutes)) return []
   // One of many years would be cut into thousands of days.
   if (end < start || end - start > MINUTES_MAX * 60_000) return []
   // Seconds that can't be right are left out, and the session is still good for its minutes.
   const exact = typeof seconds === 'number' && Number.isInteger(seconds) && seconds >= 1 && Math.abs(seconds / 60 - minutes) <= 1
-  return [{ gameId, start, end, minutes, ...(exact && { seconds }) }]
+  const measured = readPerformance(performance)
+  return [{ gameId, start, end, minutes, ...(exact && { seconds }), ...(measured && { performance: measured }) }]
 }
 
 function readDay(value: unknown): PlayDay[] {
@@ -159,10 +172,10 @@ export class PlayHistory {
   }
 
   /** `seconds` is how long it ran, which is less than from start to end when the PC slept. */
-  add(gameId: string, start: number, end: number, seconds: number, now = Date.now()): void {
+  add(gameId: string, start: number, end: number, seconds: number, now = Date.now(), performance?: SessionPerformance): void {
     // Checked like a loaded one, as a clock that was changed can give any figures.
     const [session] = readSession({
-      gameId, start, end: Math.max(start, end), minutes: Math.max(1, Math.round(seconds / 60)), seconds: Math.max(1, Math.round(seconds))
+      gameId, start, end: Math.max(start, end), minutes: Math.max(1, Math.round(seconds / 60)), seconds: Math.max(1, Math.round(seconds)), performance
     })
     if (!session) return
     this.data.sessions.push(session)

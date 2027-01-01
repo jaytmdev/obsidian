@@ -14,9 +14,10 @@ import { formatNumber, storeName, t, type Key } from './i18n'
 import { CollectionsDialog, NameShelf, StatusDialog } from './LibraryDialogs'
 import { menuSpot } from './Menu'
 import { SearchTools } from './SearchTools'
+import { PlayingStatus } from './PlayingStatus'
 import { PlayClock } from './Playtime'
 import { SelectBar } from './SelectBar'
-import { StopButton, useStopGame } from './StopGame'
+import { useStopGame } from './StopGame'
 import { Art, useAttempt } from './ui'
 import {
   agoPhrase, filterGames, formatAgo, formatPlaytime, formatSize, genresOf, gridWindow, isFiltered, NO_FILTERS, oneOfEach, pruneSelection,
@@ -166,12 +167,13 @@ export function LibraryPage({
           <Art className="resume-art" src={resume.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
           <div className="resume-text">
             <h2>{resume.title}</h2>
-            <p>{lastPlayedText(resume)}<PlayClock id={resume.id} before=" · " /></p>
+            {state.running[resume.id] ? <PlayingStatus game={resume} state={state} variant="banner" /> : <p>{lastPlayedText(resume)}</p>}
             <div className="row">
-              <button className="btn primary" disabled={!!state.running[resume.id]} onClick={() => void attempt(() => window.obsidian.launch(resume.id))}>
-                <Play fill="currentColor" /> {state.running[resume.id] ? t('common.playing') : t('library.resume')}
-              </button>
-              {state.running[resume.id] && <StopButton game={resume} stopper={stopper} />}
+              {!state.running[resume.id] && (
+                <button className="btn primary" onClick={() => void attempt(() => window.obsidian.launch(resume.id))}>
+                  <Play fill="currentColor" /> {t('library.resume')}
+                </button>
+              )}
               <button className="btn" onClick={() => onOpen(resume)}>{t('library.details')}</button>
             </div>
           </div>
