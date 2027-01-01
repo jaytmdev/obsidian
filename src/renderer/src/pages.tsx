@@ -363,10 +363,12 @@ interface SettingsProps {
   onBig: () => void
   onKeys: () => void
   onWelcome: () => void
+  /** The console was just left, so the button that opens it gets the focus back. */
+  fromConsole: boolean
   onConsole: () => void
 }
 
-export function SettingsPage({ state, big, onBig, onKeys, onWelcome, onConsole }: SettingsProps): ReactNode {
+export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole, onConsole }: SettingsProps): ReactNode {
   const { settings } = state
   const attempt = useAttempt()
   const set = (patch: Partial<Settings>): void => void attempt(() => window.obsidian.updateSettings(patch))
@@ -457,14 +459,14 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, onConsole }
         <button className="btn" onClick={onKeys}>{t('keys.title')}</button>
         <GlobalKeys keys={settings.globalShortcut} onChange={(globalShortcut) => set({ globalShortcut })} />
       </section>
-      <YourData onConsole={onConsole} />
+      <YourData fromConsole={fromConsole} onConsole={onConsole} />
       <Updates version={state.version} update={state.update} />
     </div>
   )
 }
 
 /** Obsidian's own data: the log, the folder, and the copies to go back to. */
-function YourData({ onConsole }: { onConsole: () => void }): ReactNode {
+function YourData({ fromConsole, onConsole }: { fromConsole: boolean; onConsole: () => void }): ReactNode {
   const attempt = useAttempt()
   const notice = useNotice()
   const [copies, setCopies] = useState<{ id: string; at: number }[] | null>(null)
@@ -494,7 +496,7 @@ function YourData({ onConsole }: { onConsole: () => void }): ReactNode {
       <h2>{t('settings.diagnostics')}</h2>
       <p>{t('settings.diagnosticsHint')}</p>
       <div className="row wrap">
-        <button className="btn" onClick={onConsole}>{t('console.open')} <kbd>{CONSOLE_KEY}</kbd></button>
+        <button className="btn" autoFocus={fromConsole} onClick={onConsole}>{t('console.open')} <kbd>{CONSOLE_KEY}</kbd></button>
         <button className="btn" onClick={() => void attempt(() => window.obsidian.openLogs())}>{t('settings.openLogs')}</button>
         <button className="btn" onClick={() => void attempt(() => window.obsidian.openDataFolder())}>{t('settings.openDataFolder')}</button>
         <button className="btn" onClick={() => void attempt(async () => { await window.obsidian.copyDiagnostics(); notice(t('settings.copied')) })}>{t('settings.copyDiagnostics')}</button>

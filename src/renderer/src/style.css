@@ -565,7 +565,7 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .console-bar .search { flex: 1 1 150px; }
 .console-bar > small { margin-left: auto; white-space: nowrap; }
 .console-log { min-width: 0; font: 12.5px/1.55 'Cascadia Mono', Consolas, 'Courier New', monospace; user-select: text; }
-.console-line { display: grid; grid-template-columns: auto 5ch minmax(0, 1fr); gap: 0 12px; padding: 1px 8px; border-left: 3px solid transparent; }
+.console-line { display: grid; grid-template-columns: auto 5ch minmax(0, 1fr); gap: 0 12px; padding: 1px 8px 1px 11px; }
 .console-line:hover { background: var(--raised); }
 .console-line time { color: var(--soft); }
 .console-line b { color: var(--soft); font-weight: 600; }
@@ -573,7 +573,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 /* Every theme has one colour for what went wrong. A warning is halfway there from the text, which both stand out from. */
 .console-line[data-level='warn'] { --level: color-mix(in srgb, var(--bad) 55%, var(--text)); }
 .console-line[data-level='error'] { --level: var(--bad); color: var(--bad); }
-.console-line:is([data-level='warn'], [data-level='error']) { border-left-color: var(--level); }
+/* A bar of its own width in place of padding, and not a see-through one on every line: high contrast would paint those too. */
+.console-line:is([data-level='warn'], [data-level='error']) { padding-left: 8px; border-left: 3px solid var(--level); }
 .console-line:is([data-level='warn'], [data-level='error']) b { color: var(--level); }
 .global-keys { display: grid; gap: 8px; justify-items: start; }
 .pad-hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; padding: 7px 16px; border-top: 1px solid var(--line); background: var(--side); color: var(--soft); font-size: 13px; }
