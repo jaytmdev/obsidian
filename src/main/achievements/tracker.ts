@@ -4,12 +4,11 @@
  */
 import type { LanguageCode } from '../../shared/languages'
 import type { Achievement, Game, GameAchievements } from '../../shared/types'
-import { AchievementCache } from './cache'
-import { newUnlocks, summarise, type AchievementSource } from './model'
+import type { AchievementCache } from './cache'
+import { keepUnlocked, newUnlocks, summarise, type AchievementSource } from './model'
 
 export interface TrackerDeps {
-  /** Obsidian's data folder. */
-  dir: string
+  cache: AchievementCache
   sources: AchievementSource[]
   game(id: string): Game | undefined
   language(): LanguageCode
@@ -33,7 +32,6 @@ interface Seen {
 }
 
 export class AchievementTracker {
-  private readonly cache: AchievementCache
   /** Games that are open, with when Obsidian first saw each of them so. */
   private readonly open = new Map<string, number>()
   private readonly seen = new Map<string, Seen>()
@@ -43,8 +41,10 @@ export class AchievementTracker {
   private readonly logged = new Map<string, string>()
   private timer: NodeJS.Timeout | undefined
 
+  private readonly cache: AchievementCache
+
   constructor(private readonly deps: TrackerDeps) {
-    this.cache = new AchievementCache(deps.dir)
+    this.cache = deps.cache
   }
 
   private sourceOf(game: Game): AchievementSource | undefined {
@@ -87,6 +87,14 @@ export class AchievementTracker {
       this.timer = setInterval(() => this.lookAtOpen(), LOOK_EVERY_MS)
       this.timer.unref()
     } else if (!this.open.size) this.stop()
+  }
+
+  /** The game goes on under another id, and what was unlocked goes with it. */
+  async move(from: string, to: string): Promise<void> {
+    const old = await this.cache.read(from)
+    if (!old || from === to) return
+    const now = await this.cache.read(to)
+    this.cache.write(summarise(to, now ? keepUnlocked(old.achievements, now.achievements) : old.achievements))
   }
 
   /** Resolves once no read is under way. */
@@ -137,16 +145,17 @@ export class AchievementTracker {
     const askedBefore = seen.askedAt
     seen.askedAt = Date.now() // Before the answer, so that a store in trouble isn't asked all the more.
 
-    const list = await source.read(game, language)
+    const answer = await source.read(game, language)
     this.logged.delete(game.id)
     seen.stamp = stamp // Only now, so that a file caught half written is read again at the next look.
-    if (!list) {
+    if (!answer) {
       seen.askedAt = askedBefore // The store wasn't asked after all, such as while signed out or busy.
       return true
     }
     const before = await this.cache.read(game.id)
     // Achievements don't go away, so a store that suddenly has none is having a bad moment.
-    if (!list.length && before?.achievements.length) return true
+    if (!answer.length && before?.achievements.length) return true
+    const list = keepUnlocked(before?.achievements ?? null, answer)
     if (before && JSON.stringify(before.achievements) === JSON.stringify(list)) return true
     this.cache.write(summarise(game.id, list))
     if (!before && !list.length) return true // Nothing before and nothing now: no news for anyone.

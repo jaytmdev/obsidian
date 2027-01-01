@@ -5,7 +5,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute, join, resolve } from 'node:path'
 import { SAVED_FILTERS_MAX } from '../shared/library-view'
-import type { GameMeta, History, LibraryChoice, LibrarySummary, Settings } from '../shared/types'
+import type { GameAchievements, GameMeta, History, LibraryChoice, LibrarySummary, Settings } from '../shared/types'
+import { type AchievementCache, readEntry } from './achievements/cache'
+import { keepUnlocked, summarise } from './achievements/model'
 import { type Covers, IMAGE_TYPES } from './covers'
 import { ART, complete, type DataFile, type DataStore, isId, isObject, isSetting, isTime, type ManualGame, replaceFile } from './data'
 import { joinHistories, type PlayHistory, readHistory } from './history'
@@ -26,6 +28,7 @@ interface LibraryFile {
   savedAt: number
   data: DataFile
   history: History
+  achievements: GameAchievements[]
   /** Each is used by one game only, and that says 'art:<key>' in place of a path. */
   art: Map<string, Image>
   dropped: number
@@ -63,10 +66,10 @@ async function readImage(path: string): Promise<Image | null> {
 }
 
 /** Writes the file, and says how many images had to be left out. */
-export async function saveLibrary(file: string, data: DataFile, history: History, fileMax = FILE_MAX): Promise<number> {
+export async function saveLibrary(file: string, data: DataFile, history: History, achievements: GameAchievements[] = [], fileMax = FILE_MAX): Promise<number> {
   const { settings: { helperPaths: _tools, ...settings }, meta, manual, links } = data
   // A copy, as the games go on being used while the images are read.
-  const copy = structuredClone({ format: FORMAT, version: VERSION, exportedAt: Date.now(), settings, meta, manual, links, history })
+  const copy = structuredClone({ format: FORMAT, version: VERSION, exportedAt: Date.now(), settings, meta, manual, links, history, achievements })
   const art: Record<string, { type: string; data: string }> = {}
   let skipped = 0
   // A file over the limit couldn't be read back.
@@ -185,8 +188,16 @@ async function readLibrary(file: string, settings: Settings, now: number, fileMa
   const raw = isObject(loaded['history']) ? loaded['history'] : {}
   const history = readHistory(raw, now)
   dropped += count(raw['sessions']) + count(raw['days']) - history.sessions.length - history.days.length
+  // Files from before 1.1.7 have none.
+  const lists: unknown[] = Array.isArray(loaded['achievements']) ? loaded['achievements'] : []
+  const achievements = lists.flatMap((entry) => {
+    const id = isObject(entry) ? entry['gameId'] : undefined
+    const read = typeof id === 'string' && id.length <= 500 && isId(id) ? readEntry(JSON.stringify({ version: 1, ...(entry as object) }), id) : null
+    return read ? [read] : []
+  })
+  dropped += lists.length - achievements.length
   const savedAt = loaded['exportedAt']
-  return { savedAt: isTime(savedAt) ? savedAt : info.mtimeMs, data, history, art, dropped }
+  return { savedAt: isTime(savedAt) ? savedAt : info.mtimeMs, data, history, achievements, art, dropped }
 }
 
 const isEmpty = (value: unknown): boolean => value === undefined || value === '' || (Array.isArray(value) && !value.length)
@@ -197,6 +208,7 @@ function fill(mine: GameMeta, theirs: GameMeta): GameMeta {
   const filled: GameMeta = { ...mine, ...Object.fromEntries(missing) }
   if (theirs.collections) filled.collections = [...new Set([...(mine.collections ?? []), ...theirs.collections])]
   if (theirs.playtimeMin !== undefined) filled.playtimeMin = Math.max(mine.playtimeMin ?? 0, theirs.playtimeMin)
+  if (theirs.storePlaytimeMin !== undefined) filled.storePlaytimeMin = Math.max(mine.storePlaytimeMin ?? 0, theirs.storePlaytimeMin)
   if (theirs.playtimeSec !== undefined) filled.playtimeSec = Math.max(mine.playtimeSec ?? 0, theirs.playtimeSec)
   return filled
 }
@@ -205,7 +217,7 @@ function fill(mine: GameMeta, theirs: GameMeta): GameMeta {
 const STAYS = ['installDir', 'saveBackupDir', 'startWithWindows', 'autoUpdate', 'globalShortcut', 'helperPaths', 'welcomed', 'seenVersion'] as const
 
 /** What Obsidian's data becomes. Changes neither side, and leaves 'art:<key>' where an image from the file goes. */
-function combine(mine: DataFile, myHistory: History, file: LibraryFile, { mode, programs, args }: LibraryChoice): { data: DataFile; history: History } {
+function combine(mine: DataFile, myHistory: History, file: LibraryFile, { mode, programs, args }: LibraryChoice): { data: DataFile; history: History; achievements: GameAchievements[] } {
   const merge = mode === 'merge'
   const chosen = new Set(programs.map((index) => file.data.manual[index]!.id))
   const has = (id: string): boolean => Object.hasOwn(mine.meta, id)
@@ -264,7 +276,8 @@ function combine(mine: DataFile, myHistory: History, file: LibraryFile, { mode, 
     : { ...file.data.settings, ...Object.fromEntries(STAYS.map((key) => [key, mine.settings[key]])) }
   return {
     data: { ...mine, settings, meta, manual, links },
-    history: merge ? joinHistories(myHistory, played, Date.now()) : played
+    history: merge ? joinHistories(myHistory, played, Date.now()) : played,
+    achievements: file.achievements.flatMap((a) => { const gameId = idHere(a.gameId); return gameId ? [{ ...a, gameId }] : [] })
   }
 }
 
@@ -287,6 +300,7 @@ export class LibraryImport {
     private readonly store: DataStore,
     private readonly history: PlayHistory,
     private readonly covers: Covers,
+    private readonly unlocks: AchievementCache,
     private readonly fileMax = FILE_MAX
   ) {}
 
@@ -328,7 +342,7 @@ export class LibraryImport {
         if (value.startsWith('art:') && image) added.set(value, await this.covers.write(image.type, image.bytes))
       }
       needIdle() // Writing took a moment, and so the library is looked at again too.
-      const { data, history } = plan()
+      const { data, history, achievements } = plan()
       for (const [holder, kind, value] of artIn(data)) {
         if (!value.startsWith('art:')) continue
         if (added.has(value)) holder[kind] = added.get(value)!
@@ -337,6 +351,11 @@ export class LibraryImport {
       const before = JSON.stringify({ version: 1, ...this.history.read() })
       undo = await this.history.replace(history)
       await store.replaceAndFreeze(data)
+      // Last, and added to what is here whichever way was chosen: nothing that was earned on either PC goes.
+      for (const { gameId, achievements: theirs } of achievements) {
+        const mine = await this.unlocks.read(gameId)
+        this.unlocks.write(summarise(gameId, mine ? keepUnlocked(theirs, mine.achievements) : theirs))
+      }
       try {
         replaceFile(join(store.dir, 'backups', 'history-before-import.json'), before)
       } catch (err) {

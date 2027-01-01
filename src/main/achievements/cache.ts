@@ -3,8 +3,8 @@
  * store can't be reached, and what the next list is compared with to find what was unlocked.
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Achievement, GameAchievements } from '../../shared/types'
 import { isObject, replaceFile } from '../data'
@@ -59,16 +59,37 @@ export class AchievementCache {
     const known = this.known.get(gameId)
     if (known !== undefined) return known
     const file = this.file(gameId)
-    let entry: GameAchievements | null = null
-    try {
-      const info = await stat(file)
-      if (info.isFile() && info.size <= MAX_BYTES) entry = readEntry(await readFile(file, 'utf8'), gameId)
-    } catch {
-      // No file yet, or one that can't be read: either way the store is asked afresh.
-    }
+    // The copy from before the last change stands in for a file that is damaged.
+    const entry = (await this.load(file, gameId)) ?? (await this.load(`${file}.bak`, gameId))
     // A write may have got in while the file was being read, and is the newer of the two.
     if (!this.known.has(gameId)) this.known.set(gameId, entry)
     return this.known.get(gameId) ?? null
+  }
+
+  private async load(file: string, gameId: string): Promise<GameAchievements | null> {
+    try {
+      const info = await stat(file)
+      return info.isFile() && info.size <= MAX_BYTES ? readEntry(await readFile(file, 'utf8'), gameId) : null
+    } catch {
+      return null // No file yet, or one that can't be read: either way the store is asked afresh.
+    }
+  }
+
+  /** Every game's list, for a library file. */
+  async all(): Promise<GameAchievements[]> {
+    const names = await readdir(this.dir).catch(() => [] as string[])
+    const ids = new Set([...this.known.keys()])
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      try {
+        const { gameId } = JSON.parse(await readFile(join(this.dir, name), 'utf8')) as { gameId?: unknown }
+        if (typeof gameId === 'string' && this.file(gameId) === join(this.dir, name)) ids.add(gameId)
+      } catch {
+        // Damaged, and the game it is about is not known without it.
+      }
+    }
+    const lists = await Promise.all([...ids].map((id) => this.read(id)))
+    return lists.filter((entry): entry is GameAchievements => !!entry?.total)
   }
 
   /** Kept in memory even when the drive is full, so Obsidian goes on working until it closes. */
@@ -77,7 +98,15 @@ export class AchievementCache {
     const { gameId, achievements } = entry
     try {
       mkdirSync(this.dir, { recursive: true })
-      replaceFile(this.file(gameId), JSON.stringify({ version: VERSION, gameId, savedAt: Date.now(), achievements }))
+      const file = this.file(gameId)
+      try {
+        // Only a good one, or a damaged file would take the place of the copy that is there for it.
+        const last = readFileSync(file, 'utf8')
+        if (readEntry(last, gameId)) replaceFile(`${file}.bak`, last)
+      } catch {
+        // The first time there is nothing to copy.
+      }
+      replaceFile(file, JSON.stringify({ version: VERSION, gameId, savedAt: Date.now(), achievements }))
     } catch (err) {
       console.error(`Could not save the achievements of ${gameId}:`, err)
     }

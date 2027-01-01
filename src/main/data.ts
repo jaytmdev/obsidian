@@ -250,6 +250,7 @@ export class DataStore {
     const [before, since] = [playedSeconds(old), playedSeconds(now)]
     if (before && since) Object.assign(joined, playtimeOf(before + since))
     if (old.lastPlayed && now.lastPlayed) joined.lastPlayed = Math.max(old.lastPlayed, now.lastPlayed)
+    if (old.storePlaytimeMin && now.storePlaytimeMin) joined.storePlaytimeMin = Math.max(old.storePlaytimeMin, now.storePlaytimeMin)
     if (old.firstSeen && now.firstSeen) joined.firstSeen = Math.min(old.firstSeen, now.firstSeen)
     this.data.meta[to] = joined
     delete this.data.meta[from]
@@ -427,7 +428,8 @@ const META: Record<keyof GameMeta, (value: unknown) => boolean> = {
   updatedAt: isTime,
   lastPlayed: isTime,
   playtimeMin: isCount,
-  playtimeSec: isCount
+  playtimeSec: isCount,
+  storePlaytimeMin: isCount
 }
 
 /** The details the page may change. The rest is Obsidian's own bookkeeping. */

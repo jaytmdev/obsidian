@@ -135,6 +135,8 @@ export interface GameMeta {
   playtimeMin?: number
   /** What Obsidian itself counted, to the second. The minutes stay beside it, for whatever only knows those. */
   playtimeSec?: number
+  /** The most its store ever said, for when the store forgets or is gone. */
+  storePlaytimeMin?: number
 }
 
 /** The merged record the interface shows. */

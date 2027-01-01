@@ -8,6 +8,10 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- What you've done is kept safer. Achievements you unlocked stay unlocked even if a store forgets them, playtime a store
+  once reported is remembered, and achievements are part of an exported library. Play history and achievements each keep a
+  spare copy for when a file is damaged.
+
 - **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
   in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.
 - Quick launch (Ctrl K) finds pages, actions and settings too. Games still come first. Start with **>** to see only the rest.

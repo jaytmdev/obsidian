@@ -122,6 +122,10 @@ describe('library', () => {
     // Obsidian's own count is to the second. A store's is in minutes, and says so.
     expect(toGame(base, { playtimeMin: 5, playtimeSec: 359 })).toMatchObject({ playtimeMin: 5, playtimeSec: 359 })
     expect(toGame(base, { playtimeMin: 9, playtimeSec: 359 })).toMatchObject({ playtimeMin: 9, playtimeSec: 540 })
+    // What a store once said still counts when it has forgotten, and whoever counted most is believed.
+    expect(toGame({ ...base, storePlaytimeMin: 0 }, { storePlaytimeMin: 90 })).toMatchObject({ playtimeMin: 90, playtimeFromStore: true })
+    expect(toGame(base, { storePlaytimeMin: 90 }).playtimeMin).toBe(90)
+    expect(toGame({ ...base, storePlaytimeMin: 1 }, { playtimeSec: 359 })).toMatchObject({ playtimeMin: 5, playtimeSec: 359 })
     expect(toGame(base, {})).not.toHaveProperty('playtimeFromStore')
     expect(toGame({ ...base, storePlaytimeMin: 90 }, { playtimeSec: 7 })).toMatchObject({ playtimeMin: 90, playtimeSec: 5400, playtimeFromStore: true })
   })

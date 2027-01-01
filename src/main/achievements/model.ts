@@ -107,3 +107,18 @@ export function storeTime(value: unknown): number | undefined {
   const time = Date.UTC(year, month - 1, day, hour, minute, second, ms) - offset
   return isTime(time) ? time : undefined
 }
+
+/**
+ * A store's newest answer with nothing taken away that was unlocked before. A store can forget, such as after its
+ * files were deleted or while another account is signed in, but what somebody earned stays earned.
+ */
+export function keepUnlocked(before: Achievement[] | null, now: Achievement[]): Achievement[] {
+  const earned = new Map((before ?? []).filter((a) => a.unlocked).map((a) => [a.id, a]))
+  const list = now.map((a) => {
+    const had = earned.get(a.id)
+    earned.delete(a.id)
+    if (!had || (a.unlocked && a.unlockedAt !== undefined)) return a
+    return { ...a, unlocked: true, unlockedAt: a.unlockedAt ?? had.unlockedAt }
+  })
+  return [...list, ...earned.values()].slice(0, Math.max(list.length, ACHIEVEMENTS_MAX))
+}
