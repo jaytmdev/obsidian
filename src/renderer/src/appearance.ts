@@ -1,4 +1,4 @@
-import type { AccentId, Settings } from '../../shared/types'
+import type { AccentId, AppState, Settings } from '../../shared/types'
 
 // Dark and light surfaces need different ink. Hue offsets tint the shipped violet icons.
 export const accents: Record<Exclude<AccentId, 'auto'>, [string, string, number]> = {
@@ -24,4 +24,13 @@ export function applyAppearance(root: HTMLElement, { theme, accent = 'auto', amb
   root.style.setProperty('--accent', `light-dark(${light}, ${dark})`)
   root.style.setProperty('--on-accent', 'light-dark(#ffffff, #10121a)')
   root.style.setProperty('--icon-hue', `${hue}deg`)
+}
+
+/** Whether a game is open, and not only being started. */
+export const isPlaying = (running: AppState['running']): boolean => Object.values(running).includes('running')
+
+/** Marks the page while a game is open. The stylesheet then stops whatever moves by itself, so the frames are the game's. */
+export function applyPlaying(root: HTMLElement, playing: boolean): void {
+  if (playing) root.dataset['playing'] = 'true'
+  else delete root.dataset['playing']
 }

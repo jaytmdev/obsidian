@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Game } from '../../shared/types'
 import { t } from './i18n'
+import { artClass, seenArt } from './seen'
 
 /** Runs an action and shows its error, if any, to the user. */
 export type Attempt = (action: () => Promise<unknown>) => Promise<boolean>
@@ -43,11 +44,18 @@ export function errorText(err: unknown): string {
   return text.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
 }
 
-/** Art that falls back to the game's name when missing or broken. */
+/** Art that falls back to the game's name when missing or broken. A picture that wasn't shown before comes in softly. */
 export function Art({ src, title, className, fallback }: { fallback?: ReactNode; src?: string; title: string; className: string }): ReactNode {
   const [failed, setFailed] = useState<string | null>(null)
+  /** The picture that arrived while this was waiting for it. */
+  const [arrived, setArrived] = useState<string | null>(null)
   if (src && failed !== src) {
-    return <img className={className} src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(src)} />
+    const look = artClass(src, arrived)
+    const onLoad = (): void => {
+      seenArt.add(src)
+      if (look === 'art-wait') setArrived(src)
+    }
+    return <img className={look ? `${className} ${look}` : className} src={src} alt="" loading="lazy" decoding="async" draggable={false} onLoad={onLoad} onError={() => setFailed(src)} />
   }
   return fallback ?? <span className={`${className} art-blank`}>{title}</span>
 }
