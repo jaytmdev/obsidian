@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import trayOnDark from './tray-on-dark.png?asset'
 import trayOnLight from './tray-on-light.png?asset'
 import { dayKey } from '../shared/days'
+import { DISCORD_APP_ID } from '../shared/discord'
 import { setLanguage, t } from '../shared/i18n'
 import { DEFAULT_VIEW } from '../shared/library-view'
 import { parseEnv } from '../shared/launch-support'
@@ -24,6 +25,7 @@ import { Covers, IMAGE_TYPES } from './covers'
 import {
   applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
 } from './data'
+import { DiscordPresence, presenceFor } from './discord'
 import { HelperInstaller } from './helper-install'
 import { PlayHistory } from './history'
 import { OpenPlays, type OpenPlay } from './open-play'
@@ -197,7 +199,10 @@ async function start(): Promise<void> {
     startFullScreen: false,
     library: DEFAULT_VIEW,
     savedFilters: [],
-    showOneCopy: false
+    showOneCopy: false,
+    discordPresence: false,
+    discordAppId: '',
+    discordShowPlaytime: false
   }, (message) => send('notice', message))
   // Programs Obsidian starts get this as their current folder, wherever Obsidian itself was started from.
   process.chdir(store.dir)
@@ -287,10 +292,31 @@ async function start(): Promise<void> {
   const jumpList = new JumpList()
   const pushState = (): void => {
     send('state', state())
+    showPresence()
     if (scannedOnce) void jumpList.update(library.games()) // Until then the games of stores are missing.
   }
 
   const known = (id: string): Game | undefined => library.games().find((g) => g.id === id)
+  const presence = new DiscordPresence()
+  /** When each open game was first seen running, for the clock Discord shows. */
+  const runningSince = new Map<string, number>()
+  /** Tells Discord about the game that was started last. Hidden games are nobody else's business. */
+  const showPresence = (): void => {
+    const open = sessions.state()
+    for (const id of runningSince.keys()) if (!Object.hasOwn(open, id)) runningSince.delete(id)
+    for (const [id, status] of Object.entries(open)) {
+      if (status === 'running' && !runningSince.has(id)) runningSince.set(id, Date.now())
+    }
+    const appId = settings.discordPresence ? settings.discordAppId || DISCORD_APP_ID : ''
+    let latest: { game: Game; since: number } | undefined
+    if (appId) {
+      for (const [id, since] of runningSince) {
+        const game = known(id)
+        if (game && !game.hidden && (!latest || since >= latest.since)) latest = { game, since }
+      }
+    }
+    presence.set(appId, latest ? presenceFor(latest.game, latest.since, { showPlaytime: settings.discordShowPlaytime }) : null)
+  }
   /** Games whose closing step or save sync is still going. */
   const tidying = new Set<string>()
   let playtimeKept = false
@@ -1251,6 +1277,7 @@ async function start(): Promise<void> {
     closing = true
     tray.quit() // Otherwise closing the window would only hide it.
     keepOpenPlaytime()
+    presence.close() // The game may stay open, but Obsidian no longer knows for how long.
     if (tidying.size || isBusy()) send('notice', 'Obsidian will close when it has finished with your game and its saves.')
     void Promise.allSettled([tasks.stopAll(), finishPlaying()])
       .then(() => Promise.all([store.settle(), savedQueue.settle(), accounts.settle(), history.settle()]))

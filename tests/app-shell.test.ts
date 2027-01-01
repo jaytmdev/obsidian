@@ -31,7 +31,7 @@ const fake = vi.hoisted(() => {
     sessions: null as any, home: '', loads: 0, copied: '', boxes: [] as any[],
     protocols: {} as Record<string, Listener>, store: {} as Record<string, unknown>, stop: async (_id: string, _force: boolean): Promise<boolean> => true,
     focused: true, listed: true, notes: [] as any[], refuses: [] as string[],
-    moves: [] as [string, string][], saveTo: '',
+    moves: [] as [string, string][], saveTo: '', presence: [] as any[],
     keys: {} as Record<string, () => void>, keysTaken: [] as string[], room: { x: 0, y: 0, width: 1920, height: 1040 }
   }
   class BrowserWindow extends Emitter {
@@ -140,6 +140,14 @@ vi.mock('../src/main/play', async (original) => ({
   finishPlaying: async () => {}, // The real one closes for good, and the module outlives each start of index.ts.
   lostGame: (g: unknown, hooks: { report: Fn }) => hooks.report(g, 'never seen')
 }))
+// The real one, except that nothing looks for Discord.
+vi.mock('../src/main/discord', async (original) => ({
+  ...(await original<object>()),
+  DiscordPresence: class {
+    set(appId: string, activity: unknown): void { s.presence.push([appId, activity]) }
+    close(): void { s.presence.push('closed') }
+  }
+}))
 vi.mock('../src/main/sessions', () => ({
   SessionTracker: class {
     open: Record<string, string> = {}
@@ -199,7 +207,7 @@ beforeEach(() => {
     loads: 0, copied: '', boxes: [], handlers: {}, sent: [], windows: [], errors: [], quits: 0, exits: 0,
     relaunches: [], answer: 0, asked: 0, picks: [], opened: [], folder: '', account: null, sync: async () => {}, scans: 0, prepares: 0,
     job: async () => async () => {}, play: async () => {}, after: async () => {}, protocols: {}, store: {}, stop: async () => true,
-    focused: true, listed: true, notes: [], refuses: [], moves: [], saveTo: '',
+    focused: true, listed: true, notes: [], refuses: [], moves: [], saveTo: '', presence: [],
     keys: {}, keysTaken: [], room: { x: 0, y: 0, width: 1920, height: 1040 }
   })
   vi.stubEnv('OBSIDIAN_DATA_DIR', s.dir)
@@ -223,7 +231,8 @@ const settings: Settings = {
   startWithWindows: false, notifications: true, language: 'system', helperPaths: {}, saveBackupDir: '',
   pauseWhilePlaying: false, keepAwake: true, autoUpdate: false,
   welcomed: true, globalShortcut: '', uiScale: 1, startFullScreen: false,
-  library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false
+  library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false,
+  discordPresence: false, discordAppId: '', discordShowPlaytime: false
 }
 
 const shelf = (n: number, extra: Partial<SavedFilter> = {}): SavedFilter => ({
@@ -1452,6 +1461,88 @@ describe('closing a game', () => {
     s.play = async () => {}
     await call('launch', 'a')
     expect(s.sessions.open).toEqual({ a: 'running' })
+  })
+})
+
+describe('Discord', () => {
+  const APP = '123456789012345678'
+  const told = (): any => s.presence.at(-1)
+  const on = { ...settings, discordPresence: true, discordAppId: APP }
+  // Longer names than the usual ones, which Discord would want filled up.
+  beforeEach(() => { s.store = { a: { title: 'Alpha' }, b: { title: 'Beta' } } })
+
+  it('is told nothing unless that is switched on and there is an application', async () => {
+    await boot()
+    await call('launch', 'a')
+    expect(s.presence.length).toBeGreaterThan(0)
+    expect(s.presence.every(([appId, activity]) => appId === '' && activity === null)).toBe(true)
+    await call('updateSettings', { discordPresence: true })
+    expect(told()).toEqual(['', null])
+    await expect(call('updateSettings', { discordAppId: 'obsidian' })).rejects.toThrow(/setting/)
+    await call('updateSettings', { discordAppId: APP })
+    expect(told()).toEqual([APP, expect.objectContaining({ details: 'Alpha' })])
+    expect(saved().settings).toMatchObject({ discordPresence: true, discordAppId: APP, discordShowPlaytime: false })
+    await call('updateSettings', { discordPresence: false })
+    expect(told()).toEqual(['', null])
+  })
+
+  it('hears of the game that was started last, once it runs, and never of a hidden one', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: on }))
+    await boot()
+    expect(told()).toEqual([APP, null])
+    let go = (): void => {}
+    s.play = () => new Promise<void>((done) => { go = done })
+    const launching = call('launch', 'a')
+    await until(() => s.sessions.open.a === 'starting')
+    expect(told()).toEqual([APP, null])
+    const before = Date.now()
+    go()
+    await launching
+    expect(told()).toEqual([APP, {
+      type: 0, details: 'Alpha', state: 'on Epic', timestamps: { start: expect.any(Number) },
+      assets: { large_image: 'obsidian', large_text: 'Alpha' }, instance: false
+    }])
+    const { start } = told()[1].timestamps
+    expect(start).toBeGreaterThanOrEqual(before)
+    expect(start).toBeLessThanOrEqual(Date.now())
+    s.play = async () => {}
+    await call('launch', 'b')
+    expect(told()[1].details).toBe('Beta')
+    await call('patchGame', 'b', { hidden: true })
+    expect(told()[1]).toMatchObject({ details: 'Alpha', timestamps: { start } }) // The clock doesn't start again.
+    await call('patchGame', 'a', { hidden: true })
+    expect(told()).toEqual([APP, null])
+    await call('patchGame', 'b', { hidden: false })
+    expect(told()[1].details).toBe('Beta')
+    s.sessions.end('b', 1, 2)
+    expect(told()).toEqual([APP, null])
+    s.sessions.end('a', 1, 2)
+    expect(told()).toEqual([APP, null])
+    expect(JSON.stringify(s.presence)).not.toContain('hidden')
+  })
+
+  it('gets a cover only as an address on the internet, and the playtime only when asked for', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: on, meta: { a: { playtimeMin: 750 }, b: { playtimeMin: 90 } } }))
+    s.store = { a: { title: 'Alpha', cover: 'https://example.com/a.jpg' }, b: { title: 'Beta', cover: 'C:\\art\\b.png' } }
+    await boot()
+    await call('launch', 'a')
+    expect(told()[1]).toMatchObject({ state: 'on Epic', assets: { large_image: 'https://example.com/a.jpg', small_image: 'obsidian' } })
+    await call('updateSettings', { discordShowPlaytime: true })
+    expect(told()[1].state).toBe('on Epic · 12.5 h played')
+    await call('launch', 'b')
+    expect(told()[1]).toMatchObject({ details: 'Beta', state: 'on Epic · 1.5 h played', assets: { large_image: 'obsidian', large_text: 'Beta' } })
+    expect((await state()).games.find((g) => g.id === 'b')?.cover).toMatch(/^obsidian-art:/)
+    expect(JSON.stringify(s.presence)).not.toMatch(/obsidian-art|png|C:/)
+  })
+
+  it('is let go of when Obsidian closes, and hears nothing after that', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: on }))
+    await boot()
+    await call('launch', 'a')
+    expect(quit()).toBe(false)
+    await until(() => s.quits > 0)
+    expect(s.presence.filter((told) => told === 'closed')).toHaveLength(1)
+    expect(s.presence.indexOf('closed')).toBeGreaterThan(0)
   })
 })
 

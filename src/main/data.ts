@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, s
 import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join } from 'node:path'
 import { cleanGenres, COLLECTION_MAX, DESCRIPTION_MAX, DEVELOPER_MAX, GENRE_MAX, GENRES_MAX, isDay, NOTES_MAX } from '../shared/details'
+import { isDiscordAppId } from '../shared/discord'
 import { formatDateTime, t } from '../shared/i18n'
 import { SAVED_FILTERS_MAX } from '../shared/library-view'
 import {
@@ -465,7 +466,10 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   startFullScreen: isFlag,
   library: isLibraryView,
   savedFilters: isSavedFilters,
-  showOneCopy: isFlag
+  showOneCopy: isFlag,
+  discordPresence: isFlag,
+  discordAppId: isDiscordAppId,
+  discordShowPlaytime: isFlag
 }
 
 export const isSetting = (key: string, value: unknown): boolean =>

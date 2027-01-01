@@ -686,6 +686,18 @@ export const en = {
   'settings.copied': 'Diagnostics copied',
   'settings.copies': 'Earlier copies of your data',
   'settings.copiesHint': 'Obsidian keeps one copy a day of your settings, collections and playtime, for the last seven days you used it.',
+  // Discord shows the user's friends the game that is open. {asset} is the name of an image, and stays as it is.
+  'settings.discord': 'Discord',
+  'settings.discordPresence': 'Show the game you are playing on Discord',
+  'settings.discordPresenceHint': 'Your friends on Discord see the game, its cover and how long it has been open. Hidden games are never shown. Discord has to be running on this PC.',
+  'settings.discordPlaytime': 'Include your total playtime',
+  'settings.discordAppId': 'Discord application ID',
+  'settings.discordAppIdHint': 'In the Discord Developer Portal, choose New Application and copy its Application ID. Its name is shown above the game. Under Rich Presence, upload one art asset named {asset}.',
+  'settings.discordAppIdBad': 'An application ID is a number of 17 to 20 digits.',
+  'settings.discordNeedsId': 'Nothing is shown until you enter an application ID.',
+  // Shown on Discord under the game's name, as in "on Steam" and "12.5 h played".
+  'discord.onStore': 'on {store}',
+  'discord.played': '{time} played',
   'settings.copyRestore': 'Restore',
   // Read out for the button above, so that each says which copy it is for.
   'settings.copyRestoreFrom': 'Restore: {when}',
