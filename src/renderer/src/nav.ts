@@ -19,10 +19,12 @@ export const openMenu = (): Element | null => document.querySelector('[role="men
 export function moveFocus(dir: Direction): void {
   // An open menu or dialog keeps focus inside itself.
   const scope = openMenu() ?? topDialog() ?? document.body
+  const from = document.activeElement
+  // Of a row of tabs only the chosen one is in the Tab order. Sideways the arrows go through all of them.
+  const tabs = dir === 'left' || dir === 'right' ? from?.closest('[role="tablist"]') : null
   const targets = [
     ...scope.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea, summary')
-  ].filter((el) => el.tabIndex >= 0 && el.checkVisibility()) // Also leaves out what a closed <details> hides.
-  const from = document.activeElement
+  ].filter((el) => (el.tabIndex >= 0 || tabs?.contains(el)) && el.checkVisibility()) // Also leaves out what a closed <details> hides.
   if (!(from instanceof HTMLElement) || !targets.includes(from)) {
     // A long grid drops covers that scroll out of view, focused or not, so carry on from what is on screen.
     const covers = targets.filter((el) => el.matches('.cover-button'))
@@ -60,6 +62,8 @@ export function moveFocus(dir: Direction): void {
   best?.focus()
   // Within a list of choices the arrows choose, as they do in every other program.
   if (from.matches('[type="radio"]') && best?.matches('[type="radio"]')) best.click()
+  // Tabs that are out of the Tab order are of that kind too. The stores' aren't: each would load a whole page.
+  if (best && best.tabIndex < 0 && tabs?.contains(best)) best.click()
   best?.scrollIntoView({ block: 'nearest' })
   // The browser reports scrolling a frame later. A long grid has to draw its next rows before the next press.
   best?.closest('main')?.dispatchEvent(new Event('scroll'))

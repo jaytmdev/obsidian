@@ -1,7 +1,9 @@
+import { Clock } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppState, Game, History, StoreId } from '../../shared/types'
 import { activity } from './activity'
 import { formatNumber, formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
+import { EmptyState } from './kit'
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
 import { Pager } from './Pager'
@@ -204,16 +206,21 @@ function Ranking({ heading, rows }: { heading: string; rows: { key: string; labe
 /** The last few times a game was open, for its own page. */
 export function GameSessions({ game, state }: { game: Game; state: AppState }): ReactNode {
   const [history, reload, failed] = useHistory(state, game.id)
-  if (failed) return <RetryHistory retry={reload} />
-  if (!history?.sessions.length) return null
+  const list = history?.sessions.slice(-RECENT_OF_GAME).reverse() ?? []
+  const most = Math.max(...list.map((s) => s.minutes), 1)
   return (
-    <section>
+    <section className="card">
       <h2>{t('game.sessions')}</h2>
-      <ul className="game-sessions">
-        {history.sessions.slice(-RECENT_OF_GAME).reverse().map((s) => (
-          <li key={s.start}><span>{formatDateTime(s.start)}</span><span>{formatSession(s)}</span></li>
-        ))}
-      </ul>
+      {failed ? <RetryHistory retry={reload} /> : list.length ? (
+        <ul className="game-sessions">
+          {list.map((s) => (
+            <li key={s.start}>
+              <span>{formatDateTime(s.start)}</span><b>{formatSession(s)}</b>
+              <i aria-hidden="true" style={{ width: `${(s.minutes / most) * 100}%` }} />
+            </li>
+          ))}
+        </ul>
+      ) : history && <EmptyState icon={<Clock />}>{t('game.noSessions')}</EmptyState>}
     </section>
   )
 }

@@ -46,9 +46,11 @@ interface Props {
   game: Game
   /** The game is open, or something is working on it. */
   locked: boolean
+  /** Hears how many there are, for the bar above. */
+  onCount?: (count: number) => void
 }
 
-export function Mods({ game, locked }: Props): ReactNode {
+export function Mods({ game, locked, onCount }: Props): ReactNode {
   const attempt = useAttempt()
   const notice = useNotice()
   const [mods, setMods] = useState<InstalledMod[] | null>(null)
@@ -68,6 +70,10 @@ export function Mods({ game, locked }: Props): ReactNode {
   const [updates, setUpdates] = useState<Record<string, string>>({})
   const ready = minecraft === null || (!!minecraft?.folder && !!minecraft.loader && !!minecraft.gameVersion)
 
+  const count = mods?.length
+  useEffect(() => {
+    if (count !== undefined) onCount?.(count)
+  }, [count, onCount])
   useEffect(() => {
     let current = true
     setMinecraft(undefined)

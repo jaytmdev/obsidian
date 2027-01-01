@@ -1,4 +1,4 @@
-import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
+import { ChartColumn, Ellipsis, Eye, EyeOff, FolderDown, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
@@ -7,6 +7,7 @@ import { DEFAULT_VIEW } from '../../shared/library-view'
 import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/types'
 import { Icon } from './Icon'
 import { AddGame } from './AddGame'
+import { Atmosphere } from './Atmosphere'
 import { RenameCollection } from './Collections'
 import { ConsolePage } from './Console'
 import { ImportGames } from './ImportGames'
@@ -34,15 +35,17 @@ import { setPlayed } from './played'
 import { TitleBar } from './TitleBar'
 import { UpdateBanner } from './UpdateBanner'
 import { bannerVersion, restartBlock, versionNews } from './update-notice'
-import { AttemptContext, Confirm, errorText, Notice, NoticeContext, UndoContext, type Attempt, type UndoOffer } from './ui'
+import { Art, AttemptContext, Confirm, errorText, Notice, NoticeContext, UndoContext, type Attempt, type UndoOffer } from './ui'
 import { useKeptView } from './kept-view'
-import { copiesOf, knownShelf, NO_FILTERS, pickRandom, seedFilter, type Filter } from './view'
+import { copiesOf, knownShelf, NO_FILTERS, pickRandom, seedFilter, sortGames, type Filter } from './view'
 import { Welcome } from './Welcome'
 
 type Page = PageId
 
 /** The slowest double click Windows can be set to is 900 ms. */
 const DOUBLE_CLICK_MS = 900
+/** Games in the side bar. The stylesheet shows fewer in a low window. */
+const RECENTS = 5
 
 /** What is open over the page, if anything. */
 function covering(): Covering {
@@ -379,6 +382,11 @@ export function App(): ReactNode {
       {dot && <b className="badge dot" role="img" aria-label={dot} title={dot} />}
     </button>
   )
+  /** Its name only shows when pointed at, except in full screen, where there is room below the picture. */
+  const tool = (icon: ReactNode, label: string, act: () => void, off = false): ReactNode => (
+    <button className="nav" disabled={off} {...(big ? {} : { 'aria-label': label, title: label })} onClick={act}>{icon}{big && <span>{label}</span>}</button>
+  )
+  const recents = sortGames(state.games.filter((g) => !g.hidden && g.lastPlayed > 0), 'recent').slice(0, RECENTS)
   const shelf = (id: string, icon: ReactNode, label: string): ReactNode => (
     <button key={id} className="nav" data-shelf={id} aria-current={page === 'library' && filter.shelf === id ? 'page' : undefined} onClick={() => showShelf(id)}>
       {icon}<span>{label}</span>
@@ -414,6 +422,7 @@ export function App(): ReactNode {
   return (
     <AttemptContext value={attempt}><NoticeContext value={notice}><UndoContext value={offerUndo}><CustomColoursContext value={state.settings.customTheme ?? FIRST_COLOURS}>
       <div className="shell" data-big={big || undefined}>
+        <Atmosphere />
         {!big && <TitleBar />}
         <aside className="side">
           {big && <button className="nav big-exit" onClick={toggleBig}><Minimize /><span>{t('big.exit')}</span></button>}
@@ -427,22 +436,36 @@ export function App(): ReactNode {
             {(filter.shelf === 'hidden' || state.games.some((g) => g.hidden)) &&
               shelf('hidden', filter.shelf === 'hidden' ? <Eye /> : <EyeOff />, t('nav.hidden'))}
           </nav>
+          {recents.length > 0 && !big && (
+            <>
+              <small className="nav-label">{t('nav.recent')}</small>
+              <nav className="recents" aria-label={t('nav.recent')}>
+                {recents.map((g) => (
+                  <button key={g.id} className={state.running[g.id] ? 'nav on' : 'nav'} onClick={() => openGame(g)}>
+                    <Art className="thumb" src={g.cover} title="" /><span>{g.title}</span>
+                  </button>
+                ))}
+              </nav>
+            </>
+          )}
           <small className="nav-label">{t('nav.manage')}</small>
-          <nav aria-label={t('nav.manage')} className="side-end">
+          <nav aria-label={t('nav.manage')} className="pages">
             {nav('shops', <Icon name="store" />, t('nav.shops'))}
             {nav('downloads', <Icon name="downloads" />, t('nav.downloads'), pending)}
             {nav('storage', <HardDrive />, t('nav.storage'))}
             {nav('stats', <ChartColumn />, t('nav.stats'))}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
-            <div className="nav-sep" />
-            <button className="nav" onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
-            <button className="nav" onClick={() => setOverlay('import')}><Icon name="downloads" /><span>{t('import.title')}</span></button>
-            <button className="nav" disabled={state.scanning} onClick={() => void attempt(() => window.obsidian.refresh())}>
-              <Icon name="refresh" className={state.scanning ? 'spin' : ''} /><span>{state.scanning ? t('nav.refreshing') : t('nav.refresh')}</span>
-            </button>
-            {!big && <button className="nav" onClick={toggleBig}><Maximize /><span>{t('big.enter')}</span></button>}
           </nav>
+          <div className="side-end">
+            <button className="nav wide" onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
+            {tool(<FolderDown />, t('import.title'), () => setOverlay('import'))}
+            {tool(
+              <Icon name="refresh" className={state.scanning ? 'spin' : ''} />, state.scanning ? t('nav.refreshing') : t('nav.refresh'),
+              () => void attempt(() => window.obsidian.refresh()), state.scanning
+            )}
+            {!big && tool(<Maximize />, t('big.enter'), toggleBig)}
+          </div>
         </aside>
 
         {offered !== null && (

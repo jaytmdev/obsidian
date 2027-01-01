@@ -66,7 +66,7 @@ export function Notes({ game }: { game: Game }): ReactNode {
   }, [save])
 
   return (
-    <section>
+    <section className="card">
       <h2>{t('notes.title')}</h2>
       <textarea
         className="notes"
@@ -87,11 +87,12 @@ export function Notes({ game }: { game: Game }): ReactNode {
         }}
         onBlur={() => void save()}
       />
-      <div className="row wrap">
+      <div className="row wrap notes-foot">
         <small className={status === 'failed' ? 'bad' : 'hint'} role="status">{status && t(`notes.${status}`)}</small>
         {status === 'failed' && <button className="btn small" onClick={() => void save()}>{t('common.tryAgain')}</button>}
         <span className="grow" />
-        <small className="hint">{formatNumber(draft.length)} / {formatNumber(NOTES_MAX)}</small>
+        {/* Only once there is a reason to care. */}
+        {draft.length > NOTES_MAX * 0.8 && <small className="hint">{formatNumber(draft.length)} / {formatNumber(NOTES_MAX)}</small>}
       </div>
     </section>
   )
