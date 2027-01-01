@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
 }))
 
 const { AchievementCache, readEntry } = await import('../src/main/achievements/cache')
-const { announce } = await import('../src/main/achievements')
+const { announce, trackAchievements } = await import('../src/main/achievements')
 const { kvNode, kvNumber, kvText, readKv, KV_MAX_BYTES } = await import('../src/main/achievements/kv')
 const { ACHIEVEMENTS_MAX, httpsAddress, newUnlocks, storeTime, summarise, tidyList } = await import('../src/main/achievements/model')
 const { ask, fetchIcon } = await import('../src/main/achievements/net')
@@ -823,6 +823,57 @@ describe('telling the user', () => {
     expect(seen[0]!.signal).toBeInstanceOf(AbortSignal)
     const lying = (async () => new Response('x', { headers: { 'Content-Length': '99999999' } })) as unknown as typeof fetch
     await expect(ask(lying, 'https://store.example/a')).rejects.toThrow('far too long')
+  })
+})
+
+describe('the stores together', () => {
+  it('asks each store for its own games, and tells of what is unlocked while one is open', async () => {
+    const start = Date.UTC(2026, 0, 1, 20)
+    vi.useFakeTimers({ now: start })
+    const gwent = game({ id: 'gog:7', store: 'gog', appId: '7', title: 'Gwent' })
+    const rocket = game({ id: 'epic:Sugar', store: 'epic', appId: 'Sugar', title: 'Rocket League' })
+    const amazon = game({ id: 'amazon:1', store: 'amazon', appId: '1' })
+    let unlockedAt: string | null = null
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url)
+      return new Response(JSON.stringify({ items: [{ achievement_id: '1', name: 'One', description: 'The first.', date_unlocked: unlockedAt }] }))
+    })
+    const told: { title: string; body: string }[] = []
+    const sent: AchievementsChange[] = []
+    const signedIn = { gogdl: true, legendary: true, nile: true }
+    const tracker = trackAchievements({
+      dir,
+      helpers: {
+        gog: { access: async () => ({ token: 'token', userId: '5' }) },
+        epicAchievements: async (id: string) => ({ code: 0, stdout: JSON.stringify({ completed: [], uninitiated: [{ name: id, display_name: 'From Epic' }] }), stderr: '' })
+      } as unknown as Parameters<typeof trackAchievements>[0]['helpers'],
+      signedIn: (id) => signedIn[id],
+      game: (id) => [gwent, rocket, amazon].find((g) => g.id === id),
+      popups: () => true,
+      tell: (message) => void told.push(message),
+      visible: () => true,
+      send: (change) => void sent.push(change)
+    })
+    expect(await tracker.get(gwent)).toMatchObject({ total: 1, unlocked: 0 })
+    expect(asked).toEqual(['https://gameplay.gog.com/clients/7/users/5/achievements'])
+    expect((await tracker.get(rocket))!.achievements).toMatchObject([{ id: 'Sugar', name: 'From Epic', unlocked: false }])
+    expect(await tracker.get(amazon)).toBeNull()
+    // Signed out of Epic: what was read before still shows.
+    signedIn.legendary = false
+    expect((await tracker.get(rocket))!.total).toBe(1)
+
+    tracker.follow(['gog:7'])
+    await tracker.idle()
+    unlockedAt = new Date(start + 30_000).toISOString().replace('.000Z', '+0000')
+    await vi.advanceTimersByTimeAsync(ASK_EVERY_MS + LOOK_EVERY_MS)
+    await tracker.idle()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(told).toEqual([{ title: 'One', body: 'Gwent · The first.' }])
+    expect(sent.at(-1)).toEqual({ gameId: 'gog:7', notice: 'Achievement unlocked in Gwent: One' })
+    expect((await tracker.get(gwent))!.unlocked).toBe(1)
+    tracker.follow([])
+    tracker.stop()
   })
 })
 

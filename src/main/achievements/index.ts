@@ -5,6 +5,7 @@ import type { Achievement, AchievementsChange, Game, HelperId } from '../../shar
 import { achievementMessages, achievementNotice, type Message } from '../notify'
 import type { Helpers } from '../stores/helpers'
 import { findSteam, steamUser } from '../stores/steam'
+import { EpicSource } from './epic'
 import { GogSource } from './gog'
 import { fetchIcon } from './net'
 import { SteamSource } from './steam'
@@ -24,7 +25,7 @@ export interface Announcer {
 export interface AchievementsSetup extends Announcer {
   /** Obsidian's data folder. */
   dir: string
-  helpers: Pick<Helpers, 'gog'>
+  helpers: Pick<Helpers, 'gog' | 'epicAchievements'>
   /** Whether a store tool is set up and signed in. */
   signedIn(id: HelperId): boolean
   game(id: string): Game | undefined
@@ -54,7 +55,8 @@ export function trackAchievements(setup: AchievementsSetup): AchievementTracker 
     dir: setup.dir,
     sources: [
       new SteamSource({ findSteam, user: async (steam) => (await steamUser(steam))?.id ?? null }),
-      new GogSource({ signedIn: () => setup.signedIn('gogdl'), access: () => setup.helpers.gog.access(), fetch: fetcher })
+      new GogSource({ signedIn: () => setup.signedIn('gogdl'), access: () => setup.helpers.gog.access(), fetch: fetcher }),
+      new EpicSource({ signedIn: () => setup.signedIn('legendary'), run: (id) => setup.helpers.epicAchievements(id) })
     ],
     game: setup.game,
     language: currentLanguage,
