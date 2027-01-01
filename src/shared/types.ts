@@ -409,6 +409,18 @@ export interface LibraryChoice {
   args: boolean
 }
 
+/** How serious a line of the log is. A crash counts as an error. */
+export type LogLevel = 'info' | 'warn' | 'error'
+
+/** One line of the log as the console shows it, with names and codes already taken out. */
+export interface LogEntry {
+  /** Counts up for as long as Obsidian is open, so the page can tell what it already has. */
+  id: number
+  time: number
+  level: LogLevel
+  text: string
+}
+
 export interface ObsidianApi {
   getState(): Promise<AppState>
   getTasks(): Promise<Task[]>
@@ -510,4 +522,8 @@ export interface ObsidianApi {
   readLibraryFile(): Promise<LibrarySummary | null>
   /** Uses the file that was read last, and restarts Obsidian. */
   applyLibraryFile(choice: LibraryChoice): Promise<void>
+  /** The last lines of the log, oldest first. */
+  getLog(): Promise<LogEntry[]>
+  /** Lines written since, a few at a time. */
+  onLog(cb: (entries: LogEntry[]) => void): () => void
 }

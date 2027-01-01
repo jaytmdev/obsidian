@@ -3,8 +3,19 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'n
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { format } from 'node:util'
+import type { LogEntry, LogLevel } from '../shared/types'
 
 const MAX_BYTES = 1024 * 1024
+/** How many lines the console can look back on. */
+export const MAX_ENTRIES = 2000
+/** New lines reach the page together, at most this often. */
+export const BATCH_MS = 250
+/** The file keeps a long line whole. The console only needs to show where it starts. */
+const MAX_ENTRY_CHARS = 4000
+
+/** The words the file uses, and how serious the console takes each to be. */
+const LEVELS = { INFO: 'info', WARN: 'warn', ERROR: 'error', CRASH: 'error' } as const satisfies Record<string, LogLevel>
+type Kind = keyof typeof LEVELS
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** One or more of either slash, as paths also turn up in JSON and addresses. */
@@ -57,6 +68,65 @@ export function redact(text: string, { home, user } = account()): string {
 export const withoutName = (text: string, name: string): string =>
   text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, 'giu'), '[account]')
 
+/**
+ * The last lines of the log, kept in memory for the console. It is only ever given text that has
+ * been cleaned, so nothing it holds or hands on names anyone.
+ */
+export class LogBuffer {
+  private list: LogEntry[] = []
+  private lastId = 0
+  private waiting: LogEntry[] = []
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private send: ((entries: LogEntry[]) => void) | null = null
+
+  constructor(private readonly max = MAX_ENTRIES, private readonly everyMs = BATCH_MS) {}
+
+  add(kind: Kind, clean: string, time = Date.now()): void {
+    const text = clean.length > MAX_ENTRY_CHARS ? `${clean.slice(0, MAX_ENTRY_CHARS)}…` : clean
+    const entry: LogEntry = { id: ++this.lastId, time, level: LEVELS[kind], text }
+    this.list.push(entry)
+    if (this.list.length > this.max) this.list.splice(0, this.list.length - this.max)
+    if (!this.send) return
+    this.waiting.push(entry)
+    // More than the console keeps would be dropped there anyway.
+    if (this.waiting.length > this.max) this.waiting.shift()
+    if (this.timer) return
+    this.timer = setTimeout(() => this.flush(), this.everyMs)
+    this.timer.unref?.() // Lines nobody has seen yet are no reason to keep Obsidian open.
+  }
+
+  /** Oldest first. */
+  entries(): LogEntry[] {
+    return [...this.list]
+  }
+
+  /**
+   * Hands on new lines together, at most once every `everyMs`, until the function it returns is called.
+   * Only the last to ask is told: there is one window.
+   */
+  follow(send: (entries: LogEntry[]) => void): () => void {
+    this.send = send
+    return () => {
+      if (this.send !== send) return
+      this.send = null
+      this.waiting = []
+      if (this.timer) clearTimeout(this.timer)
+      this.timer = null
+    }
+  }
+
+  private flush(): void {
+    this.timer = null
+    const batch = this.waiting
+    this.waiting = []
+    try {
+      if (batch.length) this.send?.(batch)
+    } catch {
+      // The window may be on its way out. The lines stay in the list for the next one to ask.
+    }
+  }
+}
+
 export interface Log {
   /** Where the files are. */
   dir: string
@@ -64,19 +134,31 @@ export interface Log {
   note(text: string): void
   /** The last lines, oldest first. */
   tail(lines: number): string[]
+  /** The last lines as the console shows them, oldest first. */
+  entries(): LogEntry[]
+  /** Hands on lines written from now on, a few at a time, until the function it returns is called. */
+  follow(send: (entries: LogEntry[]) => void): () => void
+  /** Names of the user's store accounts, asked for with every line and left out of it. */
+  hide(names: () => string[]): void
 }
 
 /**
  * From now on, what goes to console.error and console.warn is also written to a file, as is anything
  * that would end Obsidian. A log that can't be written is no reason to trouble anyone.
  */
-export function startLog(dataDir: string, maxBytes = MAX_BYTES): Log {
+export function startLog(dataDir: string, maxBytes = MAX_BYTES, buffer = new LogBuffer()): Log {
   const dir = join(dataDir, 'logs')
   const file = join(dir, 'obsidian.log')
-  const write = (kind: string, text: string): void => {
+  let names = (): string[] => []
+  const write = (kind: Kind, text: string): void => {
     try {
+      let clean = redact(text)
+      for (const name of names()) if (name) clean = withoutName(clean, name)
+      const now = new Date()
+      // First, as the console has to show a line even when the drive can't take it.
+      buffer.add(kind, clean, now.getTime())
       mkdirSync(dir, { recursive: true })
-      const line = `${new Date().toISOString()} ${kind} ${redact(text).replace(/\r?\n/g, '\n  ')}\n`
+      const line = `${now.toISOString()} ${kind} ${clean.replace(/\r?\n/g, '\n  ')}\n`
       if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) + Buffer.byteLength(line) > maxBytes) renameSync(file, `${file}.1`)
       appendFileSync(file, line)
     } catch {
@@ -106,6 +188,11 @@ export function startLog(dataDir: string, maxBytes = MAX_BYTES): Log {
     tail: (lines) => {
       const now = read(file)
       return (now.length < lines ? [...read(`${file}.1`), ...now] : now).slice(-lines)
+    },
+    entries: () => buffer.entries(),
+    follow: (send) => buffer.follow(send),
+    hide: (from) => {
+      names = from
     }
   }
 }

@@ -81,7 +81,9 @@ const api: ObsidianApi = {
   onMaximizedChange: listen('maximized-change'),
   isFullScreen: call('isFullScreen'),
   onFullScreenChange: listen('fullscreen-change'),
-  onOpenPalette: listen('open-palette')
+  onOpenPalette: listen('open-palette'),
+  getLog: call('getLog'),
+  onLog: listen('log')
 }
 
 contextBridge.exposeInMainWorld('obsidian', api)
