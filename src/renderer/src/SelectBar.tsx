@@ -1,3 +1,5 @@
+import { storageSummary } from './storage'
+import { formatSize, formatPlaytime } from './view'
 import { useState, type ReactNode } from 'react'
 import type { BulkPatch, Game } from '../../shared/types'
 import { t } from './i18n'
@@ -21,6 +23,7 @@ interface Props {
 export function SelectBar({ chosen, shown, collections, hidden, onAll, onNone, onDone }: Props): ReactNode {
   const attempt = useAttempt()
   const [asking, setAsking] = useState<'status' | 'add' | 'remove' | null>(null)
+  const storage = storageSummary(chosen)
   const none = !chosen.length
   const patch = (change: BulkPatch): Promise<void> => window.obsidian.patchGames(chosen.map((g) => g.id), change)
   const now = (change: BulkPatch) => () => void attempt(() => patch(change))
@@ -30,7 +33,15 @@ export function SelectBar({ chosen, shown, collections, hidden, onAll, onNone, o
   return (
     <>
       <div className="select-bar" role="toolbar" aria-label={t('select.start')}>
-        <b role="status">{t('select.count', { count: chosen.length })}</b>
+        <div role="status" className="selection-summary">
+          <b>{t('select.count', { count: chosen.length })}</b>
+          {!none && <span>{formatPlaytime(chosen.reduce((sum, g) => sum + g.playtimeMin, 0))}</span>}
+          {storage.measured + storage.unknown > 0 && (
+            <span>{t('storage.total')} · {formatSize(storage.bytes || undefined)}
+              {!!storage.unknown && ' · ' + t('storage.coverage', { measured: storage.measured, total: storage.measured + storage.unknown })}
+            </span>
+          )}
+        </div>
         <button className="btn small" disabled={none || chosen.every((g) => g.favorite)} onClick={now({ favorite: true })}>{t('select.favorite')}</button>
         <button className="btn small" disabled={none || !chosen.some((g) => g.favorite)} onClick={now({ favorite: false })}>{t('select.unfavorite')}</button>
         {hidden

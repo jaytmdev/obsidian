@@ -28,6 +28,7 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 - Quick launch (`Ctrl K`), which also matches initials. Settings can give it a shortcut that works from any program.
 - Closes an open game when you ask, and can end one that won't close.
 - Statistics: what you played by day and month, your most played games, and playtime by store and genre.
+- Select games in the library to see combined playtime and reported size.
 - Desktop shortcuts for games, and your recent games in the menu of Obsidian's taskbar button.
 
 ### Store integration
@@ -64,7 +65,7 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 
 ### Storage
 
-- Storage page showing what fills each drive and which games you haven't played in six months.
+- Storage page showing what fills each drive and which games you haven't played in six months. Filter the table by drive or inactivity to see combined sizes and how many games report a size.
 
 ## Epic, GOG and Amazon
 

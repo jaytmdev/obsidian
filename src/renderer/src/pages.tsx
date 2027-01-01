@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   UI_SCALES, type AppState, type Game, type HelperId, type LibrarySummary, type Settings, type StoreAccount, type Task, type TaskKind, type UpdateStatus
 } from '../../shared/types'
+import { driveOf, inactive, storageRows, storageSummary } from './storage'
 import { CoverSize } from './CoverSize'
 import { GlobalKeys } from './GlobalKeys'
 import { formatDateTime, formatNumber, formatPercent, rich, storeName, t } from './i18n'
@@ -100,8 +101,6 @@ export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games:
   )
 }
 
-const LONG_AGO = 180 * 86_400_000
-
 /** What the pointer or the focus is on: a game, or "other". With a place, its details show under that drive's bar. */
 interface Pointed {
   id: string
@@ -112,14 +111,21 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
   useReturnTo(returnTo)
   const [pointed, setPointed] = useState<Pointed | null>(null)
   const leave = (): void => setPointed(null)
-  const installed = sortGames(state.games.filter((g) => g.installed && g.sizeBytes), 'size')
-  const isStale = (g: Game): boolean => Date.now() - g.lastPlayed > LONG_AGO
+  const [drive, setDrive] = useState('')
+  const [staleOnly, setStaleOnly] = useState(false)
+  const now = Date.now()
+  const installed = sortGames(storageRows(state.games, '', false, now), 'size')
+  const drives = [...new Set(installed.map(driveOf).filter(Boolean))].sort()
+  const selected = drives.includes(drive) ? drive : ''
+  const rows = storageRows(installed, selected, staleOnly, now)
+  const summary = storageSummary(rows)
+  const isStale = (g: Game): boolean => inactive(g, now)
   const total = (list: Game[]): number => list.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0)
   return (
     <div className="page">
       <h1>{t('storage.title')}</h1>
       {state.drives.map((d) => {
-        const here = installed.filter((g) => g.installPath?.toUpperCase().startsWith(d.root))
+        const here = installed.filter((g) => g.sizeBytes && g.sizeBytes > 0 && driveOf(g) === d.root.slice(0, 2).toUpperCase())
         const used = d.totalBytes - d.freeBytes
         const other = Math.max(0, used - total(here))
         const nameOf = (g: Game): string => t('storage.game', { title: g.title, size: formatSize(g.sizeBytes) })
@@ -155,16 +161,31 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
           </section>
         )
       })}
-      {installed.length === 0 ? <p className="empty">{t('storage.empty')}</p> : (
+      {installed.length > 0 && (
+        <div className="storage-filters">
+          <select aria-label={t('storage.allDrives')} value={selected} onChange={e => setDrive(e.target.value)}>
+            <option value="">{t('storage.allDrives')}</option>
+            {drives.map(root => <option key={root} value={root}>{root}</option>)}
+          </select>
+          <label><input type="checkbox" checked={staleOnly} onChange={e => setStaleOnly(e.target.checked)} /> {t('storage.inactive')}</label>
+          {rows.length > 0 && <span role="status">
+            <b>{t('storage.total')} · {formatSize(summary.bytes || undefined)}</b>
+            {' · '}{t('storage.coverage', { measured: summary.measured, total: rows.length })}
+          </span>}
+        </div>
+      )}
+      {installed.length === 0 ? <p className="empty">{t('storage.empty')}</p> : !rows.length ? (
+        <p role="status" className="empty">{t('storage.noMatches')}</p>
+      ) : (
         <table>
           <thead><tr><th>{t('storage.columnGame')}</th><th>{t('storage.columnLastPlayed')}</th><th>{t('storage.columnPlaytime')}</th><th className="num">{t('storage.columnSize')}</th></tr></thead>
           <tbody>
-            {installed.map((g) => (
+            {rows.map((g) => (
               <tr key={g.id} className={pointed?.id === g.id ? 'pointed' : ''} onMouseEnter={() => setPointed({ id: g.id })} onMouseLeave={leave}>
                 <td><button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button></td>
                 <td className={isStale(g) ? 'warn' : ''}>{formatAgo(g.lastPlayed)}</td>
                 <td>{formatPlaytime(g.playtimeMin)}</td>
-                <td className="num">{formatSize(g.sizeBytes)}</td>
+                <td className="num">{formatSize(g.sizeBytes || undefined)}</td>
               </tr>
             ))}
           </tbody>
