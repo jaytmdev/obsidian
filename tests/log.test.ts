@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RunResult } from '../src/main/exec'
 import { BATCH_MS, LogBuffer, MAX_ENTRIES, redact, startLog, withoutName } from '../src/main/log'
 import {
-  Journal, lengthText, scanFinished, scanStarted, sessionLines, storeCounts, taskLines, toolCall, toolProblem, updateLine
+  Journal, lengthText, scanFinished, scanStarted, sessionLines, sessionText, storeCounts, taskLines, toolCall, toolProblem, updateLine
 } from '../src/main/log-lines'
 import type { LogEntry, Task } from '../src/shared/types'
 
@@ -242,6 +242,12 @@ describe('what is written down', () => {
     ])
   })
 
+  it('writes how long a game was open to the second', () => {
+    expect([0, 400, 42_000, 59_600, 725_000, 3_600_000, 3_618_000, 7_505_400, -5, NaN].map(sessionText)).toEqual([
+      '0 s', '0 s', '42 s', '1 min 0 s', '12 min 5 s', '1 h 0 min 0 s', '1 h 0 min 18 s', '2 h 5 min 5 s', '0 s', '0 s'
+    ])
+  })
+
   it('counts the games of each store', () => {
     expect(storeCounts([{ store: 'steam' }, { store: 'epic' }, { store: 'steam' }, { store: 'manual' }])).toBe('Steam 2, Epic 1, Added by you 1')
     expect(storeCounts([])).toBe('none')
@@ -308,7 +314,7 @@ describe('what is written down', () => {
     open['a'] = 'running' // The same list, changed in place.
     journal.sessions(open, title)
     journal.sessions({}, title)
-    journal.sessionEnded('A', 3_900_000)
+    journal.sessionEnded('A', 3_905_400)
     journal.sessionLost('B')
     journal.tasks([task('a', 'queued')])
     journal.tasks([task('a', 'running')])
@@ -328,7 +334,7 @@ describe('what is written down', () => {
       'Looking for games on this PC.',
       'A is starting.',
       'A is running.',
-      'A closed after 1 h 5 min.',
+      'A closed after 1 h 5 min 5 s.',
       'B was started, but Obsidian never saw it running.',
       'The install job for A started.',
       'The install job for A finished.',

@@ -17,6 +17,14 @@ export function lengthText(ms: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
+/** How long a game was open, to the second as its page has it: "42 s", "12 min 5 s" or "1 h 0 min 18 s". */
+export function sessionText(ms: number): string {
+  const whole = Number.isFinite(ms) ? Math.max(0, Math.round(ms / 1000)) : 0
+  const [h, m, s] = [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
+  if (h > 0) return `${h} h ${m} min ${s} s`
+  return m > 0 ? `${m} min ${s} s` : `${s} s`
+}
+
 /** Games per store, in the order the stores turn up: "Steam 12, Epic 3". */
 export function storeCounts(games: Pick<Game, 'store'>[]): string {
   const counts = new Map<string, number>()
@@ -114,7 +122,7 @@ export class Journal {
 
   /** `ms` is the time the PC was awake with the game open. */
   sessionEnded(title: string, ms: number): void {
-    this.note(`${title} closed after ${lengthText(ms)}.`)
+    this.note(`${title} closed after ${sessionText(ms)}.`)
   }
 
   sessionLost(title: string): void {

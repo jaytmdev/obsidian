@@ -1502,7 +1502,7 @@ describe('the console', () => {
     await boot()
     await until(async () => !(await state()).scanning)
     await call('launch', 'a')
-    s.sessions.end('a', 0, 600_000)
+    s.sessions.end('a', 0, 605_000)
     await call('enqueue', 'b', 'update')
     await until(async () => (await job())?.status === 'done')
     const kept: { id: number; time: number; level: string; text: string }[] = await call('getLog')
@@ -1511,7 +1511,7 @@ describe('the console', () => {
     expect(lines).toContain('info Looking for games on this PC and asking the stores that are signed in.')
     expect(lines.filter((l) => /^info The library scan took \d+ s\. Games: Epic 2\. Installed: 2 of 2\.$/.test(l)).length).toBeGreaterThan(0)
     expect(lines).toContain('error Epic could not be read: [account] ([e-mail]) has no licence')
-    const order = ['info A is starting.', 'info A is running.', 'info A closed after 10 min.', 'info The update job for B started.', 'info The update job for B finished.']
+    const order = ['info A is starting.', 'info A is running.', 'info A closed after 10 min 5 s.', 'info The update job for B started.', 'info The update job for B finished.']
     expect(lines.filter((l) => order.includes(l))).toEqual(order)
     expect(JSON.stringify(kept)).not.toMatch(/some.?player/i)
     expect(kept.map((e) => e.id)).toEqual(kept.map((_e, i) => i + 1))
