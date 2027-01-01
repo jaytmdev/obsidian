@@ -293,7 +293,7 @@ it('hints only at gamepad buttons that do something', () => {
 it('turns off what does nothing for the selected games', () => {
   const off = (chosen: Game[], hidden = false): string[] => {
     const nothing = (): void => {}
-    const html = renderToStaticMarkup(createElement(SelectBar, { chosen, shown: 2, collections: ['A', 'B'], hidden, onAll: nothing, onNone: nothing, onDone: nothing }))
+    const html = renderToStaticMarkup(createElement(SelectBar, { chosen, shown: 2, collections: ['A', 'B'], hidden, onAll: nothing, onInvert: nothing, onNone: nothing, onDone: nothing }))
     expect(html).toContain('role="toolbar"')
     expect(html).toContain(hidden ? '>Unhide<' : '>Hide<')
     return [...html.matchAll(/<button[^>]*disabled=""[^>]*>([^<]*)</g)].map((m) => m[1]!)

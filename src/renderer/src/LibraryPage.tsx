@@ -1,14 +1,19 @@
+import { ThemeArt } from './ThemeArt'
 import { ArrowDown, ArrowUp, Check, Dices, LayoutGrid, List, Play } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
 import { PLAY_STATUSES, SORTS, STORE_NAMES, type AppState, type Game, type LibraryView, type SortId, type StoreId, type Task } from '../../shared/types'
+import { openMenu, topDialog } from './nav'
+import { isTyping } from './shortcuts'
+import { chooseGames, selectionKey } from './selection'
 import { ContextMenu } from './ContextMenu'
 import { confirmsUninstall, ConfirmUninstall, uninstall } from './Detail'
 import { Icon } from './Icon'
 import { formatNumber, storeName, t, type Key } from './i18n'
 import { CollectionsDialog, NameShelf, StatusDialog } from './LibraryDialogs'
 import { menuSpot } from './Menu'
+import { SearchTools } from './SearchTools'
 import { SelectBar } from './SelectBar'
 import { StopButton, useStopGame } from './StopGame'
 import { Art, useAttempt } from './ui'
@@ -85,6 +90,7 @@ export function LibraryPage({
 
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<{ id: string; what: 'uninstall' | 'collections' | 'status' } | null>(null)
+  const [tools, setTools] = useState(false)
   const [naming, setNaming] = useState(false)
   // Looked up each time, so that both go when the game does.
   const menuGame = menu && state.games.find((g) => g.id === menu.id)
@@ -111,6 +117,19 @@ export function LibraryPage({
       return next
     })
   }
+
+  useEffect(() => {
+    const select = (e: KeyboardEvent): void => {
+      const action = selectionKey(e)
+      if (!action || !shown.length || isTyping(e.target) || topDialog() || openMenu()) return
+      if (e.target instanceof HTMLElement && e.target.isContentEditable) return
+      e.preventDefault()
+      anchor.current = null
+      setSelection(current => chooseGames(action, shown, current))
+    }
+    window.addEventListener('keydown', select)
+    return () => window.removeEventListener('keydown', select)
+  }, [shown, setSelection])
 
   /** Where the grid goes when it first appears. Only then, or a grid that comes back would take the focus. */
   const goTo = useRef(returnTo)
@@ -143,7 +162,7 @@ export function LibraryPage({
     <>
       {resume && (
         <section className="resume" aria-label={t('library.continue')}>
-          <Art className="resume-art" src={resume.hero} title="" />
+          <Art className="resume-art" src={resume.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
           <div className="resume-text">
             <h2>{resume.title}</h2>
             <p>{lastPlayedText(resume)}</p>
@@ -201,6 +220,15 @@ export function LibraryPage({
               <input type="checkbox" checked={filter.duplicates} onChange={(e) => set({ duplicates: e.target.checked })} /> {t('copies.filter')}
             </label>
           )}
+          <button className="btn" aria-haspopup="dialog" onClick={() => setTools(true)}>{t('library.moreFilters')}</button>
+          {tools && <SearchTools query={filter.query} close={() => setTools(false)} apply={(value, start, end) => {
+            flushSync(() => {
+              set({ query: value })
+              setTools(false)
+            })
+            search.current?.focus()
+            search.current?.setSelectionRange(start, end)
+          }} />}
           {filtered && <button className="btn" onClick={clear}>{t('library.clearFilters')}</button>}
           {/* Not on Hidden, whose games a shelf doesn't show, nor on a shelf that already has filters of its own. */}
           {filtered && filter.shelf !== 'hidden' && !smart && <button className="btn" onClick={() => setNaming(true)}>{t('smart.save')}</button>}
@@ -229,6 +257,7 @@ export function LibraryPage({
           collections={collections}
           hidden={filter.shelf === 'hidden'}
           onAll={() => setSelection(() => new Set(shown))}
+          onInvert={() => setSelection(current => chooseGames('invert', shown, current))}
           onNone={() => setSelection(() => new Set())}
           onDone={() => setSelection(() => null)}
         />

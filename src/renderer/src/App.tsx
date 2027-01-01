@@ -1,6 +1,7 @@
 import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { applyAppearance } from './appearance'
 import { DEFAULT_VIEW } from '../../shared/library-view'
 import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/types'
 import { Icon } from './Icon'
@@ -130,9 +131,9 @@ export function App(): ReactNode {
     if (page !== 'library' || openId) setSelection(null)
   }, [page, openId])
 
-  useEffect(() => {
-    if (state) document.documentElement.dataset['theme'] = state.settings.theme
-  }, [state?.settings.theme])
+  useLayoutEffect(() => {
+    if (state) applyAppearance(document.documentElement, state.settings)
+  }, [state?.settings.theme, state?.settings.accent, state?.settings.ambient])
 
   useEffect(() => {
     if (nextShelf === null) return

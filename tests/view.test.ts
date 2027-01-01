@@ -1,3 +1,4 @@
+import { sessionList } from '../src/renderer/src/session-list'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
 import { SORTS, type Game, type SavedFilter } from '../src/shared/types'
@@ -359,11 +360,11 @@ describe('statistics', () => {
 })
 
 describe('quick launch', () => {
-  it('ranks exact and prefix matches before truncating a crowded list', () => {
+  it('ranks exact and prefix matches without dropping lower-ranked matches', () => {
     const games = Array.from({ length: 10 }, (_, i) => game('Super Racer ' + i, { lastPlayed: i + 1 }))
     games.push(game('Racer II'), game('Rácer', { installed: false }), game('Racer', { hidden: true }))
     const results = quickResults(games, ' RACER ', {})
-    expect(results).toHaveLength(8)
+    expect(results).toHaveLength(12)
     expect(results.slice(0, 3).map(g => g.title)).toEqual(['Rácer', 'Racer II', 'Super Racer 9'])
   })
 
@@ -375,4 +376,68 @@ describe('quick launch', () => {
     expect(others.every(g => !canQuickLaunch(g, running))).toBe(true)
     expect(quickResults([...others, ready], 'rdr', running)[0]).toBe(ready)
   })
+})
+
+describe('library search rules', () => {
+  const red = game('Red Harbor', {
+    rating: 4, playtimeMin: 90, sizeBytes: 50 * 1024 ** 3, releasedAt: Date.UTC(2020, 0, 1),
+    developer: 'Étoile Studio', notes: 'Try co-op', genres: ['Action RPG'], collections: ['Weekend games']
+  })
+  const blue = game('Blue Harbor', { favorite: true, setupPending: true, updateAvailable: true })
+  const find = (query: string) => titles([red, blue], { query })
+
+  it('combines initials, ranges and exclusions', () => {
+    expect(find('rh rating:>=4 hours:<2 gb:50 year:>=2020 year:<2021 -is:favorite')).toEqual([red.title])
+    expect(find('hours:1,5 rating:<=4')).toEqual([red.title])
+    expect(find('hours:>1.5')).toEqual([])
+    expect(find('year:<2020')).toEqual([])
+    expect(find('gb:<50')).toEqual([])
+    expect(find('rating:<4')).toEqual([])
+  })
+
+  it('matches phrases, accents and notes only when requested', () => {
+    expect(find('DEV:"etoile studio" notes:"try co-op" collection:weekend genre:rpg')).toEqual([red.title])
+    expect(find('etoile')).toEqual([])
+    expect(find('is:notes -is:update')).toEqual([red.title])
+    expect(find('is:setup is:update is:unplayed is:unrated')).toEqual([blue.title])
+  })
+
+  it('keeps ordinary title punctuation and unrecognized fields searchable', () => {
+    expect(titles([game('Star: Legacy')], { query: 'Star:Legacy' })).toEqual(['Star: Legacy'])
+    expect(titles([game('Is Prototype')], { query: 'is:prototype' })).toEqual(['Is Prototype'])
+    expect(find('rating:abc')).toEqual([])
+  })
+
+  it('intersects saved rules with live filters and keeps hidden games private', () => {
+    const list = [red, blue, game('Hidden Harbor', { hidden: true, rating: 5 })]
+    expect(filterGames(list, { ...all, query: 'harbor -is:favorite' }, shelf({ query: 'rating:>=4' }))).toEqual([red])
+    expect(filterGames(list, { ...all, query: 'is:favorite' }, shelf({ query: 'rating:>=4' }))).toEqual([])
+  })
+})
+
+it('ranks filtered quick launch results and never exposes hidden games', () => {
+  const games = [game('Racer II', { rating: 5, favorite: true }), game('Racer', { rating: 4, favorite: true }),
+    game('Racer III', { rating: 5, favorite: true, hidden: true }), game('Racer IV', { rating: 5 })]
+  expect(quickResults(games, 'racer is:favorite rating:>=4', {}).map(g => g.title)).toEqual(['Racer', 'Racer II'])
+  expect(quickResults(games, '-is:favorite', {}).map(g => g.title)).toEqual(['Racer IV'])
+})
+
+it('searches every retained session and excludes hidden games from counts and minutes', () => {
+  const visible = game('Réd Harbor')
+  const hidden = game('Red Hills', { hidden: true })
+  const games = new Map([visible, hidden].map(g => [g.id, g]))
+  const sessions = Array.from({ length: 25 }, (_, i) => ({
+    gameId: visible.id, start: i, end: i + 1, minutes: i === 0 ? 10 : 1
+  }))
+  sessions.push({ gameId: hidden.id, start: 25, end: 26, minutes: 40 }, { gameId: 'removed', start: 26, end: 27, minutes: 6 })
+  const history = { sessions, since: 0, days: [] }
+  const all = sessionList(history, games, '', false)
+  expect(all.list).toHaveLength(26)
+  expect(all.minutes).toBe(40)
+  expect(all.list[0]?.gameId).toBe('removed')
+  const filtered = sessionList(history, games, 'rh', true)
+  expect(filtered.minutes).toBe(34)
+  expect(filtered.list.map(s => s.start).slice(0, 3)).toEqual([0, 24, 23])
+  expect(sessions[0]?.start).toBe(0)
+  expect(sessionList(history, games, 'missing', false).list).toEqual([])
 })

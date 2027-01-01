@@ -2,12 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   UI_SCALES, type AppState, type Game, type HelperId, type LibrarySummary, type Settings, type StoreAccount, type Task, type TaskKind, type UpdateStatus
 } from '../../shared/types'
+import { driveOf, inactive, storageRows, storageSummary } from './storage'
 import { CoverSize } from './CoverSize'
 import { GlobalKeys } from './GlobalKeys'
 import { formatDateTime, formatNumber, formatPercent, rich, storeName, t } from './i18n'
 import { ImportLibrary } from './ImportLibrary'
 import type { Place } from './LibraryPage'
-import { LanguageChoice, ThemeChoice } from './Look'
+import { AccentChoice, LanguageChoice, ThemeChoice } from './Look'
+import { retryableDownloads, runBatch, transferText } from './queue-tools'
 import { QueueOrder } from './QueueOrder'
 import { useReturnTo } from './return-to'
 import { Art, Confirm, useAttempt, useNotice } from './ui'
@@ -23,7 +25,8 @@ const UNPAUSABLE: TaskKind[] = ['setup', 'uninstall', 'import', 'sync']
 export const canPause = ({ status, kind }: Pick<Task, 'status' | 'kind'>): boolean =>
   status === 'queued' || (status === 'running' && !UNPAUSABLE.includes(kind))
 
-function taskText({ kind, status, percent, speedMiB, eta, error, waitingFor }: Task): string {
+function taskText(task: Task): string {
+  const { kind, status, percent, speedMiB, eta, error, waitingFor } = task
   if (status === 'queued' && waitingFor === 'game') return t('task.waitingGame')
   if (status === 'queued') return t(`task.${kind}.waiting`)
   if (status === 'paused') return percent ? t(`task.${kind}.pausedAt`, { percent: formatPercent(percent) }) : t(`task.${kind}.paused`)
@@ -33,6 +36,7 @@ function taskText({ kind, status, percent, speedMiB, eta, error, waitingFor }: T
   return [
     t(`task.${kind}.running`),
     percent !== undefined && formatPercent(percent),
+    transferText(task),
     speedMiB !== undefined && t('task.speed', { n: formatNumber(speedMiB, 1) }),
     eta && t('task.left', { time: eta })
   ].filter(Boolean).join(', ')
@@ -60,17 +64,21 @@ export function TaskProgress({ task, children }: { task: Task; children?: ReactN
 
 export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games: Game[]; running: AppState['running'] }): ReactNode {
   const attempt = useAttempt()
-  const all = (list: Task[], act: (id: string) => Promise<void>): void =>
-    void attempt(async () => {
-      for (const task of list) await act(task.id)
-    })
+  const [batch, setBatch] = useState(false)
+  const all = (list: Task[], act: (id: string) => Promise<void>): void => {
+    if (batch) return
+    setBatch(true)
+    void attempt(() => runBatch(list, act)).finally(() => setBatch(false))
+  }
+  const retry = retryableDownloads(tasks)
+  const covers = new Map(games.map(g => [g.id, g.cover]))
   const group = (heading: string, list: Task[], extra?: ReactNode): ReactNode => list.length > 0 && (
     <section className="queue">
-      <header><h2>{heading}</h2>{extra}</header>
+      <header><h2>{heading} <small>({formatNumber(list.length)})</small></h2>{extra}</header>
       <ul className="list">
         {list.map((task) => (
           <li key={task.id} className="task-row">
-            <Art className="thumb" src={games.find((g) => g.id === task.gameId)?.cover} title="" />
+            <Art className="thumb" src={covers.get(task.gameId)} title="" />
             <div className="grow" role="group" aria-label={task.title}><h3>{task.title}</h3><TaskProgress task={task}>{task.status === 'queued' && <QueueOrder task={task} waiting={waiting} />}</TaskProgress></div>
           </li>
         ))}
@@ -90,17 +98,19 @@ export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games:
       {group(t('downloads.active'), tasks.filter((x) => x.status === 'running' || x.status === 'queued'), tasks.filter(canPause).length > 1 && (
         <button className="btn small" onClick={() => void attempt(() => window.obsidian.pauseAllTasks())}>{t('downloads.pauseAll')}</button>
       ))}
-      {group(t('downloads.failed'), tasks.filter((x) => x.status === 'failed'))}
+      {group(t('downloads.failed'), tasks.filter((x) => x.status === 'failed'), retry.length > 1 && (
+        <button className="btn small" disabled={batch} onClick={() => all(retry, window.obsidian.resumeTask)}>
+          {t('downloads.retry')} ({formatNumber(retry.length)})
+        </button>
+      ))}
       {group(t('downloads.paused'), paused, <>
         <p className="hint grow">{t('downloads.pausedHint')}</p>
-        {paused.length > 1 && <button className="btn small" onClick={() => all(paused, window.obsidian.resumeTask)}>{t('downloads.resumeAll')}</button>}
+        {paused.length > 1 && <button className="btn small" disabled={batch} onClick={() => all(paused, window.obsidian.resumeTask)}>{t('downloads.resumeAll')}</button>}
       </>)}
-      {group(t('downloads.finished'), done, done.length > 1 && <button className="btn small" onClick={() => all(done, window.obsidian.dismissTask)}>{t('downloads.clearAll')}</button>)}
+      {group(t('downloads.finished'), done, done.length > 1 && <button className="btn small" disabled={batch} onClick={() => all(done, window.obsidian.dismissTask)}>{t('downloads.clearAll')}</button>)}
     </div>
   )
 }
-
-const LONG_AGO = 180 * 86_400_000
 
 /** What the pointer or the focus is on: a game, or "other". With a place, its details show under that drive's bar. */
 interface Pointed {
@@ -112,14 +122,21 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
   useReturnTo(returnTo)
   const [pointed, setPointed] = useState<Pointed | null>(null)
   const leave = (): void => setPointed(null)
-  const installed = sortGames(state.games.filter((g) => g.installed && g.sizeBytes), 'size')
-  const isStale = (g: Game): boolean => Date.now() - g.lastPlayed > LONG_AGO
+  const [drive, setDrive] = useState('')
+  const [staleOnly, setStaleOnly] = useState(false)
+  const now = Date.now()
+  const installed = sortGames(storageRows(state.games, '', false, now), 'size')
+  const drives = [...new Set(installed.map(driveOf).filter(Boolean))].sort()
+  const selected = drives.includes(drive) ? drive : ''
+  const rows = storageRows(installed, selected, staleOnly, now)
+  const summary = storageSummary(rows)
+  const isStale = (g: Game): boolean => inactive(g, now)
   const total = (list: Game[]): number => list.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0)
   return (
     <div className="page">
       <h1>{t('storage.title')}</h1>
       {state.drives.map((d) => {
-        const here = installed.filter((g) => g.installPath?.toUpperCase().startsWith(d.root))
+        const here = installed.filter((g) => g.sizeBytes && g.sizeBytes > 0 && driveOf(g) === d.root.slice(0, 2).toUpperCase())
         const used = d.totalBytes - d.freeBytes
         const other = Math.max(0, used - total(here))
         const nameOf = (g: Game): string => t('storage.game', { title: g.title, size: formatSize(g.sizeBytes) })
@@ -155,16 +172,31 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
           </section>
         )
       })}
-      {installed.length === 0 ? <p className="empty">{t('storage.empty')}</p> : (
+      {installed.length > 0 && (
+        <div className="storage-filters">
+          <select aria-label={t('storage.allDrives')} value={selected} onChange={e => setDrive(e.target.value)}>
+            <option value="">{t('storage.allDrives')}</option>
+            {drives.map(root => <option key={root} value={root}>{root}</option>)}
+          </select>
+          <label><input type="checkbox" checked={staleOnly} onChange={e => setStaleOnly(e.target.checked)} /> {t('storage.inactive')}</label>
+          {rows.length > 0 && <span role="status">
+            <b>{t('storage.total')} · {formatSize(summary.bytes || undefined)}</b>
+            {' · '}{t('storage.coverage', { measured: summary.measured, total: rows.length })}
+          </span>}
+        </div>
+      )}
+      {installed.length === 0 ? <p className="empty">{t('storage.empty')}</p> : !rows.length ? (
+        <p role="status" className="empty">{t('storage.noMatches')}</p>
+      ) : (
         <table>
           <thead><tr><th>{t('storage.columnGame')}</th><th>{t('storage.columnLastPlayed')}</th><th>{t('storage.columnPlaytime')}</th><th className="num">{t('storage.columnSize')}</th></tr></thead>
           <tbody>
-            {installed.map((g) => (
+            {rows.map((g) => (
               <tr key={g.id} className={pointed?.id === g.id ? 'pointed' : ''} onMouseEnter={() => setPointed({ id: g.id })} onMouseLeave={leave}>
                 <td><button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button></td>
                 <td className={isStale(g) ? 'warn' : ''}>{formatAgo(g.lastPlayed)}</td>
                 <td>{formatPlaytime(g.playtimeMin)}</td>
-                <td className="num">{formatSize(g.sizeBytes)}</td>
+                <td className="num">{formatSize(g.sizeBytes || undefined)}</td>
               </tr>
             ))}
           </tbody>
@@ -342,6 +374,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome }: SettingsP
       <section className="card">
         <h2>{t('settings.appearance')}</h2>
         <ThemeChoice theme={settings.theme} set={set} />
+        <AccentChoice settings={settings} set={set} />
         <CoverSize size={settings.coverSize} onChange={(coverSize) => set({ coverSize })} />
         <label className="field">
           {t('settings.textSize')}

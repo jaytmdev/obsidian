@@ -213,13 +213,18 @@ export interface SavedFilter extends Pick<LibraryView, 'store' | 'installed' | '
   favorites: boolean
 }
 
-export const THEMES = ['obsidian', 'midnight', 'ember', 'evergreen', 'neon', 'blackout', 'daylight', 'frost'] as const
+export const THEMES = ['obsidian', 'midnight', 'ember', 'evergreen', 'neon', 'blackout', 'aurora', 'rosewood', 'graphite', 'daylight', 'frost', 'parchment'] as const
 export type ThemeId = (typeof THEMES)[number]
 
 /** The text sizes to choose from. 1 is the usual one. */
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5] as const
 
+export const ACCENTS = ['auto', 'violet', 'blue', 'cyan', 'mint', 'gold', 'orange', 'pink', 'silver'] as const
+export type AccentId = (typeof ACCENTS)[number]
+
 export interface Settings {
+  accent?: AccentId
+  ambient?: boolean
   theme: ThemeId
   coverSize: number
   installDir: string
