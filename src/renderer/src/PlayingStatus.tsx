@@ -28,6 +28,7 @@ interface Props {
   game: Game
   state: AppState
   variant: 'banner' | 'page' | 'sidebar'
+  stopInHero?: boolean
   onOpen?: (g: Game) => void
   /** More buttons for beside Stop, on the banner. */
   children?: ReactNode
@@ -36,7 +37,7 @@ interface Props {
 const ON_BANNER: ReadingId[] = ['fps', 'gpu', 'cpu', 'ram']
 const ON_PAGE: ReadingId[] = ['fps', 'low', 'frame', 'gpu', 'vram', 'temperature', 'cpu', 'gameCpu', 'ram']
 
-export function PlayingStatus({ game, state, variant, onOpen, children }: Props): ReactNode {
+export function PlayingStatus({ game, state, variant, stopInHero, onOpen, children }: Props): ReactNode {
   const stopper = useStopGame(state.running)
   const running = state.running[game.id] === 'running'
   const since = state.opened?.[game.id]
@@ -73,7 +74,7 @@ export function PlayingStatus({ game, state, variant, onOpen, children }: Props)
             {figure(t('game.playtime'), <LivePlaytime game={game} />)}
           </dl>
         )}
-        {variant === 'page' && <StopButton game={game} stopper={stopper} main takesFocus />}
+        {variant === 'page' && !stopInHero && <StopButton game={game} stopper={stopper} main takesFocus />}
       </div>
       {/* The first figures take a moment, and nothing should jump when they come. */}
       {measured && (readings || !blocked) && (

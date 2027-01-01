@@ -19,7 +19,7 @@ import { useReturnTo } from './return-to'
 import { Art, Confirm, Dialog, errorText, useAttempt, useNotice } from './ui'
 
 const SHOW_TEXTS = {
-  all: 'modHub.all', updates: 'modHub.updates', off: 'modHub.off', attention: 'modHub.attention'
+  all: 'mods.browse.installed', updates: 'modHub.updates', off: 'modHub.off', attention: 'modHub.attention'
 } as const satisfies Record<ModShow, string>
 
 /** Which game a mod's file is for, asked before its contents are looked at. */
@@ -162,7 +162,7 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
   const [moddable, setModdable] = useState<ModdableGame[] | null>(null)
   const [noSites, setNoSites] = useState('')
   const [query, setQuery] = useState('')
-  const [show, setShow] = useState<ModShow>('all')
+  const [show, setShow] = useState<ModShow | 'browse'>('all')
   /** The game whose files are being changed. One at a time, so that what is told afterwards is about one thing. */
   const [busy, setBusy] = useState<string | null>(null)
   /** What the last change left for the user to know. It stays until the next one. */
@@ -274,7 +274,7 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
   }
 
   const counts = modCounts(lists ?? [], updates)
-  const shown = findMods(lists ?? [], library, updates, query, show)
+  const shown = show === 'browse' ? [] : findMods(lists ?? [], library, updates, query, show)
   const sites = browsable(moddable ?? [], library)
   const canBrowse = (id: string): ModdableGame | undefined => moddable?.find((m) => m.gameId === id && !m.unsupported)
   const locked = (id: string): boolean => isLocked(id, state, tasks)
@@ -297,23 +297,28 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
       {problem && <p className="warn" role="alert">{problem}</p>}
       {told && <p className="warn" role="status">{told}</p>}
       {unasked && <p className="hint" role="status">{t('modHub.unasked', { error: unasked })}</p>}
-      {lists && lists.length > 0 && (
-        <div className="hub-bar">
+      <div className="hub-bar">
+        <Segmented<ModShow | 'browse'>
+          label={t('modHub.show')}
+          choices={[
+            { id: 'all', name: t(SHOW_TEXTS.all), count: formatNumber(counts.all) },
+            { id: 'browse', name: t('add.browse') },
+            { id: 'updates', name: t(SHOW_TEXTS.updates), count: formatNumber(counts.updates) },
+            { id: 'off', name: t(SHOW_TEXTS.off), count: formatNumber(counts.off) },
+            ...(counts.attention || show === 'attention' ? [{ id: 'attention' as const, name: t(SHOW_TEXTS.attention), count: formatNumber(counts.attention) }] : [])
+          ]}
+          current={show}
+          onChoose={setShow}
+        />
+        {show !== 'browse' && !!lists?.length && (
           <input
             type="search" aria-label={t('modHub.search')} placeholder={t('modHub.search')} maxLength={FILTER_TEXT_MAX} value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <Segmented
-            label={t('modHub.show')}
-            choices={(Object.keys(SHOW_TEXTS) as ModShow[]).filter((id) => id !== 'attention' || counts.attention > 0 || show === id)
-              .map((id) => ({ id, name: t(SHOW_TEXTS[id]), count: formatNumber(counts[id]) }))}
-            current={show}
-            onChoose={setShow}
-          />
-        </div>
-      )}
-      {lists && !lists.length && <EmptyState icon={<Icon name="mods" />}>{t('modHub.none')}</EmptyState>}
-      {!!lists?.length && !shown.length && <p className="hint" role="status">{t('modHub.noMatch')}</p>}
+        )}
+      </div>
+      {show !== 'browse' && lists && !lists.length && <EmptyState icon={<Icon name="mods" />}>{t('modHub.none')}</EmptyState>}
+      {show !== 'browse' && !!lists?.length && !shown.length && <p className="hint" role="status">{t('modHub.noMatch')}</p>}
       {shown.map((list) => (
         <GameModsPanel
           key={list.gameId} list={list} all={lists!.find((l) => l.gameId === list.gameId)!.mods} updates={updates[list.gameId] ?? {}}
@@ -323,17 +328,19 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
           onRemove={(mod) => setRemoving({ game: list.game, mod })}
         />
       ))}
-      <section className="hub-part">
-        <h2>{t('modHub.games')}</h2>
-        {noSites ? (
-          <div className="row wrap">
-            <span className="hint" role="status">{t('modHub.noSites', { error: noSites })}</span>
-            <button className="btn small" onClick={askSites}>{t('common.tryAgain')}</button>
-          </div>
-        ) : !moddable ? <p className="hint" role="status">{t('modHub.asking')}</p>
-          : sites.length ? <ModdableGames found={sites} disabled={busy !== null} onBrowse={(entry) => void browse(entry)} onOpen={onOpen} />
-          : <p className="hint">{t('modHub.noGames')}</p>}
-      </section>
+      {show === 'browse' && (
+        <section className="hub-part">
+          <h2>{t('modHub.games')}</h2>
+          {noSites ? (
+            <div className="row wrap">
+              <span className="hint" role="status">{t('modHub.noSites', { error: noSites })}</span>
+              <button className="btn small" onClick={askSites}>{t('common.tryAgain')}</button>
+            </div>
+          ) : !moddable ? <p className="hint" role="status">{t('modHub.asking')}</p>
+            : sites.length ? <ModdableGames found={sites} disabled={busy !== null} onBrowse={(entry) => void browse(entry)} onOpen={onOpen} />
+            : <p className="hint">{t('modHub.noGames')}</p>}
+        </section>
+      )}
       {file && (
         <ChooseGame
           file={file} games={state.games} onClose={() => setFile(null)}

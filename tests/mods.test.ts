@@ -21,6 +21,7 @@ import { parseManifest } from '../src/main/mods/manifest'
 import { checkGameFolder } from '../src/main/mods/paths'
 import { nameFromFile, place, suggest, wrapper } from '../src/main/mods/place'
 import { GameMods, type NewMod } from '../src/main/mods/store'
+import { route } from '../src/main/mods/thunderstore'
 import { makeZip, type Made } from './make-zip'
 
 let root: string
@@ -79,6 +80,27 @@ afterEach(() => {
 })
 
 describe('installing a mod', () => {
+  it('remembers a dependency-only Thunderstore pack without taking ownership of its mods', async () => {
+    await mods.install(zip({ 'Base.dll': 'code' }), { ...as('Base'), source: 'thunderstore', ref: 'Owner-Base' })
+    const before = tree(game)
+    const metadata = JSON.stringify({ dependencies: ['Owner-Base-1.0.0'] })
+    await mods.install(zip({ 'manifest.json': metadata, 'README.md': 'Base' }), {
+      name: 'Pack', source: 'thunderstore', ref: 'Owner-Pack', version: '1.0.0',
+      place: (files) => route(files, { rules: [], exclusions: [] }, 'Owner-Pack', ['Owner-Base'])
+    })
+    expect(tree(game)).toEqual(before)
+    const reopened = new GameMods(data, game)
+    const { mods: installed } = await reopened.list()
+    expect(installed).toMatchObject([
+      { ref: 'Owner-Base', files: 1, replaced: 0 },
+      { ref: 'Owner-Pack', version: '1.0.0', files: 0, bytes: 0, enabled: true, unfinished: false }
+    ])
+    await reopened.remove(installed[1]!.id)
+    expect(await list()).toMatchObject([{ ref: 'Owner-Base', enabled: true, files: 1 }])
+    expect(inGame('Base.dll')).toBe('code')
+    expect(held()).toEqual({ archives: 1, backups: 0 })
+  })
+
   it('copies its files in, and takes exactly those out again', async () => {
     const before = tree(game)
     const report = await mods.install(zip({ 'BepInEx/plugins/Cool/Cool.dll': 'code', 'BepInEx/config/cool.cfg': 'a=1', 'readme.txt': 'hi' }), as('Cool'))

@@ -138,3 +138,14 @@
 }
 /* Nothing is blurred while a game is open. The cover is then seen as it is, and the mask keeps it behind the words. */
 :root[data-playing] .hero-picture.of-cover .hero-art { scale: 1; filter: none; }
+
+.hero.no-picture { min-height: clamp(290px, 38vh, 440px); }
+.hero-artwork { position: absolute; top: 18px; right: 28px; z-index: 2; }
+.hero .actions .stop { min-width: 168px; min-height: 52px; border-radius: 12px; font-size: 18px; font-weight: 800; }
+.hero-meta > span:first-child { padding: 4px 10px; border-radius: var(--r-s); background: var(--well); color: var(--text); }
+.stat-strip > div { flex: 1 1 170px; }
+.stat-strip dd { font-size: clamp(17px, 1.12vw, 23px); white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .hero .actions .stop { min-width: 130px; }
+  .hero-artwork { right: 18px; }
+}

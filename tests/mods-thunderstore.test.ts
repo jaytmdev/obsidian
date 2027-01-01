@@ -107,6 +107,10 @@ describe('where the files of a package go', () => {
   it('leaves out what has no place, and refuses a package with nothing left', () => {
     const noDefault = { rules: lethal.rules.filter((r) => !r.isDefault), exclusions: [] }
     expect(at(['notes.txt', 'patchers/P.dll'], noDefault)).toEqual({ 'patchers/P.dll': 'BepInEx/patchers/Owner-Cool/P.dll' })
+    const metadata = ['manifest.json', 'icon.png', 'README.md']
+    expect(route(metadata, lethal, 'Owner-Pack', ['Owner-Mod'])).toEqual([])
+    expect(route(metadata, eco.communities.find((c) => c.slug === 'scheduled')!, 'Owner-Pack', ['Owner-Mod'])).toEqual([])
+    expect(() => route(['icon.png'], lethal, 'Owner-Pack', ['Owner-Mod'])).toThrow()
     expect(() => route(['manifest.json', 'icon.png', 'README.md'], lethal, 'Owner-Cool')).toThrow(/no files for the game's folder/)
   })
 

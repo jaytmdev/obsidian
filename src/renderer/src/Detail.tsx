@@ -6,13 +6,14 @@ import { share } from './achievement-list'
 import { AchievementHighlights, AchievementList, useAchievements } from './Achievements'
 import { ArtworkDialog } from './ArtworkDialog'
 import { Collections } from './Collections'
+import { StopButton, useStopGame } from './StopGame'
 import './detail.css'
 import { EditDetails } from './EditDetails'
 import { Icon } from './Icon'
 import { GameOptions } from './GameOptions'
 import { formatNumber, perLanguage, storeName, t, type Key } from './i18n'
 import { InstallDialog } from './InstallDialog'
-import { EmptyState, Ring, Row, SwitchRow, TabPart, Tabs } from './kit'
+import { Ring, Row, SwitchRow, TabPart, Tabs } from './kit'
 import { Menu } from './Menu'
 import { Mods } from './Mods'
 import { Notes, Rating } from './Notes'
@@ -124,6 +125,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
   const logo = game.logo === brokenLogo ? undefined : game.logo
   const play = (skipSetup = false): void => void attempt(() => window.obsidian.launch(game.id, skipSetup))
   const notice = useNotice()
+  const stopper = useStopGame(state.running)
   const running = state.running[game.id]
   const busy = task && task.status !== 'done' && task.status !== 'failed'
   // The queue refuses jobs on a game that is open.
@@ -187,11 +189,12 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
     <article className="detail">
       {/* Only drawn where the stylesheet asks for it: with the ambient glow, and not while a game is open. */}
       <div className="backdrop" aria-hidden="true"><Art className="backdrop-art" src={game.hero ?? game.cover} title="" fallback={<ThemeArt theme={state.settings.theme} />} /></div>
-      <header className="hero">
+      <header className={game.hero || game.cover ? 'hero' : 'hero no-picture'}>
         <div className={coverOnly ? 'hero-picture of-cover' : 'hero-picture'}>
           <Art className="hero-art" src={game.hero ?? game.cover} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
         </div>
         <button className="btn back" onClick={onBack}><Icon name="back" /> {t('shop.back')}</button>
+        {!game.hero && <button className="btn small hero-artwork" onClick={() => setChoosingArt(true)}><Icon name="image" />{t('art.short')}</button>}
         <div className="hero-body">
           {coverOnly && <Art className="hero-cover" src={game.cover} title="" fallback={null} />}
           <div className="hero-text">
@@ -200,6 +203,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             </h1>
             <p className="hero-meta">{meta.map((part) => <span key={String(part)}>{part}</span>)}</p>
             <div className="actions">
+              {running && <StopButton game={game} stopper={stopper} main takesFocus />}
               {primary !== 'none' && !running && (
                 <button ref={focusWhenLost} className="btn primary play" disabled={primaryLocked(primary, false, task)} onClick={start}>
                   <Icon name={game.installed ? 'play' : 'downloads'} />
@@ -217,7 +221,8 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
         </div>
       </header>
 
-      {running && <PlayingStatus game={game} state={state} variant="page" />}
+      {stopper.dialogs}
+      {running && <PlayingStatus game={game} state={state} variant="page" stopInHero />}
       {running === 'running' && game.store === 'manual' && !game.options.gameExe && /launcher/i.test((game.exe ?? '').split(/[\\/]/).at(-1)!) && (
         <div className="row wrap">
           <p className="hint grow">{t('manage.launcherCounts')}</p>
@@ -269,7 +274,17 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             <h2>{t('game.about')}</h2>
             {game.description
               ? <p>{game.description}</p>
-              : <EmptyState icon={<Icon name="edit" />} action={<button className="btn small" onClick={() => setEditingDetails(true)}>{t('details.edit')}</button>}>{t('game.noAbout')}</EmptyState>}
+              : (
+                <>
+                  <dl className="fact-list">
+                    {facts.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+                  </dl>
+                  <div className="row wrap">
+                    <button className="btn small" onClick={() => setEditingDetails(true)}><Icon name="edit" />{t('details.edit')}</button>
+                    {game.installed && game.installPath && <button className="btn small" onClick={openFolder}>{t('game.openFolder')}</button>}
+                  </div>
+                </>
+              )}
             {others.length > 0 && (
               <div className="row wrap also" role="group" aria-label={t('copies.also')}>
                 <span>{t('copies.also')}</span>
@@ -303,12 +318,14 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
             <h2>{t('game.collections')}</h2>
             <Collections game={game} all={collections} onChange={(c) => patch({ collections: c })} />
           </section>
-          <section className="card">
-            <h2>{t('library.details')}</h2>
-            <dl className="fact-list">
-              {facts.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
-            </dl>
-          </section>
+          {game.description && (
+            <section className="card">
+              <h2>{t('library.details')}</h2>
+              <dl className="fact-list">
+                {facts.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+              </dl>
+            </section>
+          )}
         </div>
       </TabPart>
 

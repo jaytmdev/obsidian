@@ -844,3 +844,10 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .custom-code form input { flex: 0 1 320px; }
 .custom-theme form { display: flex; gap: 8px; }
 @media (forced-colors: active) { .custom-colour input[type='color'] { forced-color-adjust: none; } }
+
+/* Waiting for the first state never delays a ready library. */
+.launch-screen {
+  display: grid; place-items: center; height: 100vh; -webkit-app-region: drag;
+  background: radial-gradient(ellipse at 50% 47%, color-mix(in srgb, var(--accent) 14%, var(--bg)), var(--bg) 62%);
+}
+.launch-screen .brand { width: min(42vw, 360px); height: auto; align-self: center; margin: 0; }

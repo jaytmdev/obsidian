@@ -1,5 +1,5 @@
 /* Settings: the search and the groups stay in sight on the left, and the settings scroll past on the right. */
-.page.settings { grid-template-columns: 210px minmax(0, 1fr); max-width: 1320px; gap: 22px 28px; align-items: start; }
+.page.settings { grid-template-columns: 210px minmax(0, 1fr); max-width: 2400px; gap: 22px 28px; align-items: start; }
 .settings > .page-header { grid-column: 1 / -1; }
 .settings-side { position: sticky; top: 28px; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .settings-groups { display: grid; gap: 2px; }
@@ -76,4 +76,11 @@
   .settings-found li { border: 2px solid transparent; }
   .settings-found li[aria-selected='true'] { border-color: Highlight; }
   [data-found] { outline-color: Highlight; }
+}
+
+/* Keep each label near its control, even when the window spans a desktop. */
+@container settings (min-width: 1240px) {
+  .settings-group > .card:has(> .setting) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(2 * var(--pad) + 1px); align-items: start; }
+  .settings-group > .card > :is(.wide, h3, .setting-buttons) { grid-column: 1 / -1; }
+  .settings-group > .card > .setting { align-self: stretch; }
 }

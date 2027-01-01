@@ -407,7 +407,7 @@ export function registerMods(deps: ModsDeps): void {
           try {
             add(await mods.install(files.get(found.id)!, {
               name, version: found.version, source: 'thunderstore', ref: found.id,
-              place: (entries) => (pack ? routeLoader(entries, pack) : route(entries, community, found.id))
+              place: (entries) => (pack ? routeLoader(entries, pack) : route(entries, community, found.id, found.needs))
             }))
             // The new one is in place before the old one goes, so a failure leaves the old one.
             if (before) add(await takePlace(mods, before))

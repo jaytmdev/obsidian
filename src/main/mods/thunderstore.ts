@@ -170,7 +170,10 @@ export function communityFor(ecosystem: Ecosystem, game: { store: string; appId:
  * Gives each file of a package its place, by the game's rules. A folder named like the end of a
  * rule's route sends what is in it there. Other files go by their ending, or to the default place.
  */
-export function route(files: string[], community: Pick<Community, 'rules' | 'exclusions' | 'folders'>, packageId: string): Placed[] {
+export function route(files: string[], community: Pick<Community, 'rules' | 'exclusions' | 'folders'>, packageId: string, needs: readonly string[] = []): Placed[] {
+  // A dependency-only pack has an installed record, but owns none of its dependencies' files.
+  const keys = files.map(pathKey)
+  if (needs.length && keys.includes('manifest.json') && keys.every((key) => PACKAGE_FILES.includes(key))) return []
   const { rules } = community
   const fallback = rules.find((r) => r.isDefault)
   const placed = new Map<string, Placed>()

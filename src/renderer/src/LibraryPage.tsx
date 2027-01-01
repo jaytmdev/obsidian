@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
 import { PLAY_STATUSES, SORTS, STORE_NAMES, type AppState, type Game, type LibraryView, type SortId, type StoreId, type Task } from '../../shared/types'
@@ -364,7 +364,6 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
   const [metrics, setMetrics] = useState<GridMetrics | null>(null)
   const [returnTo] = useState(place)
   const restore = useRef<'scroll' | 'focus' | 'done'>(returnTo ? 'scroll' : 'done')
-  const attempt = useAttempt()
   const long = games.length >= WINDOW_FROM
 
   const measure = useCallback(() => {
@@ -435,7 +434,6 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
   })
 
   /** It has a button for that on its cover. */
-  const canPlay = (g: Game): boolean => !selection && g.installed && !g.setupPending && !state.running[g.id]
   const { first, end, before, after } = gridWindow(games.length, metrics)
   return (
     <ul
@@ -448,54 +446,64 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
       style={{ '--cover': `${state.settings.coverSize}px`, '--before': `${before}px`, '--after': `${after}px` } as CSSProperties}
     >
       {games.slice(first, end).map((g, i) => (
-        <li key={g.id} className={`game ${state.running[g.id] ? 'playing' : canPlay(g) ? 'ready' : ''}`} aria-setsize={games.length} aria-posinset={first + i + 1} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
-          <button
-            className={`cover-button ${g.installed ? '' : 'away'}`}
-            data-game={g.id}
-            aria-label={gameName(g, !!state.running[g.id], view)}
-            aria-pressed={selection ? selection.has(g.id) : undefined}
-            onClick={(e) => onPress(g, e)}
-          >
-            <Art className="cover" src={g.cover} title={view === 'list' ? '' : g.title} />
-            {(state.running[g.id] || g.missing || g.updateAvailable) && (
-              <span className={`flag ${g.missing && !state.running[g.id] ? 'gone' : ''}`}>
-                {flagText(g, !!state.running[g.id])}{view !== 'list' && <PlayClock id={g.id} before=" " />}
-              </span>
-            )}
-            <span className="cover-title">{g.title}</span>
-            <span className="cover-sub">{storeText(g)}</span>
-            {view === 'list' && (
-              <>
-                <span className="col-recent">{formatAgo(g.lastPlayed)}</span>
-                <span className="col-playtime">{formatPlaytime(g.playtimeMin)}</span>
-                <span className="col-size">{g.sizeBytes ? formatSize(g.sizeBytes) : '–'}</span>
-                <span className="col-rating">{g.rating ? t('rating.stars', { count: g.rating }) : '–'}</span>
-              </>
-            )}
-            {selection?.has(g.id) && <span className="picked"><Check /></span>}
-          </button>
-          {/* Beside the cover, as a button can't hold others. Left out of the Tab order because the menu has both.
-              While games are being selected they would be in the way of a click. */}
-          {!selection && (
-            <button
-              tabIndex={-1}
-              className={`star-btn ${g.favorite ? 'starred' : ''}`}
-              aria-label={g.favorite ? t('game.unfavorite') : t('game.favorite')}
-              onClick={() => void attempt(() => window.obsidian.patchGame(g.id, { favorite: !g.favorite }))}
-            >
-              <Icon name="favorite" />
-            </button>
-          )}
-          {canPlay(g) && (
-            <button tabIndex={-1} className="play-btn" aria-label={t('game.play')} onClick={() => void attempt(() => window.obsidian.launch(g.id))}>
-              <Icon name="play" /><span>{t('game.play')}</span>
-            </button>
-          )}
-        </li>
+        <GameTile key={g.id} g={g} position={first + i + 1} games={games} state={state} view={view} selection={selection} onMenu={onMenu} onPress={onPress} />
       ))}
     </ul>
   )
 }
+
+/** Scrolling changes the window, but most of its games stay in place. */
+type TileProps = Omit<GridProps, 'onFocus' | 'returnTo'> & { g: Game; position: number }
+const GameTile = memo(function GameTile({ g, position, games, state, view, selection, onPress, onMenu }: TileProps): ReactNode {
+  const attempt = useAttempt()
+  const canPlay = !selection && g.installed && !g.setupPending && !state.running[g.id]
+  return (
+    <li className={`game ${state.running[g.id] ? 'playing' : canPlay ? 'ready' : ''}`} aria-setsize={games.length} aria-posinset={position} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
+      <button
+        className={`cover-button ${g.installed ? '' : 'away'}`}
+        data-game={g.id}
+        aria-label={gameName(g, !!state.running[g.id], view)}
+        aria-pressed={selection ? selection.has(g.id) : undefined}
+        onClick={(e) => onPress(g, e)}
+      >
+        <Art className="cover" src={g.cover} title={view === 'list' ? '' : g.title} />
+        {(state.running[g.id] || g.missing || g.updateAvailable) && (
+          <span className={`flag ${g.missing && !state.running[g.id] ? 'gone' : ''}`}>
+            {flagText(g, !!state.running[g.id])}{view !== 'list' && <PlayClock id={g.id} before=" " />}
+          </span>
+        )}
+        <span className="cover-title">{g.title}</span>
+        <span className="cover-sub">{storeText(g)}</span>
+        {view === 'list' && (
+          <>
+            <span className="col-recent">{formatAgo(g.lastPlayed)}</span>
+            <span className="col-playtime">{formatPlaytime(g.playtimeMin)}</span>
+            <span className="col-size">{g.sizeBytes ? formatSize(g.sizeBytes) : '–'}</span>
+            <span className="col-rating">{g.rating ? t('rating.stars', { count: g.rating }) : '–'}</span>
+          </>
+        )}
+        {selection?.has(g.id) && <span className="picked"><Check /></span>}
+      </button>
+      {/* Beside the cover, as a button can't hold others. Left out of the Tab order because the menu has both.
+          While games are being selected they would be in the way of a click. */}
+      {!selection && (
+        <button
+          tabIndex={-1}
+          className={`star-btn ${g.favorite ? 'starred' : ''}`}
+          aria-label={g.favorite ? t('game.unfavorite') : t('game.favorite')}
+          onClick={() => void attempt(() => window.obsidian.patchGame(g.id, { favorite: !g.favorite }))}
+        >
+          <Icon name="favorite" />
+        </button>
+      )}
+      {canPlay && (
+        <button tabIndex={-1} className="play-btn" aria-label={t('game.play')} onClick={() => void attempt(() => window.obsidian.launch(g.id))}>
+          <Icon name="play" /><span>{t('game.play')}</span>
+        </button>
+      )}
+    </li>
+  )
+})
 
 /** How many covers stand in for a library that isn't known yet: two rows in a window of the usual size. */
 const GHOSTS = 12

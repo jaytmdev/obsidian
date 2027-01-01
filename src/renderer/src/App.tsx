@@ -278,7 +278,9 @@ export function App(): ReactNode {
 
   const copies = useMemo(() => copiesOf(state?.games ?? []), [state?.games])
 
-  if (!state) return broken && <CrashScreen error={broken.error} />
+  if (!state) return broken
+    ? <CrashScreen error={broken.error} />
+    : <div className="launch-screen" role="status" aria-busy="true"><Logo label={t('checkup.name.app')} /></div>
   const open = state.games.find((g) => g.id === openId)
   const go = (p: Page): void => {
     returnTo.current = null
@@ -445,7 +447,7 @@ export function App(): ReactNode {
         {!big && <TitleBar />}
         <aside className="side">
           {big && <button className="nav big-exit" onClick={toggleBig}><Icon name="windowed" /><span>{t('big.exit')}</span></button>}
-          <Logo label="Obsidian" />
+          <Logo label={t('checkup.name.app')} />
           <small className="nav-label">{t('nav.library')}</small>
           <nav aria-label={t('nav.library')}>
             {shelf('all', <Icon name="library" />, t('nav.allGames'))}

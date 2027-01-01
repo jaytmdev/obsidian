@@ -75,11 +75,12 @@ export function Art({ src, title, className, fallback }: { fallback?: ReactNode;
   const [arrived, setArrived] = useState<string | null>(null)
   if (src && failed !== src) {
     const look = artClass(src, arrived)
+    const returning = look === '' && ['cover', 'resume-art', 'strip-cover', 'hero-art', 'hero-cover'].includes(className)
     const onLoad = (): void => {
       seenArt.add(src)
       if (look === 'art-wait') setArrived(src)
     }
-    return <img className={look ? `${className} ${look}` : className} src={src} alt="" loading="lazy" decoding="async" draggable={false} onLoad={onLoad} onError={() => setFailed(src)} />
+    return <img className={look ? `${className} ${look}` : className} src={src} alt="" loading={returning ? 'eager' : 'lazy'} decoding={returning ? 'sync' : 'async'} draggable={false} onLoad={onLoad} onError={() => setFailed(src)} />
   }
   return fallback ?? <span className={`${className} art-blank`}>{title}</span>
 }

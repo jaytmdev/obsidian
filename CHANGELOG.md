@@ -8,6 +8,15 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- Play and Stop now share the same spot on the game page.
+- Games without a banner have a shorter header and a shortcut to choose artwork.
+- Playtime and other stats are easier to read. When a description is missing, About shows game details and shortcuts to edit them or open the folder.
+- Settings uses two columns on wide windows to keep controls close to their labels.
+- Switch between installed mods, browsing and updates at the top of Mods.
+- Thunderstore packs that only list other mods can now install without putting extra files into your game.
+- Returning to the library brings back familiar artwork sooner, and scrolling reuses the covers still in view.
+- A new loading screen shows the refreshed Obsidian logo while the library opens. The Windows icon matches it.
+
 ## 1.1.9
 
 - **Mods for 39 more games**, Schedule I, and others that use the newer MelonLoader among them. Obsidian puts each mod where MelonLoader
