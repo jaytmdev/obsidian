@@ -3,7 +3,7 @@ import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { MINUTES_MAX, splitByDay } from '../shared/days'
 import type { History, PlayDay, PlaySession } from '../shared/types'
-import { isId as isSafe, isObject, isTime, readWhenFree, SavedFile } from './data'
+import { isId as isSafe, isObject, isTime, readWhenFree, replaceFile, SavedFile } from './data'
 
 const SESSIONS_MAX = 50_000
 
@@ -116,6 +116,11 @@ export class PlayHistory {
       loaded = undefined
     }
     if (isObject(loaded) && loaded['version'] === 1) {
+      try {
+        replaceFile(`${file}.bak`, text!)
+      } catch (err) {
+        console.error('Could not keep a copy of the play history:', err)
+      }
       const history = new PlayHistory(out, readHistory(loaded, now))
       if (fold(history.data, now)) history.save()
       return history
@@ -127,6 +132,18 @@ export class PlayHistory {
       } catch (err) {
         console.error('The damaged play history could not be put aside, so nothing is added to it this time:', err)
         out.stop()
+      }
+    }
+    if (text !== null) {
+      try {
+        const copy: unknown = JSON.parse((await readWhenFree(`${file}.bak`, waitMs)) ?? '')
+        if (isObject(copy) && copy['version'] === 1) {
+          const rescued = new PlayHistory(out, readHistory(copy, now))
+          rescued.save()
+          return rescued
+        }
+      } catch {
+        // No copy either, so it begins anew.
       }
     }
     const history = new PlayHistory(out, fresh)

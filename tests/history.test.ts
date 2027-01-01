@@ -62,6 +62,14 @@ it.each([['half a file', '{"version":1,'], ['a list', '[]'], ['a later version',
   expect(saved().since).toBe(NOW)
 })
 
+it('goes back to the copy from its last start when the file is damaged', async () => {
+  write({ version: 1, since: 5, sessions: [session()], days: [] })
+  await open()
+  writeFileSync(file(), '{"version":1,"sess')
+  expect((await open()).read()).toEqual({ since: 5, sessions: [session()], days: [] })
+  expect(saved().sessions).toHaveLength(1)
+})
+
 it('leaves a file alone that cannot be read now', async () => {
   mkdirSync(file())
   const history = await open()

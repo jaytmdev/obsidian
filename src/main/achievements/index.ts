@@ -5,6 +5,7 @@ import type { Achievement, AchievementsChange, Game, HelperId } from '../../shar
 import { achievementMessages, achievementNotice, type Message } from '../notify'
 import type { Helpers } from '../stores/helpers'
 import { findSteam, steamUser } from '../stores/steam'
+import type { AchievementCache } from './cache'
 import { EpicSource } from './epic'
 import { GogSource } from './gog'
 import { fetchIcon } from './net'
@@ -23,8 +24,7 @@ export interface Announcer {
 }
 
 export interface AchievementsSetup extends Announcer {
-  /** Obsidian's data folder. */
-  dir: string
+  cache: AchievementCache
   helpers: Pick<Helpers, 'gog' | 'epicAchievements'>
   /** The account a store tool is signed in to, or null when it isn't set up or signed in. */
   account(id: HelperId): string | null
@@ -52,7 +52,7 @@ export async function announce(to: Announcer, game: Game, fresh: Achievement[], 
 export function trackAchievements(setup: AchievementsSetup): AchievementTracker {
   const fetcher: typeof fetch = (...args) => fetch(...args)
   return new AchievementTracker({
-    dir: setup.dir,
+    cache: setup.cache,
     sources: [
       new SteamSource({ findSteam, user: async (steam) => (await steamUser(steam))?.id ?? null }),
       new GogSource({ account: () => setup.account('gogdl'), access: () => setup.helpers.gog.access(), fetch: fetcher }),

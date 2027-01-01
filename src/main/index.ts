@@ -26,6 +26,7 @@ import {
 } from '../shared/types'
 import { StoreAccounts } from './accounts'
 import { trackAchievements } from './achievements'
+import { AchievementCache } from './achievements/cache'
 import { Activity } from './activity'
 import { recordChange, takeBack, type BulkChange } from './bulk-undo'
 import { Covers, IMAGE_TYPES } from './covers'
@@ -244,6 +245,7 @@ async function start(): Promise<void> {
   const accounts = await StoreAccounts.open(store.dir, () => window)
   const library = new Library(store, helpers, accounts, (from, to) => {
     history.move(from, to)
+    background(achievements.move(from, to))
     if (!settings.saveBackupDir) return
     const waiting = (store.data.backupMoves ?? []).map((m) => (m.to === from ? { ...m, to } : m))
     store.data.backupMoves = [{ dir: settings.saveBackupDir, from, to }, ...waiting]
@@ -467,8 +469,9 @@ async function start(): Promise<void> {
   }
   const notifySettled = createNotifier(notifying)
   const tell = createMessenger(notifying)
+  const achievementCache = new AchievementCache(store.dir)
   const achievements = trackAchievements({
-    dir: store.dir,
+    cache: achievementCache,
     helpers,
     account: (id) => helperStatus.find((h) => h.id === id && h.path)?.account ?? null,
     game: known,
@@ -1215,7 +1218,7 @@ async function start(): Promise<void> {
   })
 
   const libraryFiles = [{ name: 'Obsidian library', extensions: ['json'] }]
-  const libraryImport = new LibraryImport(store, history, covers)
+  const libraryImport = new LibraryImport(store, history, covers, achievementCache)
   handle('exportLibrary', async () => {
     const { canceled, filePath } = await dialog.showSaveDialog(window!, {
       defaultPath: join(app.getPath('documents'), `Obsidian library ${dayKey(Date.now())}.json`), filters: libraryFiles
@@ -1223,7 +1226,7 @@ async function start(): Promise<void> {
     if (canceled || !filePath) return null
     // It could take the place of a file Obsidian is using.
     if (within(filePath, store.dir)) throw new Error("Choose a folder outside Obsidian's own data folder.")
-    return { skippedImages: await saveLibrary(filePath, store.data, history.read()) }
+    return { skippedImages: await saveLibrary(filePath, store.data, history.read(), await achievementCache.all()) }
   })
   handle('readLibraryFile', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(window!, { properties: ['openFile'], filters: libraryFiles })

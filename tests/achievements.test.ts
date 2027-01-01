@@ -459,7 +459,8 @@ describe('the cache', () => {
     const cache = new AchievementCache(dir)
     cache.write(summarise('steam:480', list))
     cache.write(summarise('steam:480', [ach('a')]))
-    expect(readdirSync(join(dir, 'achievements'))).toHaveLength(1) // No half-written file is left beside it.
+    // Beside it is only its spare copy, and no half-written file.
+    expect(readdirSync(join(dir, 'achievements')).map((name) => name.replace(/^.*?\./, '.')).sort()).toEqual(['.json', '.json.bak'])
     expect((await new AchievementCache(dir).read('steam:480'))!.achievements).toEqual([ach('a')])
   })
 
@@ -539,7 +540,7 @@ describe('keeping up with the games', () => {
     const changes: { id: string; fresh: string[] }[] = []
     const games = [gog, steam, game({ id: 'manual:1', store: 'manual' })]
     const tracker = new AchievementTracker({
-      dir, sources, game: (id) => games.find((g) => g.id === id), language: () => 'en',
+      cache: new AchievementCache(dir), sources, game: (id) => games.find((g) => g.id === id), language: () => 'en',
       onChange: (g, fresh) => void changes.push({ id: g.id, fresh: fresh.map((a) => a.id) })
     })
     /** Lets time pass, and then the reads it set off finish: those wait for the real file system. */
@@ -551,6 +552,47 @@ describe('keeping up with the games', () => {
   }
   const start = Date.UTC(2026, 0, 1, 20)
   beforeEach(() => void vi.useFakeTimers({ now: start }))
+
+  it('never takes back what was unlocked, whatever the store says later', async () => {
+    const store = fake('gog')
+    store.list = [ach('a', { unlocked: true, unlockedAt: 5 }), ach('b', { unlocked: true }), ach('c')]
+    const first = setUp(store)
+    await first.tracker.get(gog)
+    // The store forgets one, drops another and learns of a third.
+    store.list = [ach('a'), ach('c', { unlocked: true, unlockedAt: start })]
+    await first.tick(10 * 60_000)
+    await first.tracker.get(gog)
+    await first.tracker.idle()
+    const kept = await new AchievementCache(dir).read('gog:1')
+    expect(kept).toMatchObject({ total: 3, unlocked: 3 })
+    expect(kept!.achievements.find((a) => a.id === 'a')).toMatchObject({ unlocked: true, unlockedAt: 5 })
+  })
+
+  it('follows a game to its new id, and counts what was unlocked under either', async () => {
+    const cache = new AchievementCache(dir)
+    cache.write(summarise('old', [ach('a', { unlocked: true, unlockedAt: 5 }), ach('b')]))
+    cache.write(summarise('new', [ach('a'), ach('b', { unlocked: true, unlockedAt: 7 })]))
+    const { tracker } = setUp(fake('gog'))
+    await tracker.move('old', 'new')
+    expect(await new AchievementCache(dir).read('new')).toMatchObject({ total: 2, unlocked: 2 })
+    await tracker.move('old', 'third')
+    await tracker.move('nothing', 'new')
+    expect(await new AchievementCache(dir).read('third')).toMatchObject({ unlocked: 1 })
+  })
+
+  it('falls back on its copy when a file is damaged, and lists every game it knows', async () => {
+    const cache = new AchievementCache(dir)
+    cache.write(summarise('x', [ach('a', { unlocked: true })]))
+    cache.write(summarise('x', [ach('a', { unlocked: true }), ach('b')]))
+    cache.write(summarise('y', [ach('c')]))
+    expect((await new AchievementCache(dir).all()).map((e) => e.gameId).sort()).toEqual(['x', 'y'])
+    writeFileSync(cache.file('x'), '{"vers')
+    const again = new AchievementCache(dir)
+    expect(await again.read('x')).toMatchObject({ total: 1, unlocked: 1 })
+    again.write(summarise('x', [ach('a', { unlocked: true }), ach('b', { unlocked: true })]))
+    writeFileSync(cache.file('x'), 'damaged again') // The damaged one didn't take the copy's place.
+    expect(await new AchievementCache(dir).read('x')).toMatchObject({ unlocked: 1 })
+  })
 
   it('waits for the first read of a game, and after that shows what it has at once', async () => {
     const store = fake('gog')
@@ -878,7 +920,7 @@ describe('the stores together', () => {
     const sent: AchievementsChange[] = []
     const accounts: Record<string, string | null> = { gogdl: 'someone', legendary: 'someone' }
     const tracker = trackAchievements({
-      dir,
+      cache: new AchievementCache(dir),
       helpers: {
         gog: { access: async () => ({ token: 'token', userId: '5' }) },
         epicAchievements: async (id: string) => ({ code: 0, stdout: JSON.stringify({ completed: [], uninitiated: [{ name: id, display_name: 'From Epic' }] }), stderr: '' })

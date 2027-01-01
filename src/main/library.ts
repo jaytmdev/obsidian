@@ -74,7 +74,12 @@ export class Library {
     this.errors = errors
 
     const now = Date.now()
-    for (const g of this.scanned.values()) this.store.meta(g.id).firstSeen ??= now
+    for (const g of this.scanned.values()) {
+      const meta = this.store.meta(g.id)
+      meta.firstSeen ??= now
+      if (g.storePlaytimeMin) meta.storePlaytimeMin = Math.max(meta.storePlaytimeMin ?? 0, g.storePlaytimeMin)
+      if (g.storeLastPlayed) meta.lastPlayed = Math.max(meta.lastPlayed ?? 0, g.storeLastPlayed)
+    }
     this.store.save()
     this.drives = await readDrives([...this.scanned.values()])
   }
@@ -224,7 +229,10 @@ function ownDetails(scan: ScannedGame, meta: GameMeta): string[] {
 
 export function toGame(scan: ScannedGame, meta: GameMeta): Game {
   const { storePlaytimeMin, storeLastPlayed, aliases: _aliases, ...rest } = scan
-  const seconds = storePlaytimeMin === undefined ? playedSeconds(meta) : storePlaytimeMin * 60
+  // Steam forgets when its files are deleted or another account signs in, so what it once said still counts.
+  const byStore = storePlaytimeMin === undefined && !meta.storePlaytimeMin ? undefined : Math.max(storePlaytimeMin ?? 0, meta.storePlaytimeMin ?? 0)
+  const fromStore = byStore !== undefined && byStore * 60 >= playedSeconds(meta)
+  const seconds = fromStore ? byStore * 60 : playedSeconds(meta)
   return {
     ...rest,
     title: meta.title || scan.title,
@@ -250,7 +258,7 @@ export function toGame(scan: ScannedGame, meta: GameMeta): Game {
     lastPlayed: Math.max(storeLastPlayed ?? 0, meta.lastPlayed ?? 0),
     playtimeMin: Math.floor(seconds / 60),
     playtimeSec: seconds,
-    ...(storePlaytimeMin !== undefined && { playtimeFromStore: true as const })
+    ...(fromStore && { playtimeFromStore: true as const })
   }
 }
 

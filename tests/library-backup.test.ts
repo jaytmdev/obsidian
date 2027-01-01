@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AchievementCache } from '../src/main/achievements/cache'
+import { summarise } from '../src/main/achievements/model'
 import { Covers } from '../src/main/covers'
 import { DataStore, type DataFile } from '../src/main/data'
 import { joinHistories, PlayHistory } from '../src/main/history'
@@ -39,6 +41,7 @@ async function pc(name: string, data: Partial<DataFile> = {}, sessions: History[
   const store = await DataStore.open(dir, settings, () => {})
   const history = await PlayHistory.open(dir)
   const covers = new Covers(dir)
+  const unlocks = new AchievementCache(dir)
   const image = (file: string, bytes: Buffer): string => {
     mkdirSync(covers.dir, { recursive: true })
     writeFileSync(join(covers.dir, file), bytes)
@@ -46,10 +49,10 @@ async function pc(name: string, data: Partial<DataFile> = {}, sessions: History[
   }
   const read = (file: string): any => JSON.parse(readFileSync(join(dir, file), 'utf8'))
   return {
-    dir, store, history, covers, image, importer: new LibraryImport(store, history, covers, fileMax),
+    dir, store, history, covers, unlocks, image, importer: new LibraryImport(store, history, covers, unlocks, fileMax),
     data: () => read('obsidian.json') as DataFile, played: () => read('history.json') as History,
     images: () => (existsSync(covers.dir) ? readdirSync(covers.dir) : []),
-    export: () => saveLibrary(libraryFile(), store.data, history.read())
+    export: async () => saveLibrary(libraryFile(), store.data, history.read(), await unlocks.all())
   }
 }
 const choice = (over: Partial<LibraryChoice> = {}): LibraryChoice => ({ mode: 'replace', programs: [], args: false, ...over })
@@ -71,6 +74,25 @@ afterEach(() => {
 const manual = (n: number, over: object = {}) => ({ id: `manual:${n}`, title: `Game ${n}`, exe: `C:\\Mine\\g${n}.exe`, args: '', ...over })
 
 describe('there and back', () => {
+  it.each(['merge', 'replace'] as const)('brings achievements along, and loses none of either PC (%s)', async (mode) => {
+    const one = (id: string, unlocked: boolean) => ({ id, name: id, unlocked })
+    const old = await pc('old')
+    old.unlocks.write(summarise('steam:1', [one('a', true), one('b', false)]))
+    old.unlocks.write(summarise('steam:2', [one('c', true)]))
+    await old.export()
+    const fresh = await pc('new')
+    fresh.unlocks.write(summarise('steam:1', [one('a', false), one('b', true)]))
+    await fresh.importer.read(libraryFile())
+    await fresh.importer.apply(choice({ mode }), idle)
+    const all = await new AchievementCache(fresh.dir).all()
+    expect(Object.fromEntries(all.map((e) => [e.gameId, e.unlocked]))).toEqual({ 'steam:1': 2, 'steam:2': 1 })
+  })
+
+  it('leaves out achievements that make no sense', async () => {
+    write({ meta: {}, achievements: [{ gameId: '__proto__', achievements: [] }, { gameId: 'x', achievements: [{ id: 5 }] }, 'x', null] })
+    expect(await (await pc('new')).importer.read(libraryFile())).toMatchObject({ dropped: 4 })
+  })
+
   it('brings everything to another PC, with art and history, and leaves what belongs to one PC', async () => {
     const old = await pc('old')
     const { store } = old
@@ -136,7 +158,7 @@ describe('there and back', () => {
     }
     expect(await mine.export()).toBe(3)
     expect(JSON.parse(readFileSync(libraryFile(), 'utf8')).meta).toEqual({ a: { cover: 'art:image1' }, b: { title: 'B' } })
-    expect(await saveLibrary(libraryFile(), mine.store.data, mine.history.read(), 100)).toBe(4)
+    expect(await saveLibrary(libraryFile(), mine.store.data, mine.history.read(), [], 100)).toBe(4)
     await expect(saveLibrary(join(root, 'no', 'such.json'), mine.store.data, mine.history.read())).rejects.toThrow(/couldn't save/)
   })
 })
