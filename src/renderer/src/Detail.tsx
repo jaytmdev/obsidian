@@ -1,5 +1,4 @@
 import { ThemeArt } from './ThemeArt'
-import { Download, EyeOff, ExternalLink, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PLAY_STATUSES, type AppState, type Game, type MetaPatch, type PlayStatus, type Task, type TaskKind } from '../../shared/types'
 import { canSyncSaves } from '../../shared/launch-support'
@@ -153,7 +152,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       <div className="actions">
         {primary !== 'none' && (
           <button className="btn primary big" autoFocus disabled={primaryLocked(primary, !!running, task)} onClick={start}>
-            {game.installed ? <Play fill="currentColor" /> : <Download />}{' '}
+            {game.installed ? <Icon name="play" /> : <Icon name="downloads" />}{' '}
             {primary === 'store-install' && !running ? t('game.installInStore', { store: storeName(game.store) }) : playLabel(game, running)}
           </button>
         )}
@@ -162,7 +161,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
           <Icon name="favorite" /> {t('game.favorite')}
         </button>
         <button className="btn" aria-pressed={game.hidden} onClick={() => patch({ hidden: !game.hidden })}>
-          <EyeOff /> {game.hidden ? t('game.unhide') : t('game.hide')}
+          <Icon name="hidden" /> {game.hidden ? t('game.unhide') : t('game.hide')}
         </button>
         <select aria-label={t('status.label')} value={game.status ?? ''} onChange={(e) => patch({ status: e.target.value as PlayStatus | '' })}>
           <option value="">{t('status.none')}</option>
@@ -170,7 +169,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
         </select>
         {game.installPath && <button className="btn" onClick={() => void attempt(() => window.obsidian.openFolder(game.id))}><Icon name="folder" /> {t('game.openFolder')}</button>}
         {game.store !== 'amazon' && game.store !== 'manual' && (
-          <button className="btn" onClick={() => void attempt(() => window.obsidian.openStorePage(game.id))}><ExternalLink /> {t('game.storePage')}</button>
+          <button className="btn" onClick={() => void attempt(() => window.obsidian.openStorePage(game.id))}><Icon name="external" /> {t('game.storePage')}</button>
         )}
         {game.installed && (
           <button className="btn" onClick={() => void attempt(() => window.obsidian.createShortcut(game.id)).then((ok) => ok && notice(t('shortcut.done', { title: game.title })))}>{t('shortcut.create')}</button>

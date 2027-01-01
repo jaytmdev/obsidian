@@ -1,7 +1,7 @@
-import { AppWindow, SlidersHorizontal, Zap } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppState, Game } from '../../shared/types'
 import { commandName, commandsNow, paletteResults, type Command, type Found } from './commands'
+import { Icon } from './Icon'
 import { storeName, t } from './i18n'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
 import { Pager } from './Pager'
@@ -10,8 +10,6 @@ import { Art, Dialog, useAttempt } from './ui'
 import { canQuickLaunch } from './view'
 
 const SIZE = 8
-
-const ICONS = { page: AppWindow, action: Zap, setting: SlidersHorizontal }
 
 interface Props {
   state: AppState
@@ -97,11 +95,10 @@ export function Palette({ state, big, onOpen, onCommand, onClose }: Props): Reac
       <ul id="palette-list" role="listbox" aria-label={t('palette.results')}>
         {found.slice(start, start + SIZE).map((item, offset) => {
           const i = start + offset
-          const Mark = item.kind === 'game' ? null : ICONS[item.kind]
           const name = item.kind === 'game' ? item.game.title : commandName(item)
           return (
           <li key={item.kind === 'game' ? item.game.id : `${item.kind} ${item.name}`} id={`palette-${i}`} role="option" aria-posinset={i + 1} aria-setsize={found.length} aria-selected={i === active} onMouseMove={() => setIndex(i)} onClick={(e) => choose(item, e.shiftKey)}>
-            {item.kind === 'game' ? <Art className="thumb" src={item.game.cover} title="" /> : <i className="palette-mark" aria-hidden="true">{Mark && <Mark />}</i>}
+            {item.kind === 'game' ? <Art className="thumb" src={item.game.cover} title="" /> : <i className="palette-mark" aria-hidden="true"><Icon name={item.kind} /></i>}
             <span className="clip" title={name}>{name}</span>
             {item.kind !== 'game' && item.keys && <kbd>{showKeys(item.keys)}</kbd>}
             <small>{item.kind === 'game' ? status(item.game) : t(item.kindKey)}</small>

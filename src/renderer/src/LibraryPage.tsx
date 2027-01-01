@@ -1,5 +1,5 @@
 import { ThemeArt } from './ThemeArt'
-import { ArrowDown, ArrowUp, Check, Dices, LayoutGrid, List, Play } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
@@ -169,7 +169,7 @@ export function LibraryPage({
             <p>{lastPlayedText(resume)}<PlayClock id={resume.id} before=" · " /></p>
             <div className="row">
               <button className="btn primary" disabled={!!state.running[resume.id]} onClick={() => void attempt(() => window.obsidian.launch(resume.id))}>
-                <Play fill="currentColor" /> {state.running[resume.id] ? t('common.playing') : t('library.resume')}
+                <Icon name="play" /> {state.running[resume.id] ? t('common.playing') : t('library.resume')}
               </button>
               {state.running[resume.id] && <StopButton game={resume} stopper={stopper} />}
               <button className="btn" onClick={() => onOpen(resume)}>{t('library.details')}</button>
@@ -185,7 +185,7 @@ export function LibraryPage({
           <input ref={search} type="search" placeholder={t('library.searchHint')} aria-label={t('library.search')} maxLength={FILTER_TEXT_MAX} value={filter.query} onChange={(e) => set({ query: e.target.value })} />
         </label>
         <button className="btn" onClick={onSearch}>{t('library.quickLaunch')} <kbd>{t('common.quickLaunchKeys')}</kbd></button>
-        <button className="btn icon" aria-label={t('library.surprise')} title={t('library.surprise')} disabled={!games.length} onClick={() => onSurprise(games)}><Dices /></button>
+        <button className="btn icon" aria-label={t('library.surprise')} title={t('library.surprise')} disabled={!games.length} onClick={() => onSurprise(games)}><Icon name="dice" /></button>
       </header>
       {stores.length > 1 && (
         <div className="bar stores">
@@ -242,12 +242,12 @@ export function LibraryPage({
             </select>
           </label>
           <button className="btn icon" aria-pressed={filter.reversed} aria-label={order} title={order} onClick={() => set({ reversed: !filter.reversed })}>
-            {filter.reversed ? <ArrowUp /> : <ArrowDown />}
+            {filter.reversed ? <Icon name="sort-up" /> : <Icon name="sort-down" />}
           </button>
         </div>
         <div className="row" role="group" aria-label={t('library.view')}>
-          <button className="btn icon" aria-pressed={filter.view === 'grid'} aria-label={t('library.viewGrid')} title={t('library.viewGrid')} onClick={() => show('grid')}><LayoutGrid /></button>
-          <button className="btn icon" aria-pressed={filter.view === 'list'} aria-label={t('library.viewList')} title={t('library.viewList')} onClick={() => show('list')}><List /></button>
+          <button className="btn icon" aria-pressed={filter.view === 'grid'} aria-label={t('library.viewGrid')} title={t('library.viewGrid')} onClick={() => show('grid')}><Icon name="grid" /></button>
+          <button className="btn icon" aria-pressed={filter.view === 'list'} aria-label={t('library.viewList')} title={t('library.viewList')} onClick={() => show('list')}><Icon name="list" /></button>
         </div>
         <button className="btn" aria-pressed={!!selection} onClick={() => setSelection((s) => (s ? null : new Set()))}>{t('select.start')}</button>
       </div>
@@ -348,7 +348,7 @@ export function ListHead({ filter, onSort }: { filter: Pick<Filter, 'sort' | 're
             aria-label={active ? `${text}, ${filter.reversed ? t('library.sortReverse') : t('library.sortNormal')}` : undefined}
             onClick={() => onSort(sort)}
           >
-            <span>{text}</span>{active && (filter.reversed ? <ArrowUp /> : <ArrowDown />)}
+            <span>{text}</span>{active && (filter.reversed ? <Icon name="sort-up" /> : <Icon name="sort-down" />)}
           </button>
         )
       })}
@@ -511,7 +511,7 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
           )}
           {!selection && g.installed && !g.setupPending && !state.running[g.id] && (
             <button tabIndex={-1} className="play-btn" aria-label={t('game.play')} onClick={() => void attempt(() => window.obsidian.launch(g.id))}>
-              <Play fill="currentColor" />
+              <Icon name="play" />
             </button>
           )}
         </li>

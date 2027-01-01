@@ -2,16 +2,16 @@ import type { CSSProperties } from 'react'
 import { deriveTheme, FIRST_COLOURS, type CustomColours } from '../../shared/custom-theme'
 import type { AccentId, AppState, Settings } from '../../shared/types'
 
-// Dark and light surfaces need different ink. Hue offsets tint the shipped violet icons.
-export const accents: Record<Exclude<AccentId, 'auto'>, [string, string, number]> = {
-  violet: ['#bf98ff', '#6120bb', 0],
-  blue: ['#78baff', '#114fad', -50],
-  cyan: ['#5ce4ef', '#00606f', -82],
-  mint: ['#62dca8', '#006342', -110],
-  gold: ['#ffce66', '#805000', 136],
-  orange: ['#ffa162', '#983b08', 120],
-  pink: ['#ff91c7', '#a31761', 58],
-  silver: ['#dde2ec', '#394654', 0]
+// Dark and light surfaces need different ink.
+export const accents: Record<Exclude<AccentId, 'auto'>, [string, string]> = {
+  violet: ['#bf98ff', '#6120bb'],
+  blue: ['#78baff', '#114fad'],
+  cyan: ['#5ce4ef', '#00606f'],
+  mint: ['#62dca8', '#006342'],
+  gold: ['#ffce66', '#805000'],
+  orange: ['#ffa162', '#983b08'],
+  pink: ['#ff91c7', '#a31761'],
+  silver: ['#dde2ec', '#394654']
 }
 
 type Look = Pick<Settings, 'theme' | 'accent' | 'ambient' | 'customTheme'>
@@ -43,21 +43,19 @@ export function applyAppearance(root: HTMLElement, look: Look): void {
   root.dataset['accent'] = accent
   root.dataset['ambient'] = String(ambient)
   for (const key of [...OWN_STYLE, 'color-scheme']) root.style.removeProperty(key)
-  for (const key of ['scheme', 'icons']) delete root.dataset[key]
+  delete root.dataset['scheme']
   if (theme === 'custom') {
     const made = deriveTheme(coloursOf(look))
     for (const [key, value] of Object.entries(made.tokens)) root.style.setProperty(key, value)
     root.style.setProperty('color-scheme', made.light ? 'light' : 'dark')
     root.dataset['scheme'] = made.light ? 'light' : 'dark'
-    if (made.greyIcons) root.dataset['icons'] = 'grey'
     if (!made.glow) root.dataset['ambient'] = 'false'
     return
   }
   if (accent === 'auto') return
-  const [dark, light, hue] = accents[accent]
+  const [dark, light] = accents[accent]
   root.style.setProperty('--accent', `light-dark(${light}, ${dark})`)
   root.style.setProperty('--on-accent', 'light-dark(#ffffff, #10121a)')
-  root.style.setProperty('--icon-hue', `${hue}deg`)
 }
 
 /** Whether a game is open, and not only being started. */

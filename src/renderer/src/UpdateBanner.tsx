@@ -1,5 +1,5 @@
-import { CircleArrowUp } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Icon } from './Icon'
 import { t } from './i18n'
 import { useAttempt } from './ui'
 
@@ -20,7 +20,7 @@ export function UpdateBanner({ version, block, onNotes, onLater }: Props): React
   const attempt = useAttempt()
   return (
     <section className="update-banner" aria-label={t('banner.label')}>
-      <CircleArrowUp aria-hidden />
+      <Icon name="update" />
       <p className="grow">
         <strong>{t('banner.ready', { version })}</strong>
         {block && <span id="update-banner-wait" className="hint">{t(block === 'game' ? 'banner.waitGame' : 'banner.waitJob')}</span>}
