@@ -403,6 +403,8 @@ async function start(): Promise<void> {
   const tell = createMessenger(notifying)
   const achievements = trackAchievements({
     dir: store.dir,
+    helpers,
+    signedIn: (id) => helperStatus.some((h) => h.id === id && !!h.path && !!h.account),
     game: known,
     popups: () => settings.achievementPopups !== false,
     tell,

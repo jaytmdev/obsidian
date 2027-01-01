@@ -1,9 +1,11 @@
 /** Puts the sources, the tracker and the popups together for the main process. */
 import { nativeImage } from 'electron'
 import { currentLanguage } from '../../shared/i18n'
-import type { Achievement, AchievementsChange, Game } from '../../shared/types'
+import type { Achievement, AchievementsChange, Game, HelperId } from '../../shared/types'
 import { achievementMessages, achievementNotice, type Message } from '../notify'
+import type { Helpers } from '../stores/helpers'
 import { findSteam, steamUser } from '../stores/steam'
+import { GogSource } from './gog'
 import { fetchIcon } from './net'
 import { SteamSource } from './steam'
 import { AchievementTracker } from './tracker'
@@ -22,6 +24,9 @@ export interface Announcer {
 export interface AchievementsSetup extends Announcer {
   /** Obsidian's data folder. */
   dir: string
+  helpers: Pick<Helpers, 'gog'>
+  /** Whether a store tool is set up and signed in. */
+  signedIn(id: HelperId): boolean
   game(id: string): Game | undefined
 }
 
@@ -47,7 +52,10 @@ export function trackAchievements(setup: AchievementsSetup): AchievementTracker 
   const fetcher: typeof fetch = (...args) => fetch(...args)
   return new AchievementTracker({
     dir: setup.dir,
-    sources: [new SteamSource({ findSteam, user: async (steam) => (await steamUser(steam))?.id ?? null })],
+    sources: [
+      new SteamSource({ findSteam, user: async (steam) => (await steamUser(steam))?.id ?? null }),
+      new GogSource({ signedIn: () => setup.signedIn('gogdl'), access: () => setup.helpers.gog.access(), fetch: fetcher })
+    ],
     game: setup.game,
     language: currentLanguage,
     onChange: (game, fresh) =>
