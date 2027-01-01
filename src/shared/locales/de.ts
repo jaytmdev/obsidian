@@ -20,7 +20,7 @@ export const de: Locale = {
   // Shown when games that were removed from the library are part of the totals.
   'trophies.alsoGone': 'Hier zählen auch Spiele mit, die gerade nicht in deiner Bibliothek sind.',
   'trophies.latest': 'Zuletzt freigeschaltet',
-  'trophies.closest': 'Am nächsten am Abschluss',
+  'trophies.closest': 'Kurz vor dem Abschluss',
   // Achievements that are still locked in a game.
   'trophies.left': { one: 'Noch {count}', other: 'Noch {count}' },
   'trophies.games': 'Spiel für Spiel',

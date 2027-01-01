@@ -27,14 +27,14 @@ export function CheckRow({ check, onAction, onDismiss }: {
         <p>{checkText(check)}</p>
         {items.length > 0 && <ul>{items.map(itemText).map((text, i) => <li key={`${i} ${text}`}>{text}</li>)}</ul>}
       </div>
-      <div className="row wrap end">
+      {((action && !dismissed) || state !== 'ok') && <div className="row wrap end">
         {action && !dismissed && <button className="btn small" aria-label={`${name}: ${actionText(action)}`} onClick={() => onAction(action)}>{actionText(action)}</button>}
         {state !== 'ok' && (
           <button className="btn small" aria-label={`${t(dismissed ? 'checkup.restore' : 'checkup.dismiss')}: ${name}`} onClick={() => onDismiss(!dismissed)}>
             {t(dismissed ? 'checkup.restore' : 'checkup.dismiss')}
           </button>
         )}
-      </div>
+      </div>}
     </li>
   )
 }

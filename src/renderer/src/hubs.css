@@ -4,6 +4,13 @@
 .hub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .hub-bar input[type='search'] { flex: 1 1 200px; }
 
+/* A game without a cover still has a shape. */
+.hub .thumb.art-blank, .choose-game .thumb.art-blank { background: var(--side); }
+/* With little room the buttons go below what they are for. */
+.hub .card-head > .grow { flex: 1 1 220px; }
+.hub .card > .mods li { flex-wrap: wrap; }
+.hub .card > .mods .check { flex: 1 1 240px; }
+
 .trophy-totals { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px 24px; }
 .trophy-totals > svg { width: 52px; height: 52px; color: var(--accent); stroke-width: 1.4; }
 .trophy-totals > :is(progress, p) { grid-column: 1 / -1; }
