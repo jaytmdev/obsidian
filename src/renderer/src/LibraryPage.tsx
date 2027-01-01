@@ -3,6 +3,9 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { flushSync } from 'react-dom'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
 import { PLAY_STATUSES, SORTS, STORE_NAMES, type AppState, type Game, type LibraryView, type SortId, type StoreId, type Task } from '../../shared/types'
+import { openMenu, topDialog } from './nav'
+import { isTyping } from './shortcuts'
+import { chooseGames, selectionKey } from './selection'
 import { ContextMenu } from './ContextMenu'
 import { confirmsUninstall, ConfirmUninstall, uninstall } from './Detail'
 import { Icon } from './Icon'
@@ -111,6 +114,19 @@ export function LibraryPage({
       return next
     })
   }
+
+  useEffect(() => {
+    const select = (e: KeyboardEvent): void => {
+      const action = selectionKey(e)
+      if (!action || !shown.length || isTyping(e.target) || topDialog() || openMenu()) return
+      if (e.target instanceof HTMLElement && e.target.isContentEditable) return
+      e.preventDefault()
+      anchor.current = null
+      setSelection(current => chooseGames(action, shown, current))
+    }
+    window.addEventListener('keydown', select)
+    return () => window.removeEventListener('keydown', select)
+  }, [shown, setSelection])
 
   /** Where the grid goes when it first appears. Only then, or a grid that comes back would take the focus. */
   const goTo = useRef(returnTo)
@@ -229,6 +245,7 @@ export function LibraryPage({
           collections={collections}
           hidden={filter.shelf === 'hidden'}
           onAll={() => setSelection(() => new Set(shown))}
+          onInvert={() => setSelection(current => chooseGames('invert', shown, current))}
           onNone={() => setSelection(() => new Set())}
           onDone={() => setSelection(() => null)}
         />

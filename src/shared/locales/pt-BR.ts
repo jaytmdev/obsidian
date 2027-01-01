@@ -147,6 +147,7 @@ export const ptBR: Locale = {
   'select.addTo': 'Adicionar a uma coleção',
   'select.removeFrom': 'Remover de uma coleção',
   'select.all': 'Selecionar tudo',
+  'select.invert': 'Inverter seleção',
   'select.none': 'Limpar seleção',
   'select.done': 'Concluir',
 

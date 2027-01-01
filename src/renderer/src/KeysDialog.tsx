@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { t } from './i18n'
 import { SHORTCUTS, showKeys } from './shortcuts'
+import { selectionKeys } from './selection'
 import { Dialog } from './ui'
 
 export function KeysDialog({ onClose }: { onClose: () => void }): ReactNode {
@@ -16,6 +17,12 @@ export function KeysDialog({ onClose }: { onClose: () => void }): ReactNode {
           <div key={id}>
             <dt>{t(textKey)}</dt>
             <dd>{keys.map((k) => <kbd key={k}>{showKeys(k)}</kbd>)}</dd>
+          </div>
+        ))}
+        {selectionKeys.map(({ key, label }) => (
+          <div key={key}>
+            <dt>{t('nav.library')} · {t(label)}</dt>
+            <dd><kbd>{showKeys('Ctrl+' + key.toUpperCase())}</kbd></dd>
           </div>
         ))}
       </dl>

@@ -146,6 +146,7 @@ export const de: Locale = {
   'select.addTo': 'Zu Sammlung hinzufügen',
   'select.removeFrom': 'Aus Sammlung entfernen',
   'select.all': 'Alle auswählen',
+  'select.invert': 'Auswahl umkehren',
   'select.none': 'Auswahl aufheben',
   'select.done': 'Fertig',
 

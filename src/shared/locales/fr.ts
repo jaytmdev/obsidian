@@ -149,6 +149,7 @@ export const fr: Locale = {
   'select.addTo': 'Ajouter à une collection',
   'select.removeFrom': 'Retirer d’une collection',
   'select.all': 'Tout sélectionner',
+  'select.invert': 'Inverser la sélection',
   'select.none': 'Effacer la sélection',
   'select.done': 'Terminé',
 

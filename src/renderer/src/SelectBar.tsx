@@ -13,12 +13,13 @@ interface Props {
   /** The Hidden shelf is showing, where games can only come back from. */
   hidden: boolean
   onAll: () => void
+  onInvert: () => void
   onNone: () => void
   onDone: () => void
 }
 
 /** What can be done with the selected games. Uninstalling many at once is left out on purpose. */
-export function SelectBar({ chosen, shown, collections, hidden, onAll, onNone, onDone }: Props): ReactNode {
+export function SelectBar({ chosen, shown, collections, hidden, onAll, onInvert, onNone, onDone }: Props): ReactNode {
   const attempt = useAttempt()
   const [asking, setAsking] = useState<'status' | 'add' | 'remove' | null>(null)
   const none = !chosen.length
@@ -41,6 +42,7 @@ export function SelectBar({ chosen, shown, collections, hidden, onAll, onNone, o
         <button className="btn small" disabled={!theirs.length} onClick={() => setAsking('remove')}>{t('select.removeFrom')}</button>
         <span className="select-end">
           <button className="btn small" disabled={chosen.length >= shown} onClick={onAll}>{t('select.all')}</button>
+          <button className="btn small" onClick={onInvert}>{t('select.invert')}</button>
           <button className="btn small" disabled={none} onClick={onNone}>{t('select.none')}</button>
           <button className="btn small primary" onClick={onDone}>{t('select.done')}</button>
         </span>

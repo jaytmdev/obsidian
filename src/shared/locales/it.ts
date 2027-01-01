@@ -148,6 +148,7 @@ export const it: Locale = {
   'select.addTo': 'Aggiungi a una raccolta',
   'select.removeFrom': 'Rimuovi da una raccolta',
   'select.all': 'Seleziona tutto',
+  'select.invert': 'Inverti selezione',
   'select.none': 'Annulla selezione',
   'select.done': 'Fine',
 

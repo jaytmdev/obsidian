@@ -157,6 +157,7 @@ export const en = {
   'select.addTo': 'Add to collection',
   'select.removeFrom': 'Remove from collection',
   'select.all': 'Select all',
+  'select.invert': 'Invert selection',
   'select.none': 'Clear selection',
   'select.done': 'Done',
 
