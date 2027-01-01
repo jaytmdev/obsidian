@@ -780,6 +780,7 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 /* A game is open, and Obsidian may be in sight on a second screen. Nothing moves by itself and nothing is blurred,
    so every frame is the game's. Everything still answers to the pointer and the keys. */
 :root[data-playing] :is(.spin, .ghost) { animation: none; }
+:root[data-playing] .waiting > span { animation: none; }
 :root[data-playing] progress::-webkit-progress-value, :root[data-playing] progress::-webkit-progress-bar { animation: none; }
 /* A little darker instead, to keep the dialog apart from the page. */
 :root[data-playing] dialog::backdrop { background: rgb(5 2 10 / 0.74); backdrop-filter: none; -webkit-backdrop-filter: none; }

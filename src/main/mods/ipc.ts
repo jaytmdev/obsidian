@@ -368,7 +368,7 @@ export function registerMods(deps: ModsDeps): void {
     const { at, packages } = await thunderstore.list(community, refresh === true)
     const installed = installedOf((await (await modsOf(game)).list()).mods)
     const loaders = (await thunderstore.games()).loaderPacks.map((p) => p.id)
-    const found = search(packages, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0, loaders, sortOf(sort), text(category, 60))
+    const found = search(packages, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0, loaders, sortOf(sort), text(category ?? '', 60))
     return {
       at, total: found.total, categories: categoriesOf(packages),
       packages: found.packages.map((p): ModPackage => ({
