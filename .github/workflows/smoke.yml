@@ -28,6 +28,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # The machine's own screen is 1024 wide, and Obsidian rightly makes its window fit that.
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        shell: powershell
+        continue-on-error: true
       - run: npm run smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
