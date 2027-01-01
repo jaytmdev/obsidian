@@ -4,8 +4,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { applyPlaying, isPlaying } from '../src/renderer/src/appearance'
+import { Detail } from '../src/renderer/src/Detail'
 import { TaskProgress } from '../src/renderer/src/pages'
-import { THEMES, type Task } from '../src/shared/types'
+import { THEMES, type AppState, type Task } from '../src/shared/types'
 
 const sheet = (name: string): string => readFileSync(new URL(`../src/renderer/src/${name}.css`, import.meta.url), 'utf8')
 const css = sheet('style')
@@ -102,4 +103,58 @@ it('stops what moves by itself and what blurs while a game is open, and never th
       expect(named, selector).toBe(true)
     }
   }
+})
+
+const rgb = (hex: string): number[] => (hex.length === 4 ? hex.slice(1).replace(/./g, '$&$&') : hex.slice(1)).match(/../g)!.map((pair) => parseInt(pair, 16))
+const luminance = (colour: number[]): number => {
+  const [r, g, b] = colour.map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+const contrast = (a: number[], b: number[]): number => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
+
+it('keeps text readable over the faint picture behind a game, whatever the picture', () => {
+  const strength = Number(css.match(/^\.backdrop > \* \{[^}]*opacity: ([\d.]+)/m)![1])
+  const onLight = Number(css.match(/^:root:is\(\[data-theme='daylight'\], \[data-theme='frost'\], \[data-theme='parchment'\]\) \.backdrop > \* \{ opacity: ([\d.]+)/m)![1])
+  expect(strength).toBeGreaterThan(0)
+  expect(onLight).toBeGreaterThan(0)
+  for (const theme of THEMES) {
+    const rules = css.split(`[data-theme='${theme}'] {`)[1]!.split('}')[0]!
+    const token = (name: string): number[] => rgb(rules.split('--' + name + ': ')[1]!.split(';')[0]!)
+    const light = rules.includes('color-scheme: light')
+    // The worst a picture can do: all white under light text, all black under dark text. Blur and colour can't go past either.
+    const worst = light ? 0 : 255
+    const alpha = light ? onLight : strength
+    const ground = token('bg').map((c) => alpha * worst + (1 - alpha) * c)
+    for (const ink of ['text', 'soft', 'bad', 'accent']) expect(contrast(token(ink), ground), `${theme} ${ink}`).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+it('only shows that picture with the glow, and not in Blackout, high contrast or while a game is open', () => {
+  expect(css.match(/^\.backdrop \{[^}]*\}/m)![0]).toMatch(/display: none;.*pointer-events: none/)
+  const shown = [...css.matchAll(/^.*\.backdrop \{ display: block; \}$/gm)]
+  expect(shown).toHaveLength(1)
+  expect(shown[0]![0].trim()).toBe(":root[data-ambient='true']:not([data-theme='blackout'], [data-playing]) .backdrop { display: block; }")
+  // Inside the block that high contrast leaves out.
+  const block = css.lastIndexOf('@media', shown[0]!.index)
+  expect(css.slice(block, css.indexOf('{', block)).trim()).toBe('@media (forced-colors: none)')
+})
+
+it('lets the banner fade only where nothing of its own is', () => {
+  const fades = [...css.matchAll(/\.resume \{[^}]*--fade: (\d+)px/g)].map((m) => Number(m[1]))
+  const room = [...css.matchAll(/\.resume-text \{[^}]*padding(?:-bottom)?: (?:\d+px \d+px )?(\d+)px;/g)].map((m) => Number(m[1]))
+  // Wide and narrow windows, then high contrast, which has no fade.
+  expect(fades).toEqual([46, 40])
+  expect(room).toEqual([50, 44, 28])
+  fades.forEach((fade, i) => expect(room[i]).toBeGreaterThanOrEqual(fade))
+})
+
+it('draws the picture behind a game for nobody to read, with the theme standing in for a missing one', () => {
+  const state = { running: {}, tidying: [], games: [], helpers: [], drives: [], settings: { theme: 'ember', savedFilters: [], saveBackupDir: '' } } as unknown as AppState
+  const page = (hero?: string): string => renderToStaticMarkup(createElement(Detail, {
+    game: { id: 'x', store: 'steam', appId: 'x', title: 'X', installed: false, favorite: false, hidden: false, collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, hero },
+    state, collections: [], copies: new Map(), onOpen: () => {}, onBack: () => {}, onSettings: () => {}
+  }))
+  const behind = (html: string): string => html.match(/<div class="backdrop"[^>]*>.*?<\/div>/)![0]
+  expect(behind(page('obsidian-art://x/hero'))).toMatch(/^<div class="backdrop" aria-hidden="true"><img[^>]*src="obsidian-art:\/\/x\/hero"[^>]*alt=""/)
+  expect(behind(page())).toMatch(/^<div class="backdrop" aria-hidden="true"><svg class="theme-art" data-theme="ember"/)
 })

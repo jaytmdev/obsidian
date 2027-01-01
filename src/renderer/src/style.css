@@ -308,11 +308,13 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 .bad, .warn { color: var(--bad); }
 .art-blank { display: grid; place-items: center; padding: 12px; background: var(--raised); color: var(--soft); font: 600 16px/1.2 var(--display); text-align: center; overflow: hidden; }
 
-.resume { --shade: light-dark(#171822, var(--side)); background: var(--shade); position: relative; height: 270px; display: flex; align-items: flex-end; overflow: hidden; color: #f2f6f7; }
+/* The picture runs out into the page instead of ending in a line. For that the banner reaches down over the empty space
+   above the heading that follows, and fades across that and a little more. Nothing of its own is in the part that fades. */
+.resume { --shade: light-dark(#171822, var(--side)); background: var(--shade); position: relative; --fade: 46px; height: 292px; margin-bottom: -22px; display: flex; align-items: flex-end; overflow: hidden; color: #f2f6f7; mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.52), rgb(0 0 0 / 0.18) calc(100% - var(--fade) * 0.2), transparent); }
 .resume-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
 .resume::after { content: ''; position: absolute; inset: 0; background: linear-gradient(80deg, color-mix(in srgb, var(--shade) 92%, transparent) 5%, color-mix(in srgb, var(--shade) 65%, transparent) 40%, color-mix(in srgb, var(--shade) 20%, transparent) 70%, transparent); }
 .resume > .theme-art, .hero > .theme-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.resume-text { position: relative; z-index: 1; padding: 28px; display: grid; gap: 8px; }
+.resume-text { position: relative; z-index: 1; padding: 28px 28px 50px; display: grid; gap: 8px; }
 .resume h2 { font-size: 36px; font-stretch: 80%; }
 .resume .btn:not(.primary) { color: white; background: color-mix(in srgb, var(--shade) 60%, transparent); border-color: rgb(255 255 255 / 0.35); }
 
@@ -473,7 +475,14 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 .hero-name h1 { font-size: 44px; font-stretch: 80%; }
 .hero-name h1:not(.has-logo), .resume h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .hero-name img { max-width: min(380px, 60%); max-height: 150px; object-fit: contain; object-position: left bottom; display: block; filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.55)); }
-.detail { padding-bottom: 40px; }
+.detail { position: relative; isolation: isolate; padding-bottom: 40px; }
+/* The game's picture once more under the page: large, blurred and very faint, so its colours carry on below where it ends.
+   It comes in below the picture itself, which ends in the page's own colour, and is gone again further down.
+   How strong it may be is worked out in tests/polish.test.ts, for the brightest picture on a dark theme and the darkest on a light one. */
+.backdrop { display: none; position: absolute; z-index: -1; inset: 340px 0 0; max-height: 760px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, transparent, #000 100px, #000 45%, transparent); }
+/* Larger than its frame, as a blur fades towards its own edges. */
+.backdrop > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.4; filter: blur(48px) saturate(1.25); opacity: 0.12; }
+:root:is([data-theme='daylight'], [data-theme='frost'], [data-theme='parchment']) .backdrop > * { opacity: 0.08; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 28px; }
 .detail > .hint, .detail > .task, .detail > .about { margin: 0 28px 14px; }
 .detail > .about { white-space: pre-line; }
@@ -640,6 +649,9 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
   .page { padding: 20px 18px 32px; }
   .actions, .resume-text { padding-left: 18px; padding-right: 18px; }
   .hero { height: 240px; }
+  .backdrop { top: 240px; }
+  .resume { --fade: 40px; height: 286px; margin-bottom: -16px; }
+  .resume-text { padding-bottom: 44px; }
   .hero-name { left: 18px; right: 18px; }
   .hero-name h1 { font-size: 32px; }
   .back { left: 18px; }
@@ -674,6 +686,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
   /* A picture stays behind the name, so the name gets a ground of its own from the system. */
   .resume::after, .hero::after { background: none; }
   .resume-text { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .resume { height: 270px; margin-bottom: 0; mask-image: none; }
+  .resume-text { padding-bottom: 28px; }
   progress { height: 12px; border: 1px solid CanvasText; }
   progress::-webkit-progress-bar { background: Canvas; }
   progress::-webkit-progress-value, progress.paused::-webkit-progress-value { background: Highlight; }
@@ -747,6 +761,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
   :root[data-ambient='true']:not([data-theme='blackout']) main {
     background-image: radial-gradient(ellipse 85% 420px at 75% -130px, color-mix(in srgb, var(--accent) 14%, transparent), transparent);
   }
+  /* Part of the same glow, so the same setting switches it off. While a game is open it would cost frames. */
+  :root[data-ambient='true']:not([data-theme='blackout'], [data-playing]) .backdrop { display: block; }
   .nav[aria-current] { background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 15%, var(--side)), var(--raised)); }
   .cover.art-blank { background-color: color-mix(in srgb, var(--accent) 35%, #13131c); background-blend-mode: luminosity; }
   .card { background: color-mix(in srgb, var(--raised) 38%, var(--bg)); }

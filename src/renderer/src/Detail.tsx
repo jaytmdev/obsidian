@@ -135,6 +135,8 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
 
   return (
     <article className="detail">
+      {/* Only drawn where the stylesheet asks for it: with the ambient glow, and not while a game is open. */}
+      <div className="backdrop" aria-hidden="true"><Art className="backdrop-art" src={game.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} /></div>
       <div className="hero">
         <Art className="hero-art" src={game.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
         <button className="btn back" onClick={onBack}><Icon name="back" /> {t('shop.back')}</button>
