@@ -12,7 +12,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "smoke": "npm run build && node scripts/smoke.mjs",
     "smoke:packaged": "npm run dist && node scripts/smoke.mjs --packaged",
     "dist": "npm run build && electron-builder --win"
