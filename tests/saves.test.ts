@@ -119,9 +119,12 @@ describe('backing up', () => {
     await expect(backupSaves(live, backups, ID)).rejects.toThrow(/isn't enough free space/)
     expect(names()).toEqual([])
     fake.full = false
-    const free = [...'QRSTUVWXYZ'].find((letter) => !existsSync(`${letter}:\\`))!
-    await expect(backupSaves(live, `${free}:\\Backups`, ID)).rejects.toThrow(/can't reach the backup folder/)
-    await expect(listSaveBackups(`${free}:\\Backups`, ID)).rejects.toThrow(/can't reach the backup folder/)
+    // On other platforms a Windows drive path creates a literal folder in the working tree.
+    if (process.platform === 'win32') {
+      const free = [...'QRSTUVWXYZ'].find((letter) => !existsSync(`${letter}:\\`))!
+      await expect(backupSaves(live, `${free}:\\Backups`, ID)).rejects.toThrow(/can't reach the backup folder/)
+      await expect(listSaveBackups(`${free}:\\Backups`, ID)).rejects.toThrow(/can't reach the backup folder/)
+    }
     await expect(backupSaves(join(root, 'gone'), backups, ID)).rejects.toThrow(/can't find the save folder/)
   })
 
