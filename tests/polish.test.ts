@@ -213,6 +213,11 @@ it('asks for pictures late and off the main thread, and hides one only until it 
   expect(drawn('obsidian-art://new/cover')).toBe('<img class="cover art-wait" src="obsidian-art://new/cover" alt="" loading="lazy" decoding="async" draggable="false"/>')
   seenArt.add('obsidian-art://old/cover')
   expect(drawn('obsidian-art://old/cover')).toContain('class="cover"')
+  for (const className of ['cover', 'resume-art', 'strip-cover']) {
+    const html = renderToStaticMarkup(createElement(Art, { src: 'obsidian-art://old/cover', title: 'X', className }))
+    expect(html).toContain('loading="eager" decoding="sync"')
+    expect(html).not.toContain('art-wait')
+  }
   expect(renderToStaticMarkup(createElement(Art, { title: 'X', className: 'cover' }))).toBe('<span class="cover art-blank">X</span>')
   expect(css).toMatch(/^img\.art-wait \{ opacity: 0; \}$/m)
 })

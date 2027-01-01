@@ -317,8 +317,8 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
           />
         )}
       </div>
-      {show !== 'browse' && lists && !lists.length && <EmptyState icon={<Icon name="mods" />}>{t('modHub.none')}</EmptyState>}
-      {show !== 'browse' && !!lists?.length && !shown.length && <p className="hint" role="status">{t('modHub.noMatch')}</p>}
+      {show === 'all' && lists && !lists.length && <EmptyState icon={<Icon name="mods" />}>{t('modHub.none')}</EmptyState>}
+      {show !== 'browse' && lists && (lists.length > 0 || show !== 'all') && !shown.length && <p className="hint" role="status">{t('modHub.noMatch')}</p>}
       {shown.map((list) => (
         <GameModsPanel
           key={list.gameId} list={list} all={lists!.find((l) => l.gameId === list.gameId)!.mods} updates={updates[list.gameId] ?? {}}
@@ -328,7 +328,7 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
           onRemove={(mod) => setRemoving({ game: list.game, mod })}
         />
       ))}
-      {show === 'browse' && (
+      {(show === 'browse' || (show === 'all' && lists?.length === 0)) && (
         <section className="hub-part">
           <h2>{t('modHub.games')}</h2>
           {noSites ? (
