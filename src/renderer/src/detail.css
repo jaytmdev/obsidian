@@ -16,7 +16,9 @@
 .achievements ul { display: grid; gap: 12px; width: 100%; }
 .achievements li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 12px; align-content: start; overflow-wrap: anywhere; }
 .achievements li > :not(.achievement-icon) { grid-column: 2; }
-.achievement-icon { grid-row: 1 / span 3; width: 40px; height: 40px; border-radius: 6px; background: var(--raised); object-fit: cover; }
+.achievement-icon { grid-row: 1 / span 3; width: 40px; height: 40px; border-radius: var(--r-m); background: var(--raised); object-fit: cover; }
 .achievements .locked .achievement-icon { filter: grayscale(1); opacity: 0.55; }
+/* One still waiting for its file stays unseen, as every other picture does, though the line above would show its empty box. */
+.achievements .locked img.art-wait { opacity: 0; }
 .achievements .locked b { color: var(--soft); }
 .achievements li span { font-size: 13px; }

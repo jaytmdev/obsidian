@@ -238,7 +238,7 @@ main { overflow-y: auto; scrollbar-gutter: stable; position: relative; }
 .shell[data-big]:has(> .update-banner) { grid-template-rows: auto 1fr; }
 .shell:has(> .update-banner) > .side { grid-row: span 2; }
 .shell:has(> .update-banner) > main { grid-column: 2; }
-.update-banner { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 28px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); animation: banner-in 0.25s ease-out; }
+.update-banner { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 28px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); animation: banner-in var(--t-slow) var(--ease); }
 .update-banner > svg { width: 20px; height: 20px; color: var(--accent); }
 .update-banner p { min-width: 180px; max-width: none; }
 .update-banner .hint { display: block; }
@@ -251,7 +251,7 @@ main { overflow-y: auto; scrollbar-gutter: stable; position: relative; }
 .release-notes :is(ul, ol) { display: grid; gap: 5px; margin: 0; padding-left: 20px; list-style: disc; }
 .release-notes ol { list-style: decimal; }
 .release-notes li { max-width: 68ch; }
-.release-notes code { padding: 1px 5px; border-radius: 4px; background: var(--raised); font-size: 13px; }
+.release-notes code { padding: 1px 5px; border-radius: var(--r-s); background: var(--raised); font-size: 13px; }
 .release-notes .link { overflow-wrap: anywhere; user-select: text; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--raised); white-space: nowrap; transition: border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), filter var(--t-fast) var(--ease); }
