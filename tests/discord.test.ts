@@ -497,6 +497,12 @@ describe('what Discord is told about a game', () => {
     expect(told({ playtimeMin: 45.7 }, true).state).toBe('on GOG · 45 min played')
     expect(told({ playtimeMin: 0 }, true).state).toBe('on GOG')
     expect(told({ playtimeMin: NaN }, true).state).toBe('on GOG')
+    // With the time it has been open this time, where that is known.
+    const withSession = (playedSec: number): string | undefined => presenceFor(game({ playtimeMin: 750 }), 1234, { showPlaytime: true, playedSec }).state
+    expect(withSession(46_800)).toBe('on GOG · 13.0 h played')
+    expect(withSession(3_599)).toBe('on GOG · 59 min played')
+    expect(withSession(59)).toBe('on GOG')
+    expect(presenceFor(game({ playtimeMin: 750 }), 1234, { showPlaytime: false, playedSec: 46_800 }).state).toBe('on GOG')
     expect(told({ store: 'battlenet' }).state).toBe('on Battle.net')
   })
 

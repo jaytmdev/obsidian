@@ -322,7 +322,10 @@ async function start(): Promise<void> {
         if (game && !game.hidden && (!latest || since >= latest.since)) latest = { game, since }
       }
     }
-    presence.set(appId, latest ? presenceFor(latest.game, latest.since, { showPlaytime: settings.discordShowPlaytime }) : null)
+    if (!latest) return presence.set(appId, null)
+    // The total has this session in it as of now. Discord takes few changes, so it isn't told again for the seconds alone.
+    const playedSec = latest.game.playtimeSec + (sessions.played()[latest.game.id] ?? 0)
+    presence.set(appId, presenceFor(latest.game, latest.since, { showPlaytime: settings.discordShowPlaytime, playedSec }))
   }
   /** Games whose closing step or save sync is still going. */
   const tidying = new Set<string>()

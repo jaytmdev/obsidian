@@ -1724,6 +1724,13 @@ describe('Discord', () => {
     expect(told()[1]).toMatchObject({ state: 'on Epic', assets: { large_image: 'https://example.com/a.jpg', small_image: 'obsidian' } })
     await call('updateSettings', { discordShowPlaytime: true })
     expect(told()[1].state).toBe('on Epic · 12.5 h played')
+    // The time it has been open counts too, but Discord only hears of it when there is something else to say.
+    s.sessions.seconds.a = 1_800
+    const before = s.presence.length
+    s.sessions.events.onTick()
+    expect(s.presence).toHaveLength(before)
+    await call('patchGame', 'a', { favorite: true })
+    expect(told()[1].state).toBe('on Epic · 13.0 h played')
     await call('launch', 'b')
     expect(told()[1]).toMatchObject({ details: 'Beta', state: 'on Epic · 1.5 h played', assets: { large_image: 'obsidian', large_text: 'Beta' } })
     expect((await state()).games.find((g) => g.id === 'b')?.cover).toMatch(/^obsidian-art:/)

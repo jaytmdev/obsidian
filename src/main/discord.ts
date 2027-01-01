@@ -103,15 +103,18 @@ function playtime(minutes: number): string {
   return t('discord.played', { time })
 }
 
-/** What to tell Discord about a game that has been open since `since`. */
+/**
+ * What to tell Discord about a game that has been open since `since`. `playedSec` is its total with the time it
+ * has been open this time, for the caller that knows it; without it the total is the one from before.
+ */
 export function presenceFor(
-  game: Pick<Game, 'title' | 'store' | 'appId' | 'cover' | 'playtimeMin'>, since: number, opts: { showPlaytime: boolean }
+  game: Pick<Game, 'title' | 'store' | 'appId' | 'cover' | 'playtimeMin'>, since: number, opts: { showPlaytime: boolean; playedSec?: number }
 ): PresenceActivity {
   const title = fit(game.title.trim() || APP_NAME)
   const cover = coverFor(game)
   const state = [
     game.store !== 'manual' && t('discord.onStore', { store: STORE_NAMES[game.store] }), // That one isn't a store.
-    opts.showPlaytime && playtime(game.playtimeMin)
+    opts.showPlaytime && playtime(opts.playedSec === undefined ? game.playtimeMin : opts.playedSec / 60)
   ].filter(Boolean).join(' · ')
   return {
     type: 0,
