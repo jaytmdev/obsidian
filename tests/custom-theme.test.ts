@@ -53,7 +53,10 @@ describe('the colours worked out from the four', () => {
 
   it('reckon with the picture and the glow as strong as the stylesheet makes them', () => {
     expect([...css.matchAll(/--wash: ([\d.]+);/g)].map((m) => m[1])).toEqual(['0.12', '0.08'])
-    expect(css).toContain('radial-gradient(ellipse 85% 420px at 75% -130px, color-mix(in srgb, var(--accent) 14%, transparent), transparent)')
+    // In the lower corners, where the light is strongest of all places that may hold small text.
+    const kit = readFileSync(new URL('../src/renderer/src/kit.css', import.meta.url), 'utf8')
+    expect(kit).toContain('radial-gradient(ellipse 60% 55% at 0% 105%, color-mix(in srgb, var(--accent) 17%, transparent), transparent)')
+    expect(Number(kit.match(/at 102% 104%, color-mix\(in srgb, var\(--accent-2\) (\d+)%/)![1])).toBeLessThanOrEqual(17)
   })
 
   it('leave good colours alone, and say which ones they had to change', () => {

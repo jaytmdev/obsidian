@@ -10,18 +10,31 @@
 .install .steps { max-height: 24vh; color: var(--text); }
 .install .steps input { width: 16px; flex: none; }
 
-.mods { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
-.mods li { display: flex; align-items: center; gap: 8px; }
-.mods .check { flex: 1; min-width: 0; align-items: flex-start; overflow-wrap: anywhere; }
-.mods small { display: block; color: var(--soft); }
+/* One row for each mod, whose box is drawn as a switch. */
+.mods { display: grid; width: calc(100% + 44px); margin: 0 -22px; padding: 0; list-style: none; }
+.mods li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 22px; }
+.mods li:nth-child(odd) { background: var(--tone); }
+.mods .check { flex: 1 1 240px; min-width: 0; gap: 16px; overflow-wrap: anywhere; font-weight: 600; cursor: pointer; }
+.mods small { display: block; color: var(--soft); font-weight: 400; }
 .mods small.warn { color: var(--bad); }
+.mods input { appearance: none; position: relative; width: 42px; height: 24px; margin: 0; border: 1px solid color-mix(in srgb, var(--soft) 75%, transparent); border-radius: 12px; background: var(--well); cursor: pointer; transition: border-color var(--t-fast) var(--ease); }
+.mods input::before { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: translate var(--t-fast) var(--ease); }
+.mods input:checked { border-color: transparent; background: var(--blend) border-box; }
+.mods input:checked::before { translate: 18px; background: var(--on-accent); }
+@media (forced-colors: active) {
+  .mods input::before { forced-color-adjust: none; background: ButtonText; }
+  .mods input:checked { forced-color-adjust: none; background: Highlight; }
+}
 
-.browse-mods { width: min(760px, 94vw); }
-.packages { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 0 -4px; padding: 4px; list-style: none; }
-.packages li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
-.packages img, .package-icon { flex: none; width: 48px; height: 48px; border-radius: 6px; background: var(--raised); object-fit: cover; }
-.packages small { display: block; color: var(--soft); }
+.browse-mods { width: min(980px, 94vw); }
+.packages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; list-style: none; }
+.packages li { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 12px 14px; padding: 14px; border: 1px solid var(--hair); border-radius: 12px; background: color-mix(in srgb, var(--raised) 60%, transparent); overflow-wrap: anywhere; }
+.packages img, .package-icon { width: 64px; height: 64px; border-radius: var(--r-m); background: color-mix(in srgb, var(--accent) 16%, var(--side)); object-fit: cover; }
+.packages .grow { font-weight: 600; }
+.packages small { display: block; margin-top: 3px; font-weight: 400; }
+.packages small:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .packages b { margin-left: 10px; color: var(--bad); font-weight: 400; font-size: 13px; }
+.packages .btn { grid-column: 1 / -1; }
 .plan { display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
 .minecraft-setup { display: grid; gap: 10px; width: 100%; }
 .minecraft-setup select, .minecraft-setup input { width: 100%; }
@@ -29,7 +42,7 @@
 /* The game's page. Its picture runs out to the left and below into the page's own colour, so what stands on it there is
    read as anywhere else. How much of a picture may be left behind the words is checked in tests/polish.test.ts. */
 .hero { position: relative; display: flex; align-items: flex-end; min-height: clamp(360px, 52vh, 500px); padding: 76px 28px 26px; }
-.hero-picture { position: absolute; z-index: -1; inset: 0; overflow: hidden; mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.4) 34%, #000 72%), linear-gradient(to right, rgb(0 0 0 / 0.36), rgb(0 0 0 / 0.42) 32%, #000 66%); mask-composite: intersect; }
+.hero-picture { position: absolute; z-index: -1; inset: 0; overflow: hidden; mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.4) 34%, #000 72%), linear-gradient(to right, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.46) 34%, #000 68%); mask-composite: intersect; }
 .hero-art, .hero-picture > .theme-art { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
 .hero-picture.of-cover .hero-art { scale: 1.25; filter: blur(26px) saturate(1.2); }
 .back { position: absolute; z-index: 2; top: 18px; left: 28px; }
@@ -97,6 +110,8 @@
   .hero-cover { width: 120px; }
 }
 @media (max-width: 760px) {
+  /* The words need the whole width here, so the picture is above them. */
+  .hero-picture { mask-image: linear-gradient(to bottom, #000 30%, rgb(0 0 0 / 0.3) 58%, rgb(0 0 0 / 0.16) 80%, transparent); }
   .hero { min-height: 280px; padding: 70px 18px 18px; }
   .hero-text img { max-height: 110px; }
   .back { left: 18px; }

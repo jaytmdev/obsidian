@@ -22,12 +22,15 @@
 /* From orange the companion would be a sour yellow, so it goes the other way, to red. */
 :root:is([data-theme='ember'], [data-theme='parchment'])[data-accent='auto'], [data-theme='ember'], [data-theme='parchment'] { --turn: -34; }
 :root:is([data-accent='gold'], [data-accent='orange']) { --turn: -34; }
+/* Nobody checked the colours someone makes up, so the gradient only goes away from the text on it, never towards it. */
+[data-theme='custom'] { --blend: linear-gradient(105deg, var(--accent), color-mix(in oklab, var(--accent) 80%, oklch(from var(--on-accent) calc(1 - l) 0 0))); }
 [data-theme='blackout'] { --hair: var(--line); --panel-solid: #0b0910; }
 
 .atmosphere { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.atmosphere svg { display: none; width: 100%; height: min(560px, 78%); mask-image: linear-gradient(to bottom, #000 8%, rgb(0 0 0 / 0.55) 48%, transparent 96%); }
-.glow-1 { stop-color: var(--accent); }
-.glow-2 { stop-color: var(--accent-2); }
+.atmosphere svg { display: none; width: 100%; height: min(560px, 78%); mask-image: linear-gradient(to bottom, #000 6%, rgb(0 0 0 / 0.62) 24%, rgb(0 0 0 / 0.3) 41%, rgb(0 0 0 / 0.14) 66%, transparent 96%), linear-gradient(to right, rgb(0 0 0 / 0.3) 46%, #000 74%); mask-composite: intersect; }
+/* Strong where only a page's name is, and weak below, where small text may stand on it. A very light accent is held back. */
+.glow-1 { stop-color: oklch(from var(--accent) min(l, 0.64) c h); }
+.glow-2 { stop-color: oklch(from var(--accent-2) min(l, 0.64) c h); }
 .edges { fill: none; stroke: color-mix(in srgb, var(--accent) 40%, #fff); stroke-width: 0.8; opacity: 0.22; vector-effect: non-scaling-stroke; }
 @media (forced-colors: none) {
   :root[data-ambient='true'] .atmosphere svg { display: block; }
@@ -36,8 +39,6 @@
       radial-gradient(ellipse 60% 55% at 0% 105%, color-mix(in srgb, var(--accent) 17%, transparent), transparent),
       radial-gradient(ellipse 55% 50% at 102% 104%, color-mix(in srgb, var(--accent-2) 15%, transparent), transparent);
   }
-  /* A game's page has its own picture there. */
-  .shell:has(> main > .detail) .atmosphere svg { display: none !important; }
   /* Black stays black: only the edges of the stone are seen, and a trace of light on them. */
   :root[data-ambient='true'][data-theme='blackout'] .atmosphere { background: none; }
   [data-theme='blackout'] .faces { opacity: 0.2; }
@@ -51,14 +52,13 @@
 .page-header h1 { font-size: 34px; }
 
 .card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; justify-items: start; padding: 20px 22px; border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 75%, transparent); }
-.card > :is(header, ul, ol, dl, form, table, p, .wide, details) { width: 100%; }
+.card > :is(header, ul, ol, dl, form, table, p, .wide, details, .play-chart, .task) { width: 100%; }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .card-head .hint { margin-top: 3px; }
 /* Rows that reach both edges, told apart by their tone. */
 .card.rows { gap: 0; padding-block: 0; }
 .card.rows > :is(h2, .card-head) { padding: 18px 0 14px; }
-.card.rows > .setting { width: calc(100% + 44px); margin: 0 -22px; padding: 14px 22px; border: 0; }
-.card.rows > .setting:nth-child(even) { background: var(--tone); }
+.card.rows > .setting { padding-block: 13px; }
 .card.rows > .setting:last-child { border-radius: 0 0 var(--r-l) var(--r-l); }
 .card.rows > :not(.setting, h2, .card-head) { margin-block: 14px; }
 
@@ -71,7 +71,10 @@
 .count { margin-left: 7px; font-size: 0.86em; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.8; }
 
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; max-width: 100%; padding: 3px; border-radius: var(--r-m); background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); }
-.segmented button { min-height: 32px; padding: 0 14px; border: 1px solid transparent; border-radius: calc(var(--r-m) - 2px); background: none; color: var(--soft); font-size: 13px; transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+/* A picture at the top of a page covers that light, so that only one of them is seen. */
+:is(.hero, .resume)::before { content: ''; position: absolute; z-index: -2; inset: 0; background: linear-gradient(to bottom, var(--bg) 62%, transparent); }
+
+.segmented button { display: inline-grid; grid-auto-flow: column; align-items: center; min-height: 32px; padding: 0 14px; border: 1px solid transparent; border-radius: calc(var(--r-m) - 2px); background: none; color: var(--soft); font-size: 13px; transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
 .segmented button:hover { color: var(--text); }
 .segmented button[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 20%, var(--raised)); color: var(--text); font-weight: 600; }
 
@@ -150,7 +153,6 @@ main:has(.tabs) { scroll-padding: 64px 0 20px; }
   .tabs { margin-inline: 18px; }
   .card { padding: 16px; }
   .card.rows { padding-block: 0; }
-  .card.rows > .setting { width: calc(100% + 32px); margin: 0 -16px; padding-inline: 16px; }
   .page-header h1 { font-size: 28px; }
   .trophy-sum { gap: 14px; }
   .trophy-cup { width: 52px; height: 52px; }
