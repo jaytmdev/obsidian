@@ -122,7 +122,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole
           <GroupBar />
         </div>
         <p role="status" className="settings-said">{saved && t('notes.saved')}</p>
-        <div className="settings-list">
+        <div className="settings-list" data-rows>
           <Group id="appearance">
             <section className="card">
               <SettingRow id="theme" wide><ThemeChoice theme={settings.theme} set={set} /></SettingRow>

@@ -40,7 +40,7 @@ export function commandsNow(state: Now, big: boolean): Command[] {
     action('help', 'keys.title', ['words.keys'], 'help'),
     ...PAGES.map((page): Command => ({ kind: 'page', page, name: `nav.${page}`, words: [], kindKey: 'palette.page', keys: keysOf(`page-${page}`) })),
     ...settingsNow(state).filter(({ id }) => !TWICE.includes(id)).map(({ id, name, words, hint, group }): Command =>
-      ({ kind: 'setting', setting: id, name, words: [...words, 'nav.settings'], hint, kindKey: GROUPS[group] }))
+      ({ kind: 'setting', setting: id, name, words, hint, place: [GROUPS[group], 'nav.settings'], kindKey: GROUPS[group] }))
   ]
 }
 

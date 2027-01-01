@@ -8,6 +8,8 @@ export interface Findable {
   /** Other words for it. */
   words: Key[]
   hint?: Key
+  /** What it is part of. This finds the whole of that, so it counts least. */
+  place?: Key[]
 }
 
 /** English too, as that is what most advice on the internet is written in. */
@@ -20,18 +22,21 @@ function textsOf(keys: Key[]): string[][] {
 }
 
 /** How well it matches a query that was folded: 0 is best, and null is not at all. Every word has to be somewhere. */
-function rate({ name, words, hint }: Findable, query: string): number | null {
+function rate({ name, words, hint, place = [] }: Findable, query: string): number | null {
   const names = textsOf([name])
   const whole = names.map((n) => n.join(' '))
   if (whole.includes(query)) return 0
   if (whole.some((n) => n.startsWith(query))) return 1
   const others = textsOf(words)
   const hints = hint ? textsOf([hint]) : []
+  const places = textsOf(place)
   let worst = 2
   for (const word of query.split(' ')) {
     const begins = (texts: string[][]): boolean => texts.some((text) => runsOn(text, word))
     // Inside a word only in names, which are short. German puts several words into one.
-    const tier = begins(names) ? 2 : word.length > 1 && whole.some((n) => n.includes(word)) ? 3 : begins(others) ? 4 : begins(hints) ? 5 : null
+    const tier = begins(names) ? 2
+      : word.length > 1 && whole.some((n) => n.includes(word)) ? 3
+      : begins(others) ? 4 : begins(hints) ? 5 : begins(places) ? 6 : null
     if (tier === null) return null
     worst = Math.max(worst, tier)
   }

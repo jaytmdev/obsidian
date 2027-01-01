@@ -1,5 +1,5 @@
 /* Settings: the search and the groups stay in sight on the left, and the settings scroll past on the right. */
-.settings { grid-template-columns: 200px minmax(0, 1fr); gap: 22px 28px; align-items: start; }
+.page.settings { grid-template-columns: 200px minmax(0, 1fr); gap: 22px 28px; align-items: start; }
 .settings > h1 { grid-column: 1 / -1; }
 .settings-side { position: sticky; top: 28px; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .settings-groups { display: grid; gap: 2px; }
@@ -26,16 +26,17 @@
 @keyframes saved-in { from { opacity: 0; } }
 
 /* A checkbox drawn as a switch. */
-input.switch { appearance: none; position: relative; width: 42px; height: 24px; margin: 0; border: 1px solid var(--soft); border-radius: 12px; background: var(--side); cursor: pointer; transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
-input.switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: translate var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
-input.switch:checked { background: var(--accent); border-color: var(--accent); }
-input.switch:checked::before { translate: 18px; background: var(--on-accent); }
-input.switch:hover:not(:disabled) { border-color: var(--text); }
-input.switch:disabled { cursor: default; opacity: 0.55; }
+.setting .switch { appearance: none; position: relative; width: 42px; height: 24px; margin: 0; border: 1px solid var(--soft); border-radius: 12px; background: var(--side); cursor: pointer; transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.setting .switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: translate var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.setting .switch:checked { background: var(--accent); border-color: var(--accent); }
+.setting .switch:checked::before { translate: 18px; background: var(--on-accent); }
+.setting .switch:hover:not(:disabled) { border-color: var(--text); }
+.setting .switch:disabled { cursor: default; opacity: 0.55; }
 
 /* The one that was looked for. */
-[data-found] { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--r-m); background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.btn[data-found] { outline-offset: 3px; }
+[data-found] { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--r-m); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent); }
+.setting[data-found] { border-top-color: transparent; }
+.btn[data-found] { outline-offset: 3px; box-shadow: none; }
 
 .settings-search { flex: none; z-index: 1; }
 /* Wider than the column, over the settings beside it. */
@@ -51,7 +52,7 @@ input.switch:disabled { cursor: default; opacity: 0.55; }
 
 /* Little room: the groups go above the settings, and what changes a setting goes below its name. */
 @media (max-width: 1000px) {
-  .settings { grid-template-columns: minmax(0, 1fr); }
+  .page.settings { grid-template-columns: minmax(0, 1fr); }
   .settings-side { position: static; }
   .settings-groups { display: flex; flex-wrap: wrap; gap: 4px; }
   .settings-groups .nav { border-left: 0; }
@@ -64,11 +65,11 @@ input.switch:disabled { cursor: default; opacity: 0.55; }
   .setting:not(:has(.switch)) .saved { right: 0; top: 0; translate: none; }
 }
 @media (forced-colors: active) {
-  input.switch { border-color: ButtonText; background: Canvas; }
-  input.switch::before { forced-color-adjust: none; background: ButtonText; }
-  input.switch:checked { border-color: Highlight; background: Highlight; forced-color-adjust: none; }
-  input.switch:checked::before { background: HighlightText; }
-  input.switch:disabled { border-color: GrayText; }
+  .setting .switch { border-color: ButtonText; background: Canvas; }
+  .setting .switch::before { forced-color-adjust: none; background: ButtonText; }
+  .setting .switch:checked { border-color: Highlight; background: Highlight; forced-color-adjust: none; }
+  .setting .switch:checked::before { background: HighlightText; }
+  .setting .switch:disabled { border-color: GrayText; }
   .settings-found li { border: 2px solid transparent; }
   .settings-found li[aria-selected='true'] { border-color: Highlight; }
   [data-found] { outline-color: Highlight; }

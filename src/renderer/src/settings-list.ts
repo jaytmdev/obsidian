@@ -71,7 +71,7 @@ export interface SettingEntry extends Entry {
 
 /** Also found by the name of their group. */
 export const SETTINGS: SettingEntry[] = (Object.entries(LIST) as [SettingId, Entry][])
-  .map(([id, entry]) => ({ ...entry, id, words: [...entry.words, GROUPS[entry.group]] }))
+  .map(([id, entry]) => ({ ...entry, id, place: [GROUPS[entry.group]] }))
 
 /** Those that are on the page now. */
 export const settingsNow = ({ versionNotes }: Pick<AppState, 'versionNotes'>, ownDiscordApp = DISCORD_APP_ID): SettingEntry[] =>
