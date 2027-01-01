@@ -100,6 +100,7 @@ describe('notes as they arrive', () => {
   it('keep the shape of Markdown that has a tag or two in it', () => {
     expect(plainNotes('## New\n\n- Press <kbd>Ctrl</kbd>+<kbd>K</kbd>\n- Second<br>line\n\n<details><summary>More</summary>\n\nHidden text\n\n</details>'))
       .toBe('## New\n\n- Press Ctrl+K\n- Second\nline\n\nMore\n\nHidden text')
+    expect(plainNotes('See <https://example.com/guide> and <javascript:alert(1)>.')).toBe('See https://example.com/guide and .')
   })
 
   it('give each version of a full changelog its own heading', () => {

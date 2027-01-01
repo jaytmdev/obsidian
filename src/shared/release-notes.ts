@@ -74,6 +74,7 @@ function htmlToText(html: string): string {
     decodeEntities(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined) ?? '')
   return decodeEntities(
     dropUnseen(html)
+      .replace(/<(https:\/\/[^\s<>]+)>/gi, '$1') // Markdown's own way to write out an address.
       .replace(/<h([1-6])\b[^<>]*>/gi, (_, level: string) => `\n\n${'#'.repeat(Math.min(Number(level), 3))} `)
       .replace(/<li\b[^<>]*>/gi, '\n- ')
       .replace(/<br\b[^<>]*>/gi, '\n')
