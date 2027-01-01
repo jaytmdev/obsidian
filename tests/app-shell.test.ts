@@ -103,7 +103,8 @@ const fake = vi.hoisted(() => {
 const s = fake.s
 
 vi.mock('electron', () => fake.electron)
-vi.mock('../CHANGELOG.md?raw', () => ({ default: s.changelog }))
+// Read at each start, as the mock itself is made once for the whole file.
+vi.mock('../CHANGELOG.md?raw', () => ({ get default() { return s.changelog } }))
 vi.mock('../src/main/helper-install', () => ({
   HelperInstaller: class { installedPath = () => null; newerVersion = async () => null }
 }))
