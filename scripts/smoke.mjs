@@ -911,9 +911,13 @@ try {
     win.setMinimumSize(860, 560)
     win.setSize(w, h)
   }, [width, height])
-  const fits = (what) => page.evaluate(() => ['html', 'main', '.side'].filter((s) => {
+  /** Says which parts stick out, as the log is often all there is to go by. */
+  const fits = (what) => page.evaluate(() => ['html', 'main', '.side'].flatMap((s) => {
     const el = document.querySelector(s)
-    return el.scrollWidth > el.clientWidth
+    if (el.scrollWidth <= el.clientWidth) return []
+    const edge = el.getBoundingClientRect().left + el.clientWidth
+    const out = [...el.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > edge + 0.5)
+    return [`${s} by ${el.scrollWidth - el.clientWidth}: ${out.slice(0, 6).map((x) => `${x.tagName}.${x.className}`).join(', ')}`]
   })).then((wide) => assert.deepEqual(wide, [], what))
   await page.getByLabel('Text size').selectOption('1.5')
   await page.waitForFunction(() => window.devicePixelRatio > 1.4)
