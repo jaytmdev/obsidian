@@ -65,8 +65,6 @@ Other filters include `genre:`, `is:notes`, `is:unrated`, `is:update`, `is:missi
 - Keeps a copy of its own data for each of the last seven days it was used, to go back to from Settings.
 - Exports your whole library to one file, and imports it on this or another PC, joined to what is there or in its place.
 - Keeps a log on your PC, and can copy diagnostics without names or codes in them. Nothing is sent anywhere.
-- A console (`F12`, or from Settings) that shows what Obsidian is doing as it happens: scans, games starting and closing, jobs,
-  store tools that fail and updates. Filter it by kind or text, pause it, and copy what is shown, with the same names and codes left out.
 
 ### Customisation
 
