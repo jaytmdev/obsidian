@@ -8,6 +8,17 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- A new look on every page: panels lit in your theme's own colours, larger headings, light from a piece of obsidian behind it all,
+  and rows that are easier to read. All themes have it, and Blackout stays black.
+- A game's page has a large picture with **Play**, a favourite star and a menu for everything else on it. Below are its figures
+  at a glance, and the rest is sorted into **Overview**, **Achievements**, **Mods**, **Saves** and **Manage**.
+- Achievements are cards now, with the ones you have unlocked lit up. Show all of them, or only the unlocked or locked ones.
+- The top of the library shows several games instead of only the last one you played, and says why: to jump back in, never
+  played, recently added, a favourite you haven't opened lately and more. The choice changes every day.
+- Covers have a clear **Play** button when you point at them, and a star that stays on your favourites.
+- The side bar lists the games you played last. Adding, importing and refreshing are at its foot.
+- You can switch on backing up saves before and after playing right where a game's saves are.
+- Scrolling through a large library is smoother.
 - **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
   in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.
 - Quick launch (Ctrl K) finds pages, actions and settings too. Games still come first. Start with **>** to see only the rest.

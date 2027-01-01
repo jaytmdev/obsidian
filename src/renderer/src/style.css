@@ -234,6 +234,7 @@ button:disabled { cursor: default; opacity: 0.55; }
 .side-end .nav { justify-content: center; padding: 6px; background: var(--quiet); }
 .side-end .nav:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .side-end .wide { grid-column: 1 / -1; color: var(--text); }
+@media (max-height: 560px) { .side-end { position: static; } }
 .shelf { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .shelf .nav { padding-right: 34px; }
 /* Seen when pointed at or moved to. It stays in the tab order all the time. */
@@ -245,7 +246,8 @@ button:disabled { cursor: default; opacity: 0.55; }
 @keyframes spin { to { rotate: 1turn; } }
 
 /* Room for the scrollbar is kept, so a page doesn't move sideways when it gets one. */
-main { overflow-y: auto; scrollbar-gutter: stable; position: relative; }
+/* Said to scroll, so that it is moved as a whole over the light behind it and not painted anew with every step. */
+main { overflow-y: auto; scrollbar-gutter: stable; position: relative; will-change: scroll-position; }
 
 /* A new version of Obsidian. It gets a row of its own above the page, as a shop is drawn over the page and would cover anything that floats there. */
 .shell:has(> .update-banner) { grid-template-rows: auto auto 1fr; }
@@ -549,7 +551,7 @@ summary { width: fit-content; border-radius: var(--r-s); }
 summary:hover { color: var(--text); }
 .queue header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 30px; }
 .queue .list { display: grid; }
-.task-row { display: flex; gap: 16px; margin: 0 -22px; padding: 14px 22px; }
+.task-row { display: flex; gap: 16px; margin: 0 calc(-1 * var(--pad)); padding: 14px var(--pad); }
 .task-row:nth-child(odd) { background: var(--tone); }
 .task { display: grid; gap: 8px; }
 progress { width: 100%; height: 6px; appearance: none; border: 0; }
@@ -608,9 +610,9 @@ tbody tr:is(:hover, .pointed) td { background: color-mix(in srgb, var(--accent) 
 /* Its rows reach both edges of the panel. */
 .card.table { padding: 8px 0 6px; }
 td .thumb { width: 28px; height: 40px; }
-:is(.table, .stats-part) :is(th, td):first-child { padding-left: 22px; }
-:is(.table, .stats-part) :is(th, td):last-child { padding-right: 22px; }
-.stats-part > table:not(.unseen) { width: calc(100% + 44px); margin: 0 -22px; }
+:is(.table, .stats-part) :is(th, td):first-child { padding-left: var(--pad); }
+:is(.table, .stats-part) :is(th, td):last-child { padding-right: var(--pad); }
+.stats-part > table:not(.unseen) { width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); }
 /* Names from folders can be long and without a space. */
 td .link { overflow-wrap: anywhere; }
 tr.pointed .link { color: var(--accent); }
@@ -683,7 +685,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .shell[data-big] .side { padding: 0 8px 12px; gap: 10px; }
 .shell[data-big] .side :is(.brand, .nav-label) { display: none; }
 .shell[data-big] .side nav { gap: 6px; }
-.shell[data-big] .side-end { margin-top: auto; }
+.shell[data-big] .side-end { position: static; grid-template-columns: minmax(0, 1fr); margin-inline: 0; padding: 14px 0 0; background: none; }
+.shell[data-big] .nav[aria-current]::before { display: none; }
 .shell[data-big] .nav { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; border-left: 0; border-bottom: 3px solid transparent; font-size: 12px; text-align: center; }
 .shell[data-big] .nav[aria-current] { border-bottom-color: var(--accent); }
 .shell[data-big] .nav span { max-width: 100%; }

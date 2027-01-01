@@ -11,8 +11,8 @@
 .install .steps input { width: 16px; flex: none; }
 
 /* One row for each mod, whose box is drawn as a switch. */
-.mods { display: grid; width: calc(100% + 44px); margin: 0 -22px; padding: 0; list-style: none; }
-.mods li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 22px; }
+.mods { display: grid; width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding: 0; list-style: none; }
+.mods li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px var(--pad); }
 .mods li:nth-child(odd) { background: var(--tone); }
 .mods .check { flex: 1 1 240px; min-width: 0; gap: 16px; overflow-wrap: anywhere; font-weight: 600; cursor: pointer; }
 .mods small { display: block; color: var(--soft); font-weight: 400; }
@@ -98,7 +98,7 @@
 .backup-list small:last-child { margin-left: auto; }
 
 /* Mods draws its own section, and this makes a panel of it. */
-.mods-part > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; padding: 20px 22px; border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 75%, transparent); }
+.mods-part > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; padding: 20px var(--pad); border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 75%, transparent); }
 
 @media (max-width: 1080px) {
   .overview { grid-template-columns: minmax(0, 1fr) 290px; }

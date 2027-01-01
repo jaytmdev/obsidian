@@ -12,7 +12,7 @@
 .setting { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 24px; width: 100%; min-height: 36px; }
 .setting.wide { grid-template-columns: minmax(0, 1fr); }
 /* In a panel a row reaches both edges, and its tone sets it apart from the next. */
-.card > .setting { width: calc(100% + 44px); min-height: 52px; margin: 0 -22px; padding: 8px 22px; }
+.card > .setting { width: calc(100% + 2 * var(--pad)); min-height: 52px; margin: 0 calc(-1 * var(--pad)); padding: 8px var(--pad); }
 .card > .setting:nth-of-type(even) { background: var(--tone); }
 .settings .card:has(> .setting) { gap: 4px; padding-block: 12px; }
 .settings .card:has(> .setting) > :not(.setting) { margin-block: 8px; }
@@ -77,4 +77,3 @@
   .settings-found li[aria-selected='true'] { border-color: Highlight; }
   [data-found] { outline-color: Highlight; }
 }
-@media (max-width: 760px) { .card > .setting { width: calc(100% + 32px); margin: 0 -16px; padding-inline: 16px; } }

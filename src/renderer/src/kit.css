@@ -1,8 +1,11 @@
 /* The parts every page is made of. See kit.tsx for what draws them. */
+/* Under the SIL Open Font License, which is in public/licenses and comes with the app. Cut down to Latin letters. */
 @font-face { font-family: 'Montserrat'; src: url(./fonts/montserrat.woff2) format('woff2'); font-weight: 500 900; font-display: block; }
 
 /* All of it comes from a theme's own colours, so a new theme needs nothing more. Each is also set again for the preview of a theme. */
 :root, [data-theme] {
+  /* From the edge of a panel to what is in it. Its rows reach back over that. */
+  --pad: 22px;
   --turn: 46;
   /* The accent's companion: as light and as strong, a little further round the wheel. */
   --accent-2: oklch(from var(--accent) l c calc(h + var(--turn)));
@@ -26,7 +29,8 @@
 [data-theme='custom'] { --blend: linear-gradient(105deg, var(--accent), color-mix(in oklab, var(--accent) 80%, oklch(from var(--on-accent) calc(1 - l) 0 0))); }
 [data-theme='blackout'] { --hair: var(--line); --panel-solid: #0b0910; }
 
-.atmosphere { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+/* A layer of its own, which is painted once. */
+.atmosphere { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; will-change: transform; }
 .atmosphere svg { display: none; width: 100%; height: min(560px, 78%); mask-image: linear-gradient(to bottom, #000 6%, rgb(0 0 0 / 0.62) 24%, rgb(0 0 0 / 0.3) 41%, rgb(0 0 0 / 0.14) 66%, transparent 96%), linear-gradient(to right, rgb(0 0 0 / 0.3) 46%, #000 74%); mask-composite: intersect; }
 /* Strong where only a page's name is, and weak below, where small text may stand on it. A very light accent is held back. */
 .glow-1 { stop-color: oklch(from var(--accent) min(l, 0.64) c h); }
@@ -51,7 +55,7 @@
 .page-header > div:first-child { display: grid; gap: 6px; min-width: 0; }
 .page-header h1 { font-size: 34px; }
 
-.card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; justify-items: start; padding: 20px 22px; border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 75%, transparent); }
+.card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; justify-items: start; padding: 20px var(--pad); border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 75%, transparent); }
 .card > :is(header, ul, ol, dl, form, table, p, .wide, details, .play-chart, .task) { width: 100%; }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .card-head .hint { margin-top: 3px; }
@@ -148,10 +152,12 @@ main:has(.tabs) { scroll-padding: 64px 0 20px; }
   .tab::after { background: Highlight; }
   .tabs::before { background: Canvas; }
   .ring { display: none; }
+  .trophy-progress progress::-webkit-progress-value { background: Highlight; }
 }
 @media (max-width: 760px) {
   .tabs { margin-inline: 18px; }
-  .card { padding: 16px; }
+  :root { --pad: 16px; }
+  .card { padding-block: 16px; }
   .card.rows { padding-block: 0; }
   .page-header h1 { font-size: 28px; }
   .trophy-sum { gap: 14px; }
