@@ -19,6 +19,7 @@ import {
   type ViewBounds
 } from '../shared/types'
 import { StoreAccounts } from './accounts'
+import { trackAchievements } from './achievements'
 import { Activity } from './activity'
 import { Covers, IMAGE_TYPES } from './covers'
 import {
@@ -346,6 +347,7 @@ async function start(): Promise<void> {
   const sessions = new SessionTracker({
     onChange: () => {
       pushState()
+      achievements.follow(Object.keys(sessions.state()))
       setImmediate(() => { // After onEnd, which may still need the game's files.
         void holdDownloads()
         tasks.wake()
@@ -399,6 +401,14 @@ async function start(): Promise<void> {
   }
   const notifySettled = createNotifier(notifying)
   const tell = createMessenger(notifying)
+  const achievements = trackAchievements({
+    dir: store.dir,
+    game: known,
+    popups: () => settings.achievementPopups !== false,
+    tell,
+    visible: () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized(),
+    send: (change) => send('achievements', change)
+  })
   /** Games whose last update failed. Obsidian doesn't try those again by itself. */
   const failedUpdates = new Set<string>()
   const tasks = new TaskQueue({
@@ -872,6 +882,7 @@ async function start(): Promise<void> {
     return history.read(id)
   })
   handle('clearHistory', () => history.clear())
+  handle('getAchievements', (id: string) => achievements.get(library.get(id)))
   handle('createShortcut', (id: string) => createShortcut(library.get(id)))
   handle('pick', async (kind: 'exe' | 'program' | 'image' | 'folder') => {
     const result = await dialog.showOpenDialog(window!, {

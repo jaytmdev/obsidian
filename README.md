@@ -58,6 +58,21 @@ Other filters include `genre:`, `is:notes`, `is:unrated`, `is:update`, `is:missi
 - Shows download size, space needed and free space before an install starts.
 - Shows the Epic, GOG, Amazon and Steam shops inside the app, kept apart from everything else in Obsidian.
 
+### Achievements
+
+A game's page lists what there is to unlock and what you have, with progress, unlock dates and how rare each one is
+where the store says. Hidden achievements stay secret until they are unlocked. Where they come from:
+
+- **Steam**: the files Steam's own app keeps on this PC (`appcache\stats`), with no sign-in and no API key. So Obsidian
+  knows what Steam knows here: a game has to have been started on this PC once, and what you unlocked elsewhere shows
+  after Steam has fetched it, which it does when the game starts.
+- Not yet the other stores, or games you added yourself.
+
+While a game is open Obsidian looks again whenever Steam's files change, and once more when the game closes. What you
+unlock then shows in Obsidian's window. Steam shows its own popup for Steam games, so Obsidian adds no Windows
+notification. **Tell me when I unlock an achievement** in Settings turns it off. The last list read is kept in
+`achievements\` in the data folder. See `src/main/achievements/`.
+
 ### Your data
 
 - Backs up the saves of any game to a folder you choose, by hand or around every play, and restores any of the last

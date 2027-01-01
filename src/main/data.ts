@@ -453,7 +453,8 @@ const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
   startFullScreen: isFlag,
   library: isLibraryView,
   savedFilters: isSavedFilters,
-  showOneCopy: isFlag
+  showOneCopy: isFlag,
+  achievementPopups: isFlag
 }
 
 export const isSetting = (key: string, value: unknown): boolean =>

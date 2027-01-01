@@ -409,6 +409,11 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome }: SettingsP
           <input type="checkbox" checked={settings.pauseWhilePlaying} onChange={(e) => set({ pauseWhilePlaying: e.target.checked })} />
           {t('settings.pauseWhilePlaying')}
         </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.achievementPopups !== false} aria-describedby="achievement-popups-hint" onChange={(e) => set({ achievementPopups: e.target.checked })} />
+          {t('settings.achievementPopups')}
+        </label>
+        <p id="achievement-popups-hint" className="hint">{t('settings.achievementPopupsHint')}</p>
       </section>
       <section className="card">
         <h2>{t('settings.windows')}</h2>

@@ -1,4 +1,5 @@
 import { ThemeArt } from './ThemeArt'
+import { Achievements } from './Achievements'
 import { Download, EyeOff, ExternalLink, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PLAY_STATUSES, type AppState, type Game, type MetaPatch, type PlayStatus, type Task, type TaskKind } from '../../shared/types'
@@ -216,6 +217,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
         </section>
         <Notes key={game.id} game={game} />
         <GameSessions game={game} state={state} />
+        <Achievements key={game.id} game={game} state={state} />
         <section>
           <h2>{t('game.collections')}</h2>
           <Collections game={game} all={collections} onChange={(c) => patch({ collections: c })} />

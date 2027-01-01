@@ -155,6 +155,8 @@ export function App(): ReactNode {
 
   const notice = useCallback((text: string) => setDone((last) => ({ id: (last?.id ?? 0) + 1, text })), [])
   const clearDone = useCallback(() => setDone(null), [])
+  // An achievement unlocked in an open game is good news, and goes away by itself like the rest of it.
+  useEffect(() => window.obsidian.onAchievements((change) => { if (change.notice) notice(change.notice) }), [notice])
 
   const closeCollection = useCallback(() => setCollection((c) => (c?.step === 'menu' ? null : c)), [])
   const closeSmart = useCallback(() => setSmart((s) => (s?.step === 'menu' ? null : s)), [])
