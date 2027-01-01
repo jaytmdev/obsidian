@@ -5,7 +5,7 @@ import { setLanguage } from '../src/renderer/src/i18n'
 import {
   agoPhrase, checkSpace, copiesOf, filterGames, formatAgo, formatPlaytime, formatSize, formatSmallSize, genresOf, gridWindow, isFiltered, matches, NO_FILTERS,
   dayKey, lastDays, lastMonths, minutesPerDay, neverPlayed, playedIn, playtimeByGenre, playtimeByStore, splitByDay, startOf, topGames,
-  oneOfEach, pickRandom, pruneSelection, seedFilter, selectRange, shopBounds, sortGames, viewToKeep, type Filter
+  canQuickLaunch, quickResults, oneOfEach, pickRandom, pruneSelection, seedFilter, selectRange, shopBounds, sortGames, viewToKeep, type Filter
 } from '../src/renderer/src/view'
 
 const game = (title: string, extra: Partial<Game> = {}): Game => ({
@@ -355,5 +355,24 @@ describe('statistics', () => {
     expect(playtimeByStore(games)).toEqual([{ name: 'steam', minutes: 25 }, { name: 'gog', minutes: 9 }])
     expect(playtimeByGenre(games)).toEqual([{ name: 'RPG', minutes: 14 }, { name: 'Indie', minutes: 5 }])
     expect(neverPlayed(games)).toEqual({ count: 1, total: 4 })
+  })
+})
+
+describe('quick launch', () => {
+  it('ranks exact and prefix matches before truncating a crowded list', () => {
+    const games = Array.from({ length: 10 }, (_, i) => game('Super Racer ' + i, { lastPlayed: i + 1 }))
+    games.push(game('Racer II'), game('Rácer', { installed: false }), game('Racer', { hidden: true }))
+    const results = quickResults(games, ' RACER ', {})
+    expect(results).toHaveLength(8)
+    expect(results.slice(0, 3).map(g => g.title)).toEqual(['Rácer', 'Racer II', 'Super Racer 9'])
+  })
+
+  it('prefers playable copies and routes other states to details', () => {
+    const ready = game('Red Dead Redemption')
+    const others = [{ missing: true as const }, { setupPending: true }, { installed: false }, {}, {}]
+      .map((flags, i) => game(ready.title, { ...flags, id: String(i), lastPlayed: 10 }))
+    const running = { '3': 'starting', '4': 'running' } as const
+    expect(others.every(g => !canQuickLaunch(g, running))).toBe(true)
+    expect(quickResults([...others, ready], 'rdr', running)[0]).toBe(ready)
   })
 })

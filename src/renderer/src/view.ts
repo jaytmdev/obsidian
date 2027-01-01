@@ -2,7 +2,7 @@
 import { dayKey, splitByDay } from '../../shared/days'
 import { DEFAULT_VIEW, FILTER_TEXT_MAX } from '../../shared/library-view'
 import {
-  STORE_NAMES, type Game, type History, type LibraryView, type SavedFilter, type SortId, type StoreId, type ViewBounds
+  STORE_NAMES, type AppState, type Game, type History, type LibraryView, type SavedFilter, type SortId, type StoreId, type ViewBounds
 } from '../../shared/types'
 import { formatNumber, perLanguage, t } from './i18n'
 
@@ -84,13 +84,38 @@ export function genresOf(games: Game[]): string[] {
 /** Matches on words or initials, so "rdr" finds "Red Dead Redemption". */
 export function matches(title: string, query: string): boolean {
   const q = fold(query)
+  return !q || matchesFolded(fold(title), q)
+}
+
+function matchesFolded(t: string, q: string): boolean {
   if (!q) return true
-  const t = fold(title)
   const words = t.split(' ')
   const initials = words.map((w) => w[0]).join('')
   // "spiderman" for "Spider-Man". Only from the start of a word, or short queries would match by chance.
   const runsOn = (w: string): boolean => words.some((_, i) => words.slice(i).join('').startsWith(w))
   return q.split(' ').every((w) => t.includes(w) || runsOn(w)) || initials.startsWith(q.replaceAll(' ', ''))
+}
+
+type Running = AppState['running']
+
+export function canQuickLaunch(g: Game, running: Running): boolean {
+  return g.installed && !running[g.id] && !g.missing && !g.setupPending
+}
+
+export function quickResults(games: Game[], query: string, running: Running): Game[] {
+  const q = fold(query)
+  const ranks = new Map<Game, number>()
+  for (const g of games) {
+    if (g.hidden) continue
+    const title = q && fold(g.title)
+    if (!matchesFolded(title, q)) continue
+    // Keep exact titles ahead of sequels. Within each tier prefer a playable copy.
+    const tier = title === q ? 0 : title.startsWith(q) ? 1 : 2
+    ranks.set(g, tier * 3 + (canQuickLaunch(g, running) ? 0 : g.installed ? 1 : 2))
+  }
+  return sortGames([...ranks.keys()], 'recent')
+    .sort((a, b) => ranks.get(a)! - ranks.get(b)!)
+    .slice(0, 8)
 }
 
 /** The other copies of each game that is owned on more than one store, by the game's id. */
