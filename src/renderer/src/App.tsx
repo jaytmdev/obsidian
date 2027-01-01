@@ -7,6 +7,7 @@ import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/typ
 import { Icon } from './Icon'
 import { AddGame } from './AddGame'
 import { RenameCollection } from './Collections'
+import { ConsolePage } from './Console'
 import { ImportGames } from './ImportGames'
 import { Detail } from './Detail'
 import { CrashScreen } from './ErrorBoundary'
@@ -48,6 +49,8 @@ export function App(): ReactNode {
   const [tasks, setTasks] = useState<Task[]>([])
   const [page, setPage] = useState<Page>('library')
   const [openId, setOpenId] = useState<string | null>(null)
+  /** The console takes the place of the Settings page, which it is opened from. 'left' until another page is chosen. */
+  const [consoleView, setConsoleView] = useState<'closed' | 'open' | 'left'>('closed')
   const [overlay, setOverlay] = useState<'palette' | 'add' | 'import' | 'welcome' | 'help' | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** Each stays until it is dismissed. It may be the only word that saves didn't sync. */
@@ -163,11 +166,13 @@ export function App(): ReactNode {
   const closeCollection = useCallback(() => setCollection((c) => (c?.step === 'menu' ? null : c)), [])
   const closeSmart = useCallback(() => setSmart((s) => (s?.step === 'menu' ? null : s)), [])
 
+  const leaveConsole = useCallback(() => setConsoleView((view) => (view === 'open' ? 'left' : view)), [])
   const back = useCallback(() => {
     if (overlay) setOverlay(null)
     else if (selection) setSelection(null)
-    else setOpenId(null)
-  }, [overlay, selection])
+    else if (openId !== null) setOpenId(null)
+    else leaveConsole()
+  }, [overlay, selection, openId, leaveConsole])
   const run = (action: ShortcutId | PageAction): void => {
     if (!state) return // Nothing below exists yet.
     const reachable = PAGES.find((p) => action === `page-${p}`)
@@ -177,7 +182,11 @@ export function App(): ReactNode {
     else if (action === 'help') setOverlay((o) => (o === 'help' ? null : 'help'))
     else if (action === 'refresh') void (state.scanning || attempt(() => window.obsidian.refresh()))
     else if (action === 'fullscreen') toggleBig()
-    else if (action === 'search') {
+    else if (action === 'console') {
+      const showing = consoleView === 'open' && page === 'settings' && !open
+      go('settings')
+      setConsoleView(showing ? 'left' : 'open')
+    } else if (action === 'search') {
       flushSync(() => go('library')) // The box may be on a page that isn't drawn yet.
       document.querySelector<HTMLInputElement>('.search input')?.select()
     } else if (action === 'play') {
@@ -224,6 +233,7 @@ export function App(): ReactNode {
     returnTo.current = null
     setPage(p)
     setOpenId(null)
+    setConsoleView('closed')
   }
   /** The second half of a double click on a game lands on the page it opened, on whatever is there. */
   const dropDoubleClick = (e: MouseEvent): void => {
@@ -247,6 +257,7 @@ export function App(): ReactNode {
     openedAt.current = performance.now()
     if (!open) returnTo.current = { scrollTop: main.current?.scrollTop ?? 0, gameId: g.id }
     setOpenId(g.id)
+    setConsoleView((view) => (view === 'left' ? 'closed' : view)) // Coming back from the game is not coming back from the console.
   }
   /** Follows the collection that is showing when it changes its name, or is gone. */
   const followShelf = (from: string, to: string): void => {
@@ -357,7 +368,7 @@ export function App(): ReactNode {
           </nav>
         </aside>
 
-        <main ref={main} key={open ? `game-${open.id}` : page} onClickCapture={dropDoubleClick}>
+        <main ref={main} key={open ? `game-${open.id}` : consoleView === 'open' ? 'console' : page} onClickCapture={dropDoubleClick}>
           {open ? (
             <Detail game={open} state={state} task={tasks.find((t) => t.gameId === open.id)} collections={collections} copies={copies} onOpen={openGame} onBack={() => setOpenId(null)} onSettings={() => go('settings')} />
           ) : page === 'library' ? (
@@ -372,8 +383,10 @@ export function App(): ReactNode {
             <StatsPage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
+          ) : consoleView === 'open' ? (
+            <ConsolePage onBack={leaveConsole} />
           ) : (
-            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} />
+            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} fromConsole={consoleView === 'left'} onConsole={() => setConsoleView('open')} />
           )}
         </main>
         {padUsed && <PadHints selecting={selection !== null} />}

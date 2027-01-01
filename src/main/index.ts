@@ -36,6 +36,7 @@ import { isPlayArg, playArg, readPlay } from './launch-args'
 import { freeSpace, Library } from './library'
 import { LibraryImport, saveLibrary } from './library-backup'
 import { redact, startLog, withoutName } from './log'
+import { Journal } from './log-lines'
 import { createMessenger, createNotifier, updatesMessage, type NotifierOptions } from './notify'
 import { clearLeftovers } from './move'
 import { scanFolder } from './scan-folder'
@@ -179,6 +180,7 @@ function createWindow({ theme, uiScale }: Settings, place: WindowPlace | undefin
 async function start(): Promise<void> {
   const log = startLog(app.getPath('userData'))
   log.note(`Obsidian ${app.getVersion()} started on Windows ${release()}.`)
+  const journal = new Journal(log.note)
   const store = await DataStore.open(app.getPath('userData'), {
     theme: 'obsidian',
     coverSize: 168,
@@ -226,7 +228,7 @@ async function start(): Promise<void> {
   const helpers = new Helpers(store.dir, (id) => {
     const custom = settings.helperPaths[id]
     return custom && existsSync(custom) ? custom : (installer.installedPath(id) ?? undefined)
-  })
+  }, journal.tools())
   const shop = new Shop(() => window)
   const accounts = await StoreAccounts.open(store.dir, () => window)
   const library = new Library(store, helpers, accounts, (from, to) => {
@@ -254,6 +256,8 @@ async function start(): Promise<void> {
   }
   const covers = new Covers(store.dir)
   let helperStatus: HelperStatus[] = HELPER_IDS.map((id) => ({ id, path: null, account: null }))
+  // A store tool may name the account in an error, and what the console shows gets copied into reports.
+  log.hide(() => helperStatus.flatMap(({ account }) => (account && account !== 'Signed in' ? [account] : [])))
   let scanning: Promise<void> | null = null
   let markScanned = (): void => {}
   /** Until then no store's games are known. */
@@ -387,6 +391,7 @@ async function start(): Promise<void> {
       send('notice', message)
     }
   }
+  const titleOf = (id: string): string => known(id)?.title ?? 'A game'
   const sessions = new SessionTracker({
     onTick: () => {
       // A window nobody sees has no use for it, and hears within a second of being shown.
@@ -394,6 +399,7 @@ async function start(): Promise<void> {
       if (++ticks % CHECKPOINT_TICKS === 0) checkpoint()
     },
     onChange: () => {
+      journal.sessions(sessions.state(), titleOf)
       pushState()
       setImmediate(() => { // After onEnd, which may still need the game's files.
         void holdDownloads()
@@ -403,11 +409,13 @@ async function start(): Promise<void> {
     installPaths: () =>
       library.games().filter((g) => g.installed && g.store !== 'manual' && g.installPath).map((g) => g.installPath!),
     onLost: (id) => {
+      journal.sessionLost(titleOf(id))
       const game = known(id)
       // It may well be running all the same, so don't put Obsidian in front of it.
       if (game) lostGame(game, { ...hooks, report: (_game, message) => send('notice', message) })
     },
     onEnd: (id, startedAt, endedAt, openedAt) => {
+      journal.sessionEnded(titleOf(id), endedAt - startedAt)
       if (!playtimeKept) {
         const seconds = (endedAt - startedAt) / 1000
         addPlaytime(id, seconds, endedAt)
@@ -458,6 +466,7 @@ async function start(): Promise<void> {
     },
     held: ({ gameId }) => gameId in sessions.state() || tidying.has(gameId) || isBusy(gameId),
     onChange: (list) => {
+      journal.tasks(list)
       send('tasks', list)
       activity.update(list)
     },
@@ -474,14 +483,17 @@ async function start(): Promise<void> {
       if (task.status === 'failed') {
         console.error(`The ${task.kind} job for ${task.title} failed: ${task.error}`)
         background(rescan()) // It may have changed something before it failed.
-      }
+      } else journal.taskDone(task)
       notifySettled(task)
     },
     save: (list) => savedQueue.save(JSON.stringify(list))
   })
   const updater = new Updater({
     available: canUpdate({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, execPath: process.execPath }),
-    onChange: pushState,
+    onChange: (status) => {
+      journal.updateChanged(status)
+      pushState()
+    },
     canInstall: () => !tasks.busy && !tidying.size && !isBusy() && Object.keys(sessions.state()).length === 0
   })
   const tray = new TrayControl({
@@ -607,6 +619,7 @@ async function start(): Promise<void> {
     const before = withUpdate
     withUpdate = new Set(games.map((g) => g.id))
     const fresh = before ? games.filter((g) => !before.has(g.id) && !g.hidden) : []
+    journal.gameUpdates(fresh.map((g) => g.title))
     if (fresh.length) tell(updatesMessage(fresh.map((g) => g.title)))
   }
   /** The stores were asked, but it wasn't known then whether a game was open. */
@@ -626,6 +639,7 @@ async function start(): Promise<void> {
       HELPER_IDS.map(async (id) => [id, await installer.newerVersion(id).catch(() => null)] as const)
     )
     helperUpdates = Object.fromEntries(found.filter(([, version]) => version))
+    journal.toolUpdates(helperUpdates)
     pushState()
   }
 
@@ -654,6 +668,8 @@ async function start(): Promise<void> {
   function refresh(online: boolean): Promise<void> {
     if (scanning) return scanning
     scanning = (async () => {
+      const startedAt = Date.now()
+      journal.scanStarted(online)
       const syncErrors: AppState['scanErrors'] = {}
       await readHelpers()
       const signedIn = online ? helperStatus.filter((s) => s.path && s.account) : []
@@ -679,6 +695,7 @@ async function start(): Promise<void> {
       await library.scan()
       library.errors = { ...syncErrors, ...library.errors }
       logScanErrors(library.errors)
+      journal.scanFinished(library.games(), Date.now() - startedAt)
     })().finally(() => {
       scanning = null
       scannedOnce = true
@@ -1094,6 +1111,7 @@ async function start(): Promise<void> {
     if (error) throw new Error(`Windows couldn't open ${path}: ${error}`)
   }
   handle('openLogs', () => openOwnFolder(log.dir))
+  handle('getLog', () => log.entries())
   handle('openDataFolder', () => openOwnFolder(store.dir))
   handle('copyDiagnostics', async () => {
     const counts = new Map<string, number>()
@@ -1105,7 +1123,7 @@ async function start(): Promise<void> {
       `Tools set up: ${helperStatus.filter((h) => h.path).map((h) => h.id).join(', ') || 'none'}`,
       ...Object.entries(library.errors).map(([id, error]) => `${STORE_NAMES[id as StoreId]}: ${error}`),
       '',
-      ...log.tail(50)
+      ...log.tail(100) // The lines about what Obsidian was doing come between the problems.
     ]
     let text = redact(lines.join('\n'))
     // A store tool may have named the account in an error.
@@ -1215,6 +1233,8 @@ async function start(): Promise<void> {
   if (app.isPackaged) Menu.setApplicationMenu(null)
   if (!hotkey.set(settings.globalShortcut)) keysTaken = settings.globalShortcut
   const win = (window = createWindow(settings, store.data.window, () => shop.close()))
+  // The console's lines, for as long as there is a window to show them in.
+  win.on('closed', log.follow((entries) => send('log', entries)))
   keepPlace(win, store.data.window, (place) => {
     store.data.window = place
     store.save()

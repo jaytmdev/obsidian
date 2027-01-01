@@ -9,7 +9,7 @@ export const PAGES = ['library', 'shops', 'downloads', 'storage', 'stats', 'acco
 export type PageId = (typeof PAGES)[number]
 
 export type ShortcutId =
-  | `page-${PageId}` | 'search' | 'palette' | 'preferences' | 'refresh' | 'play' | 'favorite' | 'fullscreen' | 'help'
+  | `page-${PageId}` | 'search' | 'palette' | 'preferences' | 'refresh' | 'play' | 'favorite' | 'fullscreen' | 'help' | 'console'
 
 export interface Shortcut {
   id: ShortcutId
@@ -17,6 +17,9 @@ export interface Shortcut {
   keys: string[]
   textKey: PlainKey
 }
+
+/** The key browsers open their own console with. Obsidian has no other use for it. */
+export const CONSOLE_KEY = 'F12'
 
 export const SHORTCUTS: Shortcut[] = [
   ...PAGES.map((page, i): Shortcut => ({ id: `page-${page}`, keys: [`Ctrl+${i + 1}`], textKey: `nav.${page}` })),
@@ -27,7 +30,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'play', keys: ['Ctrl+Enter'], textKey: 'keys.play' },
   { id: 'favorite', keys: ['F'], textKey: 'keys.favorite' },
   { id: 'fullscreen', keys: ['F11'], textKey: 'keys.fullscreen' },
-  { id: 'help', keys: ['F1', '?'], textKey: 'keys.help' }
+  { id: 'help', keys: ['F1', '?'], textKey: 'keys.help' },
+  { id: 'console', keys: [CONSOLE_KEY], textKey: 'keys.console' }
 ]
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>

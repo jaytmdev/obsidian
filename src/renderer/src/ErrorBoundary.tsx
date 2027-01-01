@@ -15,13 +15,16 @@ export const crashDetails = (error: unknown): string =>
   error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error)
 
 /** The page has no permission to use the clipboard by itself, but a copy that follows a click is always allowed. */
-function copy(text: string): void {
+export function copy(text: string): void {
+  const from = document.activeElement
   const box = document.createElement('textarea')
   box.value = text
   document.body.append(box)
   box.select()
   document.execCommand('copy')
   box.remove()
+  // Selecting took the focus along, and it would be lost with the box.
+  if (from instanceof HTMLElement) from.focus()
 }
 
 /** Shown in place of everything. It uses as little of the rest as it can, and the window has no frame of its own. */
