@@ -157,7 +157,7 @@ it('lets the banner fade only where nothing of its own is', () => {
 it('draws the picture behind a game for nobody to read, with the theme standing in for a missing one', () => {
   const state = { running: {}, tidying: [], games: [], helpers: [], drives: [], settings: { theme: 'ember', savedFilters: [], saveBackupDir: '' } } as unknown as AppState
   const page = (hero?: string): string => renderToStaticMarkup(createElement(Detail, {
-    game: { id: 'x', store: 'steam', appId: 'x', title: 'X', installed: false, favorite: false, hidden: false, collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, hero },
+    game: { id: 'x', store: 'steam', appId: 'x', title: 'X', installed: false, favorite: false, hidden: false, collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, playtimeSec: 0, hero },
     state, collections: [], copies: new Map(), onOpen: () => {}, onBack: () => {}, onSettings: () => {}
   }))
   const behind = (html: string): string => html.match(/<div class="backdrop"[^>]*>.*?<\/div>/)![0]
