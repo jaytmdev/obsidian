@@ -156,6 +156,13 @@ export const ptBR: Locale = {
   'checkup.say.planUltimate': 'Desempenho máximo.',
   'checkup.say.planSaver': 'Economia de energia, que deixa os jogos lentos. Escolha outro plano para jogar.',
   'checkup.say.planOwn': 'Um plano seu ou do fabricante deste PC.',
+  // The problem report, saved from the console.
+  'report.save': 'Salvar um relatório do problema…',
+  'report.title': 'Salvar um relatório do problema?',
+  'report.body': 'O Obsidian escreve um arquivo de texto com o registro dele, o que falhou e o que o check-up do PC encontrou. Nomes, endereços e códigos de login são retirados, mas os nomes de jogos e pastas ficam. Nada é enviado: abra o arquivo e leia antes de compartilhar.',
+  'report.choose': 'Escolher onde…',
+  'report.saving': 'Escrevendo o relatório…',
+  'report.saved': 'Relatório salvo. Leia antes de compartilhar.',
   'common.optional': 'Opcional',
   'common.notInstalled': 'Não instalado',
   // On a button or cover of a game that is open.

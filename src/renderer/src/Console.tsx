@@ -8,7 +8,7 @@ import {
 import { copy } from './ErrorBoundary'
 import { formatDateTime, t } from './i18n'
 import { Icon } from './Icon'
-import { useAttempt, useNotice } from './ui'
+import { Confirm, useAttempt, useNotice } from './ui'
 
 const LEVEL_TEXTS = { all: 'console.all', warn: 'console.warnings', error: 'console.errors' } as const satisfies Record<LevelChoice, string>
 
@@ -34,6 +34,8 @@ export function ConsolePage({ onBack }: { onBack: () => void }): ReactNode {
   const [log, setLog] = useState(EMPTY_LOG)
   const [filter, setFilter] = useState<ConsoleFilter>({ level: 'all', text: '' })
   const [drawnMax, setDrawnMax] = useState(DRAWN_STEP)
+  /** What a problem report holds is said before it is made. */
+  const [reporting, setReporting] = useState<'asking' | 'saving' | null>(null)
   const lines = useRef<HTMLDivElement>(null)
   /** Whether new lines keep the end in view. Not once the user has scrolled up to read. */
   const following = useRef(true)
@@ -80,6 +82,13 @@ export function ConsolePage({ onBack }: { onBack: () => void }): ReactNode {
     if (page && following.current) page.scrollTop = page.scrollHeight
   }, [drawn])
 
+  const saveReport = async (): Promise<void> => {
+    setReporting('saving')
+    await attempt(async () => {
+      if (await window.obsidian.saveProblemReport()) notice(t('report.saved'))
+    })
+    setReporting(null)
+  }
   const copyShown = (): void => {
     copy(copyText(drawn))
     notice(t('console.copied', { count: drawn.length }))
@@ -121,6 +130,7 @@ export function ConsolePage({ onBack }: { onBack: () => void }): ReactNode {
         <button className="btn" disabled={!log.shown.length && !log.held.length} onClick={() => { setLog(clear); setDrawnMax(DRAWN_STEP) }}>{t('console.clear')}</button>
         <button className="btn" disabled={!drawn.length} onClick={copyShown}>{t('console.copy')}</button>
         <button className="btn" onClick={() => void attempt(() => window.obsidian.openLogs())}>{t('settings.openLogs')}</button>
+        <button className="btn" disabled={reporting === 'saving'} onClick={() => setReporting('asking')}>{t(reporting === 'saving' ? 'report.saving' : 'report.save')}</button>
         <small>{t('console.count', { count: matching.length })}</small>
       </div>
       {older > 0 && (
@@ -134,6 +144,9 @@ export function ConsolePage({ onBack }: { onBack: () => void }): ReactNode {
         {drawn.map((entry) => <Line key={entry.id} entry={entry} />)}
       </div>
       {emptyText && <p className="hint">{emptyText}</p>}
+      {reporting === 'asking' && (
+        <Confirm title={t('report.title')} body={t('report.body')} action={t('report.choose')} safe onConfirm={() => void saveReport()} onClose={() => setReporting((r) => (r === 'asking' ? null : r))} />
+      )}
     </div>
   )
 }

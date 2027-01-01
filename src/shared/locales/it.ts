@@ -156,6 +156,13 @@ export const it: Locale = {
   'checkup.say.planUltimate': 'Prestazioni eccellenti.',
   'checkup.say.planSaver': 'Risparmio di energia, che rallenta i giochi. Scegli un’altra combinazione quando giochi.',
   'checkup.say.planOwn': 'Una combinazione tua o del produttore di questo PC.',
+  // The problem report, saved from the console.
+  'report.save': 'Salva un rapporto sul problema…',
+  'report.title': 'Salvare un rapporto sul problema?',
+  'report.body': 'Obsidian scrive un file di testo con il suo registro, ciò che non è riuscito e ciò che il controllo del PC ha trovato. Nomi, indirizzi e codici di accesso vengono tolti, ma restano i nomi di giochi e cartelle. Non viene inviato nulla: apri il file e leggilo prima di condividerlo.',
+  'report.choose': 'Scegli dove…',
+  'report.saving': 'Scrittura del rapporto…',
+  'report.saved': 'Rapporto salvato. Leggilo prima di condividerlo.',
   'common.optional': 'Facoltativo',
   'common.notInstalled': 'Non installato',
   // On a button or cover of a game that is open.

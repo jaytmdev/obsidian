@@ -161,6 +161,13 @@ export const en = {
   'checkup.say.planUltimate': 'Ultimate performance.',
   'checkup.say.planSaver': 'Power saver, which slows games down. Choose another plan while you play.',
   'checkup.say.planOwn': 'A plan of your own or from the maker of this PC.',
+  // The problem report, saved from the console.
+  'report.save': 'Save a problem report…',
+  'report.title': 'Save a problem report?',
+  'report.body': 'Obsidian writes one text file with its log, what failed, and what the PC check-up found. Names, addresses and sign-in codes are taken out, but the names of games and folders stay. Nothing is sent: open the file and read it before you share it with anyone.',
+  'report.choose': 'Choose where…',
+  'report.saving': 'Writing the report…',
+  'report.saved': 'Report saved. Read it before you share it.',
   'common.optional': 'Optional',
   'common.notInstalled': 'Not installed',
   // On a button or cover of a game that is open.

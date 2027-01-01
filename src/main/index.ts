@@ -1,7 +1,7 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, session, shell } from 'electron'
 import { existsSync, renameSync } from 'node:fs'
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -57,6 +57,7 @@ import { scanFolder } from './scan-folder'
 import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
 import { afterGame, checkStep, finishPlaying, isBusy, lostGame, playGame, whileBusy, type PlayHooks } from './play'
 import { allowReload } from './reload'
+import { problemReport, REPORT_LINES } from './report'
 import {
   backupSaves, checkSaveFolder, detectSavePath, hasBackup, listSaveBackups, measureFolder, moveBackups, overlaps, recoverRestores,
   restoreSaves, usualPlaces, within
@@ -276,8 +277,9 @@ async function start(): Promise<void> {
   }
   const covers = new Covers(store.dir)
   let helperStatus: HelperStatus[] = HELPER_IDS.map((id) => ({ id, path: null, account: null }))
-  // A store tool may name the account in an error, and what the console shows gets copied into reports.
-  log.hide(() => helperStatus.flatMap(({ account }) => (account && account !== 'Signed in' ? [account] : [])))
+  /** A store tool may name the account in an error, and what the console shows gets copied into reports. */
+  const accountNames = (): string[] => helperStatus.flatMap(({ account }) => (account && account !== 'Signed in' ? [account] : []))
+  log.hide(accountNames)
   let scanning: Promise<void> | null = null
   let markScanned = (): void => {}
   /** Until then no store's games are known. */
@@ -1246,22 +1248,33 @@ async function start(): Promise<void> {
   handle('openLogs', () => openOwnFolder(log.dir))
   handle('getLog', () => log.entries())
   handle('openDataFolder', () => openOwnFolder(store.dir))
-  handle('copyDiagnostics', async () => {
+  /** What someone who helps has to know about this copy of Obsidian. */
+  const about = (): string[] => {
     const counts = new Map<string, number>()
     for (const { store: id } of library.games()) counts.set(STORE_NAMES[id], (counts.get(STORE_NAMES[id]) ?? 0) + 1)
-    const lines = [
+    return [
       `Obsidian ${app.getVersion()}, Windows ${release()}, Electron ${process.versions['electron']}`,
       `Language: ${settings.language} (Windows: ${app.getLocale()}), theme: ${settings.theme}`,
       `Games: ${[...counts].map(([name, count]) => `${name} ${count}`).join(', ') || 'none'}`,
       `Tools set up: ${helperStatus.filter((h) => h.path).map((h) => h.id).join(', ') || 'none'}`,
-      ...Object.entries(library.errors).map(([id, error]) => `${STORE_NAMES[id as StoreId]}: ${error}`),
-      '',
-      ...log.tail(100) // The lines about what Obsidian was doing come between the problems.
+      ...Object.entries(library.errors).map(([id, error]) => `${STORE_NAMES[id as StoreId]}: ${error}`)
     ]
-    let text = redact(lines.join('\n'))
-    // A store tool may have named the account in an error.
-    for (const { account } of helperStatus) if (account && account !== 'Signed in') text = withoutName(text, account)
-    await clipboard.writeText(text)
+  }
+  handle('copyDiagnostics', async () => {
+    // The lines about what Obsidian was doing come between the problems.
+    const text = redact([...about(), '', ...log.tail(100)].join('\n'))
+    await clipboard.writeText(accountNames().reduce(withoutName, text))
+  })
+  handle('saveProblemReport', async () => {
+    const { canceled, filePath } = await dialog.showSaveDialog(window!, {
+      defaultPath: join(app.getPath('documents'), `Obsidian problem ${dayKey(Date.now())}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }]
+    })
+    if (canceled || !filePath) return false
+    if (within(filePath, store.dir)) throw new Error("Choose a folder outside Obsidian's own data folder.")
+    const checks = (await Promise.all([checkup.run('obsidian'), checkup.run('windows')])).flat()
+    const text = problemReport({ about: about(), checks, tasks: tasks.list(), log: log.tail(REPORT_LINES), at: Date.now(), names: accountNames() })
+    await writeFile(filePath, text)
+    return true
   })
 
   const needIdle = (): void => {

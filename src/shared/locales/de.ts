@@ -156,6 +156,13 @@ export const de: Locale = {
   'checkup.say.planUltimate': 'Ultimative Leistung.',
   'checkup.say.planSaver': 'Energiesparmodus, der Spiele bremst. Wähle zum Spielen einen anderen Plan.',
   'checkup.say.planOwn': 'Ein eigener Plan oder einer vom Hersteller dieses PCs.',
+  // The problem report, saved from the console.
+  'report.save': 'Problembericht speichern…',
+  'report.title': 'Problembericht speichern?',
+  'report.body': 'Obsidian schreibt eine Textdatei mit seinem Protokoll, allem Fehlgeschlagenen und den Ergebnissen des PC-Checks. Namen, Adressen und Anmeldecodes werden entfernt, Namen von Spielen und Ordnern bleiben. Nichts wird gesendet: Öffne die Datei und lies sie, bevor du sie weitergibst.',
+  'report.choose': 'Ort wählen…',
+  'report.saving': 'Bericht wird geschrieben…',
+  'report.saved': 'Bericht gespeichert. Lies ihn, bevor du ihn weitergibst.',
   'common.optional': 'Optional',
   'common.notInstalled': 'Nicht installiert',
   // On a button or cover of a game that is open.

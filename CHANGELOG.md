@@ -19,6 +19,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 - **PC check-up**, a new page in the sidebar: looks at your stores, tools, games, drives and save backups, and at the graphics
   driver, memory and a few Windows settings. It explains what it finds and offers a button that opens the right page. It
   changes nothing by itself, and what you don't mind can be ignored.
+- **Save a problem report** in the console writes one text file with the log, what failed and what the check-up found, for when
+  you ask someone for help. Names and sign-in codes are taken out. Obsidian sends it nowhere, so read it before you share it.
 - Updating a mod that is turned off leaves it off.
 - **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
   in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.

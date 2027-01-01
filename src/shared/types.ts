@@ -593,6 +593,8 @@ export interface ObsidianApi extends ModsApi {
   openDataFolder(): Promise<void>
   /** Puts a description of this copy of Obsidian and its last log lines on the clipboard, without names. */
   copyDiagnostics(): Promise<void>
+  /** Asks where to, and writes one cleaned text file about this copy of Obsidian. Sends nothing. False when the user thought better of it. */
+  saveProblemReport(): Promise<boolean>
   /** Asks an open game to close, or with `force` ends it. False when it is still open after a few seconds. */
   stopGame(id: string, force: boolean): Promise<boolean>
   /** What was played, or only what is about one game. */

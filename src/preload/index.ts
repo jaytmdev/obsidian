@@ -66,6 +66,7 @@ const api: ObsidianApi = {
   openLogs: call('openLogs'),
   openDataFolder: call('openDataFolder'),
   copyDiagnostics: call('copyDiagnostics'),
+  saveProblemReport: call('saveProblemReport'),
   stopGame: call('stopGame'),
   getHistory: call('getHistory'),
   clearHistory: call('clearHistory'),

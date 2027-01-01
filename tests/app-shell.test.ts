@@ -1608,6 +1608,24 @@ describe('when things go wrong', () => {
     expect(s.opened).toEqual([join(s.dir, 'logs'), s.dir])
   })
 
+  it('saves a problem report where the user says, and tells no names in it', async () => {
+    Object.assign(s, { account: 'SomePlayer', sync: async () => { throw new Error('SomePlayer has no licence') } })
+    await boot()
+    await until(async () => !(await state()).scanning)
+    expect(await call('saveProblemReport')).toBe(false) // The user closed the dialog.
+    s.saveTo = join(s.dir, 'obsidian.json')
+    await expect(call('saveProblemReport')).rejects.toThrow(/outside Obsidian's own data folder/)
+    s.saveTo = join(s.home, 'report.txt')
+    expect(await call('saveProblemReport')).toBe(true)
+    const text = readFileSync(s.saveTo, 'utf8')
+    expect(text).toMatch(/Obsidian 1, Windows [\d.]+/)
+    expect(text).toContain('[problem] scan: scanFailed\n    Epic: [account] has no licence')
+    expect(text).toMatch(/ERROR Epic could not be read/)
+    expect(text).toMatch(/\] gameMode: /)
+    expect(text).not.toMatch(/SomePlayer/)
+    expect(s.links).toEqual([])
+  })
+
   it('loads a crashed page again, but asks when it keeps crashing', async () => {
     await boot()
     const crash = (reason = 'crashed'): void => s.windows[0].webContents.emit('render-process-gone', {}, { reason, exitCode: 1 })
