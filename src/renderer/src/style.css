@@ -611,6 +611,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .palette li { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: var(--r-m); cursor: pointer; }
 .palette li span:not(.thumb) { flex: 1; min-width: 0; }
 .palette li[aria-selected='true'] { background: var(--raised); }
+.palette-mark { flex: none; display: grid; place-items: center; width: 28px; height: 32px; color: var(--accent); }
+.palette-hint { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; max-width: none; }
 .palette .thumb { width: 28px; height: 42px; padding: 0; }
 .steps { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-m); max-height: 40vh; overflow-y: auto; }
 .install h2 { font-size: 22px; }
@@ -653,7 +655,6 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 /* A bar of its own width in place of padding, and not a see-through one on every line: high contrast would paint those too. */
 .console-line:is([data-level='warn'], [data-level='error']) { padding-left: 8px; border-left: 3px solid var(--level); }
 .console-line:is([data-level='warn'], [data-level='error']) b { color: var(--level); }
-.global-keys { display: grid; gap: 8px; justify-items: start; }
 .pad-hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; padding: 7px 16px; border-top: 1px solid var(--line); background: var(--side); color: var(--soft); font-size: 13px; }
 .pad-hints kbd { color: var(--text); }
 .shell:has(.pad-hints) .toasts { bottom: 64px; }
@@ -798,7 +799,6 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .theme-name svg { margin-left: auto; color: var(--accent); stroke-width: 3; width: 16px; }
 .welcome .themes { gap: 8px; }
 .welcome .theme-art { height: 53px; aspect-ratio: auto; }
-.accents { display: grid; width: 100%; gap: 10px; margin-top: 4px; padding: 16px 0; border-block: 1px solid var(--line); }
 .swatch { background: transparent; border-radius: 50%; border: 2px solid transparent; padding: 3px; transition: border-color var(--t-fast) var(--ease), scale var(--t-fast) var(--ease), filter var(--t-fast) var(--ease); }
 .swatch span { background: var(--accent); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: light-dark(white, #10121a); }
 .swatch svg { stroke-width: 3; width: 16px; }

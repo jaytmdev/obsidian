@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { t } from './i18n'
+import { controlId, SettingRow } from './SettingRow'
 import { whenStill } from './still'
 
 export function CoverSize({ size, onChange }: { size: number; onChange: (size: number) => void }): ReactNode {
@@ -13,13 +13,12 @@ export function CoverSize({ size, onChange }: { size: number; onChange: (size: n
   const [still] = useState(() => whenStill((value: number) => latest.current(value)))
   useEffect(() => still.flush, [still]) // Also when the page is left right after a change.
   return (
-    <label className="field">
-      {t('settings.coverSize')}
+    <SettingRow id="coverSize" labels>
       <input
-        type="range" min={120} max={260} step={4} value={shown}
+        id={controlId('coverSize')} type="range" min={120} max={260} step={4} value={shown}
         onChange={(e) => { setShown(Number(e.target.value)); still.set(Number(e.target.value)) }}
         onPointerUp={still.flush} onBlur={still.flush}
       />
-    </label>
+    </SettingRow>
   )
 }

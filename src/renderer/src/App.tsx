@@ -20,8 +20,11 @@ import { Menu, menuSpot } from './Menu'
 import { openMenu, topDialog, useDirectionalInput, type PageAction } from './nav'
 import { PadHints } from './PadHints'
 import { WhatsNew } from './ReleaseNotes'
-import { AccountsPage, DownloadsPage, SettingsPage, StoragePage } from './pages'
+import { AccountsPage, DownloadsPage, StoragePage } from './pages'
 import { Palette } from './Palette'
+import type { Command } from './commands'
+import type { SettingId } from './settings-list'
+import { SettingsPage } from './SettingsPage'
 import { ShopPage } from './Shop'
 import { isTyping, matchShortcut, mayRun, PAGES, type Covering, type PageId, type ShortcutId } from './shortcuts'
 import { StatsPage } from './StatsPage'
@@ -54,6 +57,8 @@ export function App(): ReactNode {
   const [openId, setOpenId] = useState<string | null>(null)
   /** The console takes the place of the Settings page, which it is opened from. 'left' until another page is chosen. */
   const [consoleView, setConsoleView] = useState<'closed' | 'open' | 'left'>('closed')
+  /** A setting chosen in quick launch, until Settings has shown it. */
+  const [goal, setGoal] = useState<SettingId | null>(null)
   const [overlay, setOverlay] = useState<'palette' | 'add' | 'import' | 'welcome' | 'help' | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** Each stays until it is dismissed. It may be the only word that saves didn't sync. */
@@ -176,6 +181,7 @@ export function App(): ReactNode {
   }, [])
 
   const notice = useCallback((text: string) => setDone((last) => ({ id: (last?.id ?? 0) + 1, text })), [])
+  const clearGoal = useCallback(() => setGoal(null), [])
   const clearDone = useCallback(() => setDone(null), [])
   // An achievement unlocked in an open game is good news, and goes away by itself like the rest of it.
   useEffect(() => window.obsidian.onAchievements((change) => { if (change.notice) notice(change.notice) }), [notice])
@@ -311,6 +317,34 @@ export function App(): ReactNode {
     lastSurprise.current = game.id
     openGame(game)
   }
+  /** What was chosen in quick launch besides games. */
+  const runCommand = (command: Command): void => {
+    setOverlay(null)
+    if (command.kind === 'setting') {
+      go('settings')
+      setGoal(command.setting)
+    } else if (command.kind === 'page') {
+      flushSync(() => go(command.page))
+      document.querySelector<HTMLElement>('.side [aria-current]')?.focus() // What had the focus before has gone.
+    } else {
+      switch (command.action) {
+        case 'addGame': return setOverlay('add')
+        case 'importGames': return setOverlay('import')
+        case 'help': return setOverlay('help')
+        case 'random': return surprise(state.games.filter((g) => !g.hidden))
+        case 'refresh': case 'fullscreen': return run(command.action)
+        case 'console':
+          go('settings')
+          return setConsoleView('open')
+        case 'updates':
+          go('settings')
+          setGoal('updates') // Where the answer shows.
+          setLater(null)
+          // One that is on its way or ready needs no looking for, and a copy that can't look says so there.
+          if (['idle', 'current', 'failed'].includes(update.state)) void attempt(() => window.obsidian.checkForUpdate())
+      }
+    }
+  }
   const message = error ?? notices[0] // What was just clicked comes first. The notices wait behind it.
   const update = state.update
   const offered = bannerVersion(update, later)
@@ -419,7 +453,7 @@ export function App(): ReactNode {
           ) : consoleView === 'open' ? (
             <ConsolePage onBack={leaveConsole} />
           ) : (
-            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} fromConsole={consoleView === 'left'} onConsole={() => setConsoleView('open')} onUpdateCheck={() => setLater(null)} onNotes={showNotes} />
+            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} fromConsole={consoleView === 'left'} onConsole={() => setConsoleView('open')} onUpdateCheck={() => setLater(null)} onNotes={showNotes} goal={goal} onGoal={clearGoal} />
           )}
         </main>
         {padUsed && <PadHints selecting={selection !== null} />}
@@ -484,7 +518,7 @@ export function App(): ReactNode {
             onClose={() => setSmart(null)}
           />
         )}
-        {overlay === 'palette' && <Palette state={state} onOpen={openGame} onClose={() => setOverlay(null)} />}
+        {overlay === 'palette' && <Palette state={state} big={big} onOpen={openGame} onCommand={runCommand} onClose={() => setOverlay(null)} />}
         {overlay === 'help' && <KeysDialog onClose={() => setOverlay(null)} />}
         {overlay === 'welcome' && (
           <Welcome
