@@ -7,7 +7,7 @@ import { perLanguage, t } from './i18n'
 import './playing.css'
 import { LivePlaytime, PlayClock } from './Playtime'
 import { useReadings } from './readings'
-import { readingName, readingPart, readingValue, sessionFacts } from './readings-view'
+import { readingName, readingPart, readingValue, sessionFacts, shortValue } from './readings-view'
 import { StopButton, useStopGame } from './StopGame'
 
 const clockTime = perLanguage((tag) => new Intl.DateTimeFormat(tag, { timeStyle: 'short' }))
@@ -29,12 +29,14 @@ interface Props {
   state: AppState
   variant: 'banner' | 'page' | 'sidebar'
   onOpen?: (g: Game) => void
+  /** More buttons for beside Stop, on the banner. */
+  children?: ReactNode
 }
 
 const ON_BANNER: ReadingId[] = ['fps', 'gpu', 'cpu', 'ram']
 const ON_PAGE: ReadingId[] = ['fps', 'low', 'frame', 'gpu', 'vram', 'temperature', 'cpu', 'gameCpu', 'ram']
 
-export function PlayingStatus({ game, state, variant, onOpen }: Props): ReactNode {
+export function PlayingStatus({ game, state, variant, onOpen, children }: Props): ReactNode {
   const stopper = useStopGame(state.running)
   const running = state.running[game.id] === 'running'
   const since = state.opened?.[game.id]
@@ -47,7 +49,7 @@ export function PlayingStatus({ game, state, variant, onOpen }: Props): ReactNod
     return (
       <div className="playing in-side" role="group" aria-label={`${label}: ${game.title}`}>
         <button className="playing-game" title={game.title} onClick={() => onOpen?.(game)}>
-          <small>{dot}{label}<PlayClock id={game.id} before=" · " /></small>
+          <small>{dot}{label}<PlayClock id={game.id} before="· " /></small>
           <span>{game.title}</span>
         </button>
         <button className="playing-stop" aria-disabled={busy} aria-label={t('stop.title', { title: game.title })} title={t('stop.action')} onClick={() => !busy && stopper.ask(game)}>
@@ -71,21 +73,28 @@ export function PlayingStatus({ game, state, variant, onOpen }: Props): ReactNod
             {figure(t('game.playtime'), <LivePlaytime game={game} />)}
           </dl>
         )}
-        <StopButton game={game} stopper={stopper} main />
+        {variant === 'page' && <StopButton game={game} stopper={stopper} main takesFocus />}
       </div>
       {measured && readings && (
         <dl className="playing-readings">
           {ids.map((id) => {
             const part = readingPart(id, readings)
             return (
-              <div key={id}>
+              <div key={id} title={id === 'vram' ? readingValue(id, readings) : undefined}>
                 <dt>{readingName(id)}</dt>
-                <dd>{readingValue(id, readings)}</dd>
+                <dd>{shortValue(id, readings)}</dd>
                 {variant === 'page' && part !== undefined && <i aria-hidden="true"><i style={{ width: `${part}%` }} /></i>}
               </div>
             )
           })}
         </dl>
+      )}
+      {variant === 'banner' && (
+        <div className="row">
+          {/* One that was only just started took the place of the button that did it. */}
+          <StopButton game={game} stopper={stopper} main takesFocus={!running} />
+          {children}
+        </div>
       )}
       {variant === 'page' && measured && blocked && <p className="hint">{t('playing.blocked')}</p>}
       {variant === 'page' && measured && frames === 'refused' && <p className="hint">{t('overlay.refused')}</p>}

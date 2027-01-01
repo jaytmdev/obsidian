@@ -20,6 +20,9 @@ export const en = {
   'reading.cpu': 'CPU',
   'reading.gameCpu': 'CPU, game',
   'reading.ram': 'Game memory',
+  // Where there is only one line for all of them.
+  'reading.vramShort': 'VRAM',
+  'reading.ramShort': 'RAM',
   'reading.ms': '{ms} ms',
   'reading.degrees': '{degrees} °C',
   'reading.of': '{used} of {total}',

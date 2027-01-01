@@ -72,6 +72,17 @@ describe('installing a store tool', () => {
     expect(await installer.newerVersion('nile')).toBeNull()
   })
 
+  it('takes only the version of the frame tool that is written here, and asks nobody for another', async () => {
+    const url = 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe'
+    answers[url] = () => new Response('not the real one')
+    await expect(installer.install('presentmon')).rejects.toThrow(/didn't match its checksum/)
+    expect(asked).toEqual([url])
+    expect(installer.installedPath('presentmon')).toBeNull()
+    expect(readdirSync(join(dir, 'tools', 'presentmon'))).toEqual([])
+    await installer.remove('presentmon')
+    expect(existsSync(join(dir, 'tools', 'presentmon'))).toBe(false)
+  })
+
   it('writes a file that arrives in pieces in order', async () => {
     answers[CDN] = () => new Response(new Blob([NEW]).stream().pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, out) {

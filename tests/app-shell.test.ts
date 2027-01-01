@@ -124,6 +124,7 @@ vi.mock('electron-updater', () => ({
 // Read at each start, as the mock itself is made once for the whole file.
 vi.mock('../CHANGELOG.md?raw', () => ({ get default() { return s.changelog } }))
 vi.mock('../src/main/helper-install', () => ({
+  FRAME_TOOL: { version: '', sha256: '' },
   HelperInstaller: class { installedPath = () => null; newerVersion = async () => null }
 }))
 vi.mock('../src/main/stores/helpers', () => ({
@@ -180,6 +181,7 @@ vi.mock('../src/main/sessions', () => ({
     state = () => this.open
     played = () => Object.fromEntries(Object.entries(this.seconds).filter(([id]) => this.open[id] === 'running'))
     opened = () => Object.fromEntries(Object.entries(this.since).filter(([id]) => this.open[id] === 'running'))
+    pids = () => []
     prepare(g: { id: string }): void { this.open[g.id] = 'starting'; this.events.onChange() }
     begin(g: { id: string }): void { this.open[g.id] = 'running'; this.since[g.id] ??= Date.now(); this.events.onChange() }
     stop = (id: string, force: boolean) => s.stop(id, force)
@@ -1081,6 +1083,24 @@ describe('closing', () => {
     s.sessions.end('a', 0, 40_000)
     expect(existsSync(playing())).toBe(false)
     expect(saved().meta.a.playtimeSec).toBe(40)
+  })
+
+  it('takes the keys of the overlay only while there is one, and never those of something else', async () => {
+    await boot()
+    await call('updateSettings', { globalShortcut: 'Ctrl+F9', overlayShortcut: 'Ctrl+Alt+F10' })
+    expect(Object.keys(s.keys)).toEqual(['Ctrl+F9'])
+    await call('updateSettings', { overlay: true })
+    expect(Object.keys(s.keys)).toEqual(['Ctrl+F9', 'Ctrl+Alt+F10'])
+    await expect(call('updateSettings', { globalShortcut: 'Ctrl+Alt+F10' })).rejects.toThrow(/already uses/)
+    s.keysTaken = ['Alt+F9']
+    await expect(call('updateSettings', { overlayShortcut: 'Alt+F9' })).rejects.toThrow(/already uses Alt\+F9/)
+    expect(Object.keys(s.keys)).toEqual(['Ctrl+F9', 'Ctrl+Alt+F10'])
+    await call('updateSettings', { overlay: false })
+    expect(Object.keys(s.keys)).toEqual(['Ctrl+F9'])
+    // Obsidian itself is in front here, so there is no overlay, and nothing is measured for a page that doesn't ask.
+    await call('launch', 'a')
+    expect(s.windows).toHaveLength(1)
+    expect(await state()).toMatchObject({ opened: { a: expect.any(Number) }, measuring: { frames: 'missing', blocked: false } })
   })
 
   it('tells the page each second how long open games have run, unless nobody can see it', async () => {

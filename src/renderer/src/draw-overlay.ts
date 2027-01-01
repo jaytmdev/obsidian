@@ -4,7 +4,7 @@
  */
 import type { OverlayPicture, ReadingId } from '../../shared/performance'
 import { formatNumber, t } from '../../shared/i18n'
-import { frameGraph, readingName, readingPart, readingValue, UNKNOWN } from './readings-view'
+import { frameGraph, readingName, readingPart, readingValue, shortName, shortValue, UNKNOWN } from './readings-view'
 import { formatClock } from './view'
 
 type Shown = Pick<OverlayPicture, 'size' | 'corner' | 'opacity' | 'readings' | 'title' | 'played' | 'values'>
@@ -64,10 +64,14 @@ function card(picture: Shown): HTMLElement[] {
   return parts
 }
 
+const LINE: ReadingId[] = ['fps', 'low', 'frame', 'gpu', 'temperature', 'vram', 'cpu', 'gameCpu', 'ram']
+
 function line(picture: Shown): HTMLElement[] {
-  return picture.readings.filter((id) => id !== 'graph').map((id) => {
-    const value = readingValue(id, picture.values)
-    return el('span', `ov-item${unknown(value)}`, el('small', '', readingName(id)), el('b', '', value))
+  return LINE.filter((id) => picture.readings.includes(id)).map((id) => {
+    const value = shortValue(id, picture.values)
+    // Milliseconds and degrees say what they are by themselves, as long as they are there.
+    const plain = (id === 'frame' || id === 'temperature') && value !== UNKNOWN
+    return el('span', `ov-item${unknown(value)}`, ...(plain ? [] : [el('small', '', shortName(id))]), el('b', '', value))
   })
 }
 

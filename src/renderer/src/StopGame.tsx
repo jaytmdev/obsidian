@@ -44,11 +44,11 @@ export function useStopGame(running: AppState['running']): Stopper {
   }
 }
 
-/** Stays where it is while the game closes, so that the focus isn't lost. `main` is for where it takes the place of Play. */
-export function StopButton({ game, stopper, main }: { game: Game; stopper: Stopper; main?: boolean }): ReactNode {
+/** Stays where it is while the game closes, so that the focus isn't lost. `main` is for where it takes the place of Play, and with `takesFocus` the focus that was on that too. */
+export function StopButton({ game, stopper, main, takesFocus }: { game: Game; stopper: Stopper; main?: boolean; takesFocus?: boolean }): ReactNode {
   const busy = stopper.stopping === game.id
   return (
-    <button ref={main ? focusWhenLost : undefined} className={main ? 'btn primary' : 'btn'} aria-disabled={busy} onClick={() => !busy && stopper.ask(game)}>
+    <button ref={takesFocus ? focusWhenLost : undefined} className={main ? 'btn primary' : 'btn'} aria-disabled={busy} onClick={() => !busy && stopper.ask(game)}>
       {main && <Square fill="currentColor" />}{busy ? t('stop.stopping') : t('stop.action')}
     </button>
   )

@@ -15,6 +15,8 @@ export const it: Locale = {
   'reading.cpu': 'CPU',
   'reading.gameCpu': 'CPU, gioco',
   'reading.ram': 'Memoria del gioco',
+  'reading.vramShort': 'VRAM',
+  'reading.ramShort': 'RAM',
   'reading.ms': '{ms} ms',
   'reading.degrees': '{degrees} °C',
   'reading.of': '{used} di {total}',

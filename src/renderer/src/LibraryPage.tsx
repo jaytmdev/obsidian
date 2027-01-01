@@ -167,15 +167,17 @@ export function LibraryPage({
           <Art className="resume-art" src={resume.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
           <div className="resume-text">
             <h2>{resume.title}</h2>
-            {state.running[resume.id] ? <PlayingStatus game={resume} state={state} variant="banner" /> : <p>{lastPlayedText(resume)}</p>}
-            <div className="row">
-              {!state.running[resume.id] && (
-                <button className="btn primary" onClick={() => void attempt(() => window.obsidian.launch(resume.id))}>
-                  <Play fill="currentColor" /> {t('library.resume')}
-                </button>
-              )}
-              <button className="btn" onClick={() => onOpen(resume)}>{t('library.details')}</button>
-            </div>
+            {state.running[resume.id] ? (
+              <PlayingStatus game={resume} state={state} variant="banner"><button className="btn" onClick={() => onOpen(resume)}>{t('library.details')}</button></PlayingStatus>
+            ) : (
+              <>
+                <p>{lastPlayedText(resume)}</p>
+                <div className="row">
+                  <button className="btn primary" onClick={() => void attempt(() => window.obsidian.launch(resume.id))}><Play fill="currentColor" /> {t('library.resume')}</button>
+                  <button className="btn" onClick={() => onOpen(resume)}>{t('library.details')}</button>
+                </div>
+              </>
+            )}
           </div>
         </section>
       )}

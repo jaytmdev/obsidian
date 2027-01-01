@@ -13,6 +13,9 @@ const NAMES = {
 
 export const readingName = (id: ReadingId): string => t(NAMES[id])
 
+/** Where there is little room: the two kinds of memory by their usual short names. */
+export const shortName = (id: ReadingId): string => (id === 'vram' ? t('reading.vramShort') : id === 'ram' ? t('reading.ramShort') : readingName(id))
+
 const fps = (n: number | undefined): string => (n === undefined ? UNKNOWN : formatNumber(n))
 const percent = (n: number | undefined): string => (n === undefined ? UNKNOWN : formatPercent(n))
 const ofAll = (used: number | undefined, all: number | undefined): number | undefined => (used === undefined || !all ? undefined : Math.min(100, (used / all) * 100))
@@ -32,6 +35,9 @@ export function readingValue(id: ReadingId, r: Readings): string {
       return r.vramTotal ? t('reading.of', { used: formatSize(r.vramUsed), total: formatSize(r.vramTotal) }) : formatSize(r.vramUsed)
   }
 }
+
+/** The same without what it is a part of. */
+export const shortValue = (id: ReadingId, r: Readings): string => readingValue(id, id === 'vram' ? { ...r, vramTotal: undefined } : r)
 
 /** How full the bar beside it is, for those that are a part of something. */
 export function readingPart(id: ReadingId, r: Readings): number | undefined {

@@ -12,6 +12,12 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
   once reported is remembered, and achievements are part of an exported library. Play history and achievements each keep a
   spare copy for when a file is damaged.
 
+- **Performance overlay**: a small window over your game with the figures you choose, such as processor, graphics card and
+  memory. It is off until you switch it on under **Settings**, and never touches the game. It shows over borderless and
+  windowed games, not over exclusive full screen. For FPS and frame times, Obsidian can download Intel's free PresentMon.
+- A game that is open says so in one place: since when, for how long, how it is running, and **Stop**, in the library, on its
+  page and in the side bar. Last sessions show the average FPS and the memory used, when those were measured.
+
 - **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
   in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.
 - Quick launch (Ctrl K) finds pages, actions and settings too. Games still come first. Start with **>** to see only the rest.

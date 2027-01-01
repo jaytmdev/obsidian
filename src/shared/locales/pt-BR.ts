@@ -15,6 +15,8 @@ export const ptBR: Locale = {
   'reading.cpu': 'CPU',
   'reading.gameCpu': 'CPU, jogo',
   'reading.ram': 'Memória do jogo',
+  'reading.vramShort': 'VRAM',
+  'reading.ramShort': 'RAM',
   'reading.ms': '{ms} ms',
   'reading.degrees': '{degrees} °C',
   'reading.of': '{used} de {total}',
