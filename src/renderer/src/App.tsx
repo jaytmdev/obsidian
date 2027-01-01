@@ -18,12 +18,15 @@ import { LibraryPage, type Place } from './LibraryPage'
 import { Menu, menuSpot } from './Menu'
 import { openMenu, topDialog, useDirectionalInput, type PageAction } from './nav'
 import { PadHints } from './PadHints'
+import { WhatsNew } from './ReleaseNotes'
 import { AccountsPage, DownloadsPage, SettingsPage, StoragePage } from './pages'
 import { Palette } from './Palette'
 import { ShopPage } from './Shop'
 import { isTyping, matchShortcut, mayRun, PAGES, type Covering, type PageId, type ShortcutId } from './shortcuts'
 import { StatsPage } from './StatsPage'
 import { TitleBar } from './TitleBar'
+import { UpdateBanner } from './UpdateBanner'
+import { bannerVersion, restartBlock, versionNews } from './update-notice'
 import { AttemptContext, Confirm, errorText, Notice, NoticeContext, type Attempt } from './ui'
 import { useKeptView } from './kept-view'
 import { copiesOf, knownShelf, NO_FILTERS, pickRandom, seedFilter, type Filter } from './view'
@@ -68,6 +71,10 @@ export function App(): ReactNode {
   /** Full screen, where everything is larger and there is no title bar. */
   const [big, setBig] = useState(false)
   const [padUsed, setPadUsed] = useState(false)
+  /** The version of Obsidian whose banner was put off with "Later". */
+  const [later, setLater] = useState<string | null>(null)
+  /** The release notes that are open. */
+  const [news, setNews] = useState<{ version: string; notes: string } | null>(null)
   const main = useRef<HTMLElement>(null)
   const returnTo = useRef<Place | null>(null)
   /** When a game was last opened, by performance.now(). */
@@ -99,6 +106,10 @@ export function App(): ReactNode {
     window.obsidian.getState().then((first) => {
       show(first)
       if (!first.settings.welcomed) setOverlay('welcome')
+      const told = versionNews(first)
+      if (told === 'show' && first.versionNotes) setNews({ version: first.version, notes: first.versionNotes })
+      // Kept at once, so that the notes come up a single time even if Obsidian closes while they are open.
+      if (told) window.obsidian.updateSettings({ seenVersion: first.version }).catch((err: unknown) => setError(errorText(err)))
     }).catch((err: unknown) => setBroken({ error: err }))
     void window.obsidian.getTasks().then(setTasks)
     const offBig = window.obsidian.onFullScreenChange(setBig)
@@ -280,11 +291,19 @@ export function App(): ReactNode {
     openGame(game)
   }
   const message = error ?? notices[0] // What was just clicked comes first. The notices wait behind it.
+  const update = state.update
+  const offered = bannerVersion(update, later)
+  const showNotes = (of: 'update' | 'version'): void => {
+    if (of === 'version' && state.versionNotes) setNews({ version: state.version, notes: state.versionNotes })
+    if (of === 'update' && update.state === 'ready' && update.notes) setNews({ version: update.version, notes: update.notes })
+  }
   const pending = tasks.filter((t) => t.status === 'queued' || t.status === 'running').length
 
-  const nav = (p: Page, icon: ReactNode, label: string, badge = 0): ReactNode => (
+  /** `dot` says what is waiting on that page, when something is. */
+  const nav = (p: Page, icon: ReactNode, label: string, badge = 0, dot = ''): ReactNode => (
     <button className="nav" aria-current={page === p ? 'page' : undefined} onClick={() => go(p)}>
       {icon}<span>{label}</span>{badge > 0 && <b className="badge">{badge}</b>}
+      {dot && <b className="badge dot" role="img" aria-label={dot} title={dot} />}
     </button>
   )
   const shelf = (id: string, icon: ReactNode, label: string): ReactNode => (
@@ -342,7 +361,7 @@ export function App(): ReactNode {
             {nav('storage', <HardDrive />, t('nav.storage'))}
             {nav('stats', <ChartColumn />, t('nav.stats'))}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
-            {nav('settings', <Icon name="settings" />, t('nav.settings'))}
+            {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
             <div className="nav-sep" />
             <button className="nav" onClick={() => setOverlay('add')}><Icon name="add" /><span>{t('nav.addGame')}</span></button>
             <button className="nav" onClick={() => setOverlay('import')}><Icon name="downloads" /><span>{t('import.title')}</span></button>
@@ -353,13 +372,21 @@ export function App(): ReactNode {
           </nav>
         </aside>
 
+        {offered !== null && (
+          <UpdateBanner
+            version={offered}
+            block={restartBlock(state, tasks)}
+            onNotes={update.state === 'ready' && update.notes ? () => showNotes('update') : undefined}
+            onLater={() => setLater(offered)}
+          />
+        )}
         <main ref={main} key={open ? `game-${open.id}` : page} onClickCapture={dropDoubleClick}>
           {open ? (
             <Detail game={open} state={state} task={tasks.find((t) => t.gameId === open.id)} collections={collections} copies={copies} onOpen={openGame} onBack={() => setOpenId(null)} onSettings={() => go('settings')} />
           ) : page === 'library' ? (
             <LibraryPage state={state} tasks={tasks} filter={filter} setFilter={setFilter} returnTo={returnTo.current} onOpen={openGame} onSearch={() => setOverlay('palette')} onAdd={() => setOverlay('add')} collections={collections} copies={copies} selection={selection} setSelection={setSelection} onAccounts={() => go('accounts')} onImport={() => setOverlay('import')} onSurprise={surprise} onSaveShelf={addShelf} />
           ) : page === 'shops' ? (
-            <ShopPage shop={shop} onShop={setShop} covered={overlay !== null || collection !== null || smart !== null} />
+            <ShopPage shop={shop} onShop={setShop} covered={overlay !== null || collection !== null || smart !== null || news !== null} />
           ) : page === 'downloads' ? (
             <DownloadsPage tasks={tasks} games={state.games} running={state.running} />
           ) : page === 'storage' ? (
@@ -369,7 +396,7 @@ export function App(): ReactNode {
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
           ) : (
-            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} />
+            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} onUpdateCheck={() => setLater(null)} onNotes={showNotes} />
           )}
         </main>
         {padUsed && <PadHints selecting={selection !== null} />}
@@ -444,6 +471,7 @@ export function App(): ReactNode {
             onImport={() => { leaveWelcome(); setOverlay('import') }}
           />
         )}
+        {news && <WhatsNew version={news.version} notes={news.notes} onClose={() => setNews(null)} />}
         {overlay === 'add' && <AddGame onClose={() => setOverlay(null)} onAdded={(id) => { returnTo.current = null; setOverlay(null); setOpenId(id) }} />}
         {overlay === 'import' && <ImportGames onClose={() => setOverlay(null)} onImported={(count) => { setOverlay(null); notice(count ? t('notice.imported', { count }) : t('import.nothingNew')); void window.obsidian.refresh() }} />}
       </div>

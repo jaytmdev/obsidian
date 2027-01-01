@@ -32,7 +32,8 @@ const fake = vi.hoisted(() => {
     protocols: {} as Record<string, Listener>, store: {} as Record<string, unknown>, stop: async (_id: string, _force: boolean): Promise<boolean> => true,
     focused: true, listed: true, notes: [] as any[], refuses: [] as string[],
     moves: [] as [string, string][], saveTo: '',
-    keys: {} as Record<string, () => void>, keysTaken: [] as string[], room: { x: 0, y: 0, width: 1920, height: 1040 }
+    keys: {} as Record<string, () => void>, keysTaken: [] as string[], room: { x: 0, y: 0, width: 1920, height: 1040 },
+    version: '1', changelog: '', links: [] as string[]
   }
   class BrowserWindow extends Emitter {
     destroyed = false
@@ -73,7 +74,7 @@ const fake = vi.hoisted(() => {
     BrowserWindow,
     app: Object.assign(s.app, {
       isPackaged: false, setPath: () => {}, getPath: (name: string) => (name === 'userData' ? s.dir : name === 'home' ? s.home : `${s.home}\\${name}`), setAppUserModelId: () => {},
-      getLocale: () => 'en', getVersion: () => '1', requestSingleInstanceLock: () => true,
+      getLocale: () => 'en', getVersion: () => s.version, requestSingleInstanceLock: () => true,
       whenReady: async () => {}, quit: () => void s.quits++, exit: () => void s.exits++,
       relaunch: (o: unknown) => void s.relaunches.push(o), userAgentFallback: ''
     }),
@@ -95,13 +96,14 @@ const fake = vi.hoisted(() => {
       webRequest: { onHeadersReceived: () => {} }
     }) },
     clipboard: { writeText: async (text: string) => { s.copied = text } },
-    net: { fetch: async (url: string) => url }, shell: { openPath: async (path: string) => { s.opened.push(path); return '' } }, Tray: class {}, powerSaveBlocker: { start: () => 1, stop: () => {} }, Notification: class { static isSupported = () => true; constructor(readonly o: any) {} on(): void {} show(): void { s.notes.push(this.o) } }, Menu: {}, nativeImage: {}, nativeTheme: { on: () => {} }
+    net: { fetch: async (url: string) => url }, shell: { openPath: async (path: string) => { s.opened.push(path); return '' }, openExternal: async (url: string) => void s.links.push(url) }, Tray: class {}, powerSaveBlocker: { start: () => 1, stop: () => {} }, Notification: class { static isSupported = () => true; constructor(readonly o: any) {} on(): void {} show(): void { s.notes.push(this.o) } }, Menu: {}, nativeImage: {}, nativeTheme: { on: () => {} }
   }
   return { s, electron }
 })
 const s = fake.s
 
 vi.mock('electron', () => fake.electron)
+vi.mock('../CHANGELOG.md?raw', () => ({ default: s.changelog }))
 vi.mock('../src/main/helper-install', () => ({
   HelperInstaller: class { installedPath = () => null; newerVersion = async () => null }
 }))
@@ -190,7 +192,7 @@ beforeEach(() => {
     relaunches: [], answer: 0, asked: 0, picks: [], opened: [], folder: '', account: null, sync: async () => {}, scans: 0, prepares: 0,
     job: async () => async () => {}, play: async () => {}, after: async () => {}, protocols: {}, store: {}, stop: async () => true,
     focused: true, listed: true, notes: [], refuses: [], moves: [], saveTo: '',
-    keys: {}, keysTaken: [], room: { x: 0, y: 0, width: 1920, height: 1040 }
+    keys: {}, keysTaken: [], room: { x: 0, y: 0, width: 1920, height: 1040 }, version: '1', changelog: '', links: []
   })
   vi.stubEnv('OBSIDIAN_DATA_DIR', s.dir)
   vi.spyOn(process, 'chdir').mockImplementation(() => {}) // Windows can't delete the current folder.
@@ -422,6 +424,62 @@ describe('the welcome', () => {
   it('takes a damaged file for that of someone who knows Obsidian', async () => {
     writeFileSync(file(), 'damaged')
     expect(await welcomed()).toBe(true)
+  })
+})
+
+describe("what's new in this version", () => {
+  const log = [
+    '# Changelog', '', '## Unreleased', '', '- Not out yet.', '',
+    '## 1.4.0', '', '- A banner. See [the guide](https://example.com/guide) or [this](javascript:alert(1)).', '',
+    '## 1.3.0', '', '- Shelves.', '', '## 1.2.0', '', '- Older.'
+  ].join('\n')
+  beforeEach(() => Object.assign(s, { version: '1.4.0', changelog: log }))
+
+  it('is not for someone who has just installed Obsidian', async () => {
+    await boot()
+    expect((await state()).settings.seenVersion).toBe('1.4.0')
+  })
+
+  it('tells someone who updated about every version they skipped, until the page has shown it', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: { seenVersion: '1.2.0' } }))
+    await boot()
+    expect((await state()).settings.seenVersion).toBe('1.2.0')
+    expect((await state()).versionNotes).toBe(
+      '## 1.4.0\n\n- A banner. See [the guide](https://example.com/guide) or [this](javascript:alert(1)).\n\n## 1.3.0\n\n- Shelves.')
+    await call('updateSettings', { seenVersion: '1.4.0' })
+    expect(saved().settings.seenVersion).toBe('1.4.0')
+    expect((await state()).versionNotes).toMatch(/^## 1\.4\.0/) // Still there to read again until Obsidian closes.
+    await soon()
+    s.handlers = {}
+    await boot(() => s.handlers['getState'])
+    expect((await state()).versionNotes).toMatch(/^- A banner/) // Now that one is the only news.
+  })
+
+  it('takes data from before this was kept for that of someone who updated', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: { theme: 'ember', seenVersion: '<b>' } }))
+    await boot()
+    expect((await state()).settings.seenVersion).toBe('')
+    expect((await state()).versionNotes).toMatch(/^- A banner/)
+    await expect(call('updateSettings', { seenVersion: '<b>' })).rejects.toThrow(/can't use that setting/)
+    await expect(call('updateSettings', { seenVersion: 14 })).rejects.toThrow(/can't use that setting/)
+  })
+
+  it('says nothing about a version the changelog leaves out', async () => {
+    s.version = '1.5.0'
+    writeFileSync(file(), JSON.stringify({ settings: { seenVersion: '1.4.0' } }))
+    await boot()
+    expect(await state()).not.toHaveProperty('versionNotes')
+  })
+
+  it('opens only the https links that its notes hold', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: {} }))
+    await boot()
+    await call('openNotesLink', 'https://example.com/guide')
+    expect(s.links).toEqual(['https://example.com/guide'])
+    for (const other of ['https://example.com/', 'https://example.com/guide?x', 'javascript:alert(1)', 'file:///C:/Windows/notepad.exe', '', null, ['https://example.com/guide']]) {
+      await expect(call('openNotesLink', other)).rejects.toThrow(/isn't in the release notes/)
+    }
+    expect(s.links).toHaveLength(1)
   })
 })
 

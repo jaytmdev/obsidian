@@ -16,6 +16,21 @@ export const fr: Locale = {
   'common.notInstalled': 'Non installé',
   // On a button or cover of a game that is open.
   'common.playing': 'En jeu',
+  // The strip above the page when a new version of Obsidian has been downloaded. {version} is a number such as 1.2.3.
+  'banner.label': 'Mise à jour d’Obsidian',
+  'banner.ready': 'Obsidian {version} est prêt à être installé.',
+  // Why Obsidian can't restart into the new version yet.
+  'banner.waitGame': 'Fermez d’abord votre jeu.',
+  'banner.waitJob': 'Attendez la fin de la tâche en cours ou mettez-la en pause.',
+  // A button that opens what the release says is new.
+  'banner.notes': 'Nouveautés',
+  // A button that hides the strip for now.
+  'banner.later': 'Plus tard',
+  // Read out for the dot at Settings in the side bar.
+  'banner.dot': 'Mise à jour prête',
+  // The title of the notes of one version, and the button in Settings that opens those of the version in use.
+  'banner.notesTitle': 'Nouveautés d’Obsidian {version}',
+  'banner.thisVersion': 'Nouveautés de cette version',
   'common.asking': 'Demande envoyée à {store}…',
   // The shortcut as printed on the keyboard, for example Strg K in German.
   'common.quickLaunchKeys': 'Ctrl K',

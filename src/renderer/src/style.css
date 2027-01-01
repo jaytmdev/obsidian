@@ -220,6 +220,27 @@ button:disabled { cursor: default; opacity: 0.55; }
 
 main { overflow-y: auto; position: relative; }
 
+/* A new version of Obsidian. It gets a row of its own above the page, as a shop is drawn over the page and would cover anything that floats there. */
+.shell:has(> .update-banner) { grid-template-rows: auto auto 1fr; }
+.shell[data-big]:has(> .update-banner) { grid-template-rows: auto 1fr; }
+.shell:has(> .update-banner) > .side { grid-row: span 2; }
+.shell:has(> .update-banner) > main { grid-column: 2; }
+.update-banner { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 28px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); animation: banner-in 0.25s ease-out; }
+.update-banner > svg { width: 20px; height: 20px; color: var(--accent); }
+.update-banner p { min-width: 180px; max-width: none; }
+.update-banner .hint { display: block; }
+@keyframes banner-in { from { opacity: 0; translate: 0 -6px; } }
+.badge.dot { width: 9px; height: 9px; padding: 0; border-radius: 50%; }
+.whats-new { width: min(620px, 92vw); }
+.release-notes { display: grid; gap: 10px; user-select: text; }
+.release-notes h3 { margin-top: 6px; font-size: 16px; }
+.release-notes h4 { margin: 2px 0 0; font: 600 14px var(--display); color: var(--soft); }
+.release-notes :is(ul, ol) { display: grid; gap: 5px; padding-left: 20px; list-style: disc; }
+.release-notes ol { list-style: decimal; }
+.release-notes li { max-width: 68ch; }
+.release-notes code { padding: 1px 5px; border-radius: 4px; background: var(--raised); font-size: 13px; }
+.release-notes .link { overflow-wrap: anywhere; user-select: text; }
+
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); white-space: nowrap; transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease; }
 .btn:hover:not(:disabled) { border-color: var(--soft); transform: translateY(-1px); box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
 .btn[aria-pressed='false'] .icon-art { filter: grayscale(1) opacity(0.75); }

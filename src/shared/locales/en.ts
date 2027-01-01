@@ -18,6 +18,21 @@ export const en = {
   'common.notInstalled': 'Not installed',
   // On a button or cover of a game that is open.
   'common.playing': 'Playing',
+  // The strip above the page when a new version of Obsidian has been downloaded. {version} is a number such as 1.2.3.
+  'banner.label': 'Obsidian update',
+  'banner.ready': 'Obsidian {version} is ready to install.',
+  // Why Obsidian can't restart into the new version yet.
+  'banner.waitGame': 'Close your game first.',
+  'banner.waitJob': 'Wait for the running job to finish, or pause it.',
+  // A button that opens what the release says is new.
+  'banner.notes': "What's new",
+  // A button that hides the strip for now.
+  'banner.later': 'Later',
+  // Read out for the dot at Settings in the side bar.
+  'banner.dot': 'Update ready',
+  // The title of the notes of one version, and the button in Settings that opens those of the version in use.
+  'banner.notesTitle': "What's new in Obsidian {version}",
+  'banner.thisVersion': "What's new in this version",
   'common.asking': 'Asking {store}…',
   // The shortcut as printed on the keyboard, for example Strg K in German.
   'common.quickLaunchKeys': 'Ctrl K',
