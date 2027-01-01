@@ -456,7 +456,7 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 .also { margin: 0 28px 18px; color: var(--soft); }
 .also .btn { color: var(--text); }
 
-.context-menu { position: fixed; z-index: 100; min-width: 180px; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 8px 32px rgb(0 0 0 / 0.4); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); animation: ctx-in var(--t-fast) var(--ease); }
+.context-menu { position: fixed; z-index: 100; min-width: 180px; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 8px 32px rgb(0 0 0 / 0.4); animation: ctx-in var(--t-fast) var(--ease); }
 @keyframes ctx-in { from { opacity: 0; transform: scale(0.95); } }
 .context-menu { max-height: 100vh; overflow-y: auto; }
 .context-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--r-m); background: none; text-align: left; color: var(--text); font-size: 13px; transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
@@ -694,6 +694,14 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 /* The icons are pictures, drawn for a dark or a light ground. Here Windows decides which, not the theme. */
 @media (forced-colors: active) and (prefers-color-scheme: dark) { .icon-art { background-image: var(--dark) !important; filter: none !important; } }
 @media (forced-colors: active) and (prefers-color-scheme: light) { .icon-art, .star-btn .icon-art { background-image: var(--light) !important; filter: none !important; } }
+
+/* A game is open, and Obsidian may be in sight on a second screen. Nothing moves by itself and nothing is blurred,
+   so every frame is the game's. Everything still answers to the pointer and the keys. */
+:root[data-playing] .spin { animation: none; }
+:root[data-playing] progress::-webkit-progress-value, :root[data-playing] progress::-webkit-progress-bar { animation: none; }
+:root[data-playing] :is(.star-btn, .play-btn) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* A little darker instead, to keep the dialog apart from the page. */
+:root[data-playing] dialog::backdrop { background: rgb(5 2 10 / 0.74); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

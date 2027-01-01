@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
+import { applyPlaying, isPlaying } from '../src/renderer/src/appearance'
 import { TaskProgress } from '../src/renderer/src/pages'
 import { THEMES, type Task } from '../src/shared/types'
 
@@ -68,4 +69,37 @@ it('keeps the side bar free of work that shows nothing', () => {
   expect(side).not.toContain('backdrop-filter')
   expect(css.match(/^\.badge \{[^}]*\}/m)![0]).not.toContain('animation')
   expect(css.match(/^main \{[^}]*\}/m)![0]).toContain('scrollbar-gutter: stable')
+})
+
+it('counts a game as open once it runs, not while it starts', () => {
+  expect(isPlaying({})).toBe(false)
+  expect(isPlaying({ a: 'starting' })).toBe(false)
+  expect(isPlaying({ a: 'starting', b: 'running' })).toBe(true)
+})
+
+it('marks the page while a game is open and takes the mark away after', () => {
+  const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement
+  applyPlaying(root, true)
+  expect(root.dataset).toEqual({ playing: 'true' })
+  applyPlaying(root, true)
+  applyPlaying(root, false)
+  expect(root.dataset).toEqual({})
+})
+
+it('stops what moves by itself and what blurs while a game is open, and never the pointer', () => {
+  const rules = [...css.matchAll(/^:root\[data-playing\][^{]*\{[^}]*\}/gm)].map((m) => m[0]).join('\n')
+  for (const part of ['.spin', 'progress::-webkit-progress-value', 'progress::-webkit-progress-bar', 'dialog::backdrop']) expect(rules, part).toContain(part)
+  expect(rules).not.toContain('pointer-events')
+  // Every blur and every endless animation in the sheets has an answer under the mark.
+  for (const text of sheets) {
+    for (const [rule] of text.matchAll(/^[^\n{}]*\{[^}]*(backdrop-filter: blur|animation: [^;]*infinite)[^}]*\}/gm)) {
+      if (rule.startsWith(':root[data-playing]')) continue
+      const selector = rule.split('{')[0]!.trim()
+      const named = selector.split(',').every((one) => {
+        const last = one.trim().split(/\s+/).at(-1)!.replace(/^progress:indeterminate/, 'progress')
+        return rules.includes(last) || rules.includes(last.replace(/^\./, ''))
+      })
+      expect(named, selector).toBe(true)
+    }
+  }
 })

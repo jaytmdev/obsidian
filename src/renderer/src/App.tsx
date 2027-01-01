@@ -1,7 +1,7 @@
 import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { applyAppearance } from './appearance'
+import { applyAppearance, applyPlaying, isPlaying } from './appearance'
 import { DEFAULT_VIEW } from '../../shared/library-view'
 import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/types'
 import { Icon } from './Icon'
@@ -134,6 +134,10 @@ export function App(): ReactNode {
   useLayoutEffect(() => {
     if (state) applyAppearance(document.documentElement, state.settings)
   }, [state?.settings.theme, state?.settings.accent, state?.settings.ambient])
+
+  // By whether, not by which: the state comes anew with every change, and the page is only told when this one does.
+  const playing = !!state && isPlaying(state.running)
+  useLayoutEffect(() => applyPlaying(document.documentElement, playing), [playing])
 
   useEffect(() => {
     if (nextShelf === null) return
