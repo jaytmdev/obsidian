@@ -17,10 +17,11 @@ const APP = '123456789012345678'
 const OTHER = '876543210987654321'
 const READY = { cmd: 'DISPATCH', evt: 'READY', data: { v: 1, config: {}, user: { id: '1', username: 'someone' } }, nonce: null }
 
+/** Only what Discord is told matters here, so other branches may add details of a game without this having to follow. */
 const game = (extra: Partial<Game> = {}): Game => ({
   id: 'x', store: 'gog', appId: 'x', title: 'X-COM', installed: true, favorite: false, hidden: false,
   collections: [], args: '', options: {}, custom: [], firstSeen: 0, lastPlayed: 0, playtimeMin: 0, ...extra
-})
+} as Game)
 const playing = (title: string): PresenceActivity => presenceFor(game({ title }), 1_700_000_000_000, { showPlaytime: false })
 
 /** Works whether or not the clock is a pretend one, as the pipe itself is always real. */
