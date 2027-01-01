@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.4
+
 - Obsidian now tells you above the page when a new version is ready, with what's new in it. Choose
   **Restart to update**, or **Later** to go on with what you were doing.
 - A copy that stays open, or in the tray, looks for a new version every few hours instead of only when it starts.
