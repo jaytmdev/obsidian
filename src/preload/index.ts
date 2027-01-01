@@ -87,7 +87,12 @@ const api: ObsidianApi = {
   modTarget: call('modTarget'),
   installMod: call('installMod'),
   enableMod: call('enableMod'),
-  removeMod: call('removeMod')
+  removeMod: call('removeMod'),
+  thunderstoreGame: call('thunderstoreGame'),
+  thunderstoreSearch: call('thunderstoreSearch'),
+  thunderstorePlan: call('thunderstorePlan'),
+  thunderstoreInstall: call('thunderstoreInstall'),
+  thunderstoreUpdates: call('thunderstoreUpdates')
 }
 
 contextBridge.exposeInMainWorld('obsidian', api)

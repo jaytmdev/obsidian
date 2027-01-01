@@ -1,5 +1,5 @@
 /** How mods are put into words. Nothing here needs a page to be drawn. */
-import type { InstalledMod, ModReport, ModTarget } from '../../shared/mods'
+import type { InstalledMod, ModReport, ModTarget, ThunderstorePackage, ThunderstorePlan } from '../../shared/mods'
 import { t } from './i18n'
 import { formatSmallSize } from './view'
 
@@ -39,4 +39,24 @@ export function targetNotes(target: ModTarget): string[] {
     !!target.strip && t('mods.strip', { folder: shownPath(target.strip) }),
     t('mods.sample', { path: shownPath(target.sample) })
   ].filter((note): note is string => !!note)
+}
+
+export function packageFacts(found: Pick<ThunderstorePackage, 'owner' | 'version' | 'downloads' | 'bytes'>): string {
+  return [
+    t('mods.thunderstore.by', { owner: found.owner }), found.version, t('mods.thunderstore.downloads', { count: found.downloads }),
+    formatSmallSize(found.bytes)
+  ].join(SEPARATOR)
+}
+
+/** What the button beside a package does, or null when there is nothing to do. */
+export function packageAction(found: Pick<ThunderstorePackage, 'version' | 'installed'>): 'install' | 'update' | null {
+  if (found.installed === undefined) return 'install'
+  return found.installed === found.version ? null : 'update'
+}
+
+/** One line for each package a plan brings, with what is left as it is said so. */
+export function planLines(plan: ThunderstorePlan): string[] {
+  return plan.steps.map((step) => [
+    `${step.name} ${step.version}`, step.action === 'keep' ? t('mods.thunderstore.keep') : formatSmallSize(step.bytes)
+  ].join(SEPARATOR))
 }

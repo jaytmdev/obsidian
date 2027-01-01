@@ -1053,7 +1053,9 @@ async function start(): Promise<void> {
       places.home, places.documents, places.roaming, places.local, join(places.home, 'Desktop'), join(places.home, 'Downloads'),
       settings.installDir, process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env['ProgramData']
     ].filter((folder): folder is string => !!folder),
-    own: () => [process.env['SystemRoot'] ?? 'C:\\Windows', store.dir]
+    own: () => [process.env['SystemRoot'] ?? 'C:\\Windows', store.dir],
+    fetch: (...args) => fetch(...args),
+    version: app.getVersion()
   })
 
   const openOwnFolder = async (path: string): Promise<void> => {

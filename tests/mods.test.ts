@@ -358,6 +358,45 @@ describe('files that changed after a mod was installed', () => {
   })
 })
 
+describe('settings that a mod brings', () => {
+  const withSettings = (name: string, text: string): NewMod => ({
+    name, source: 'file', place: (files) => files.map((entry) => ({ entry, path: entry, soft: entry.endsWith('.cfg') }))
+  })
+  const settings = (): string | null => inGame('config/cool.cfg')
+
+  it('give way to the ones that are there, and stay when the user has changed them', async () => {
+    put(join(game, 'config', 'cool.cfg'), 'already here')
+    expect(await mods.install(zip({ 'config/cool.cfg': 'default 1', 'cool.dll': '1' }), withSettings('One', 'default 1'))).toEqual({ backedUp: 0, changed: [], kept: null })
+    expect(settings()).toBe('already here')
+    expect(await list()).toMatchObject([{ changed: 0 }])
+    const id = (await list())[0]!['id'] as string
+    expect(await mods.remove(id)).toEqual({ backedUp: 0, changed: [], kept: null })
+    expect(settings()).toBe('already here')
+    expect(inGame('cool.dll')).toBeNull()
+  })
+
+  it('are written when there are none, replaced by a newer mod while untouched, and taken away with the mod', async () => {
+    await mods.install(zip({ 'config/cool.cfg': 'default 1' }), withSettings('One', ''))
+    expect(settings()).toBe('default 1')
+    await mods.install(zip({ 'config/cool.cfg': 'default 2' }), withSettings('Two', ''))
+    expect(settings()).toBe('default 2')
+    const [one, two] = (await list()).map((m) => m['id'] as string)
+    await mods.remove(one!)
+    expect(settings()).toBe('default 2')
+    await mods.remove(two!)
+    expect(settings()).toBeNull()
+  })
+
+  it('are never replaced once they were changed, and nothing is said about that', async () => {
+    await mods.install(zip({ 'config/cool.cfg': 'default 1' }), withSettings('One', ''))
+    put(join(game, 'config', 'cool.cfg'), 'my own')
+    expect(await mods.install(zip({ 'config/cool.cfg': 'default 2' }), withSettings('Two', ''))).toEqual({ backedUp: 0, changed: [], kept: null })
+    expect(settings()).toBe('my own')
+    for (const m of await list()) expect(await mods.remove(m['id'] as string)).toEqual({ backedUp: 0, changed: [], kept: null })
+    expect(settings()).toBe('my own')
+  })
+})
+
 describe('a step that was cut off', () => {
   it('leaves the mod in the list as unfinished, and doing it again finishes it', async () => {
     const id = await add('HD', { 'Data/textures.pak': 'HD textures', 'Data/sound.pak': 'HD sound', 'Mods/hd.dll': 'x' })

@@ -1,19 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { InstalledMod, ModPreview, ModReport } from '../../shared/mods'
+import type { InstalledMod, ModPreview, ModReport, ThunderstoreGame } from '../../shared/mods'
 import type { Game } from '../../shared/types'
 import { t } from './i18n'
 import { ModInstallDialog } from './ModInstallDialog'
 import { modFacts, needsReading, reportText } from './mods-view'
+import { ThunderstoreDialog } from './ThunderstoreDialog'
 import { Confirm, errorText, useAttempt, useNotice } from './ui'
 
 /** One installed mod: a tick box that turns it on and off, what is known about it, and a way to remove it. */
 export function ModRow(props: {
   mod: InstalledMod
   disabled: boolean
+  /** A newer version its source has. */
+  update?: string
+  onUpdate?: () => void
   onToggle: (enabled: boolean) => void
   onRemove: () => void
 }): ReactNode {
-  const { mod, disabled, onToggle, onRemove } = props
+  const { mod, disabled, update, onUpdate, onToggle, onRemove } = props
   return (
     <li>
       <label className="check">
@@ -27,6 +31,11 @@ export function ModRow(props: {
         </span>
       </label>
       {mod.unfinished && <button className="btn small" disabled={disabled} onClick={() => onToggle(mod.enabled)}>{t('common.tryAgain')}</button>}
+      {update && !mod.unfinished && (
+        <button className="btn small" disabled={disabled} aria-label={`${t('mods.thunderstore.update', { version: update })}: ${mod.name}`} onClick={onUpdate}>
+          {t('mods.thunderstore.update', { version: update })}
+        </button>
+      )}
       <button className="btn small" disabled={disabled} aria-label={t('mods.removeNamed', { name: mod.name })} onClick={onRemove}>{t('mods.remove')}</button>
     </li>
   )
@@ -50,6 +59,9 @@ export function Mods({ game, locked }: Props): ReactNode {
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState<ModPreview | null>(null)
   const [removing, setRemoving] = useState<InstalledMod | null>(null)
+  const [thunderstore, setThunderstore] = useState<ThunderstoreGame | null>(null)
+  const [browsing, setBrowsing] = useState(false)
+  const [updates, setUpdates] = useState<Record<string, string>>({})
 
   useEffect(() => {
     let current = true
@@ -62,8 +74,15 @@ export function Mods({ game, locked }: Props): ReactNode {
       },
       (err) => current && setProblem(errorText(err))
     )
+    // Without a connection there is simply nothing newer to offer.
+    window.obsidian.thunderstoreUpdates(game.id).then((found) => current && setUpdates(found), () => current && setUpdates({}))
     return () => { current = false }
   }, [game.id, game.installPath, round])
+  useEffect(() => {
+    let current = true
+    window.obsidian.thunderstoreGame(game.id).then((found) => current && setThunderstore(found), () => current && setThunderstore(null))
+    return () => { current = false }
+  }, [game.id, game.installPath])
 
   const done = (text: string, report: ModReport): void => {
     const more = reportText(report)
@@ -84,6 +103,11 @@ export function Mods({ game, locked }: Props): ReactNode {
     })
   const toggle = (mod: InstalledMod, enabled: boolean): Promise<void> =>
     work(async () => done(t(enabled ? 'mods.turnedOn' : 'mods.turnedOff', { name: mod.name }), await window.obsidian.enableMod(game.id, mod.id, enabled)))
+  const update = (mod: InstalledMod): Promise<void> =>
+    work(async () => {
+      const { installed, ...report } = await window.obsidian.thunderstoreInstall(game.id, mod.ref ?? '')
+      done(t('mods.installed', { name: installed.join(', ') }), report)
+    })
   const remove = (mod: InstalledMod): Promise<void> =>
     work(async () => done(t('mods.removed', { name: mod.name }), await window.obsidian.removeMod(game.id, mod.id)))
 
@@ -100,6 +124,8 @@ export function Mods({ game, locked }: Props): ReactNode {
               key={mod.id}
               mod={mod}
               disabled={busy || locked}
+              update={updates[mod.id]}
+              onUpdate={() => void update(mod)}
               onToggle={(enabled) => void toggle(mod, enabled)}
               onRemove={() => setRemoving(mod)}
             />
@@ -110,7 +136,11 @@ export function Mods({ game, locked }: Props): ReactNode {
       {locked && !!mods?.length && <p className="hint">{t('mods.locked')}</p>}
       <div className="row wrap">
         <button className="btn" disabled={busy || locked || !!problem} onClick={() => void add()}>{t('mods.addFile')}</button>
+        {thunderstore && !thunderstore.unsupported && (
+          <button className="btn" disabled={busy || !!problem} onClick={() => setBrowsing(true)}>{t('mods.thunderstore.browse')}</button>
+        )}
       </div>
+      {thunderstore?.unsupported && <p className="hint">{t('mods.thunderstore.unsupported', { name: thunderstore.name })}</p>}
       <p className="hint">{t('mods.risk')}</p>
       {adding && (
         <ModInstallDialog
@@ -122,6 +152,18 @@ export function Mods({ game, locked }: Props): ReactNode {
             setRound((n) => n + 1)
           }}
           onClose={() => setAdding(null)}
+        />
+      )}
+      {browsing && thunderstore && (
+        <ThunderstoreDialog
+          game={game}
+          info={thunderstore}
+          locked={locked}
+          onInstalled={(names, report) => {
+            done(t('mods.installed', { name: names.join(', ') }), report)
+            setRound((n) => n + 1)
+          }}
+          onClose={() => setBrowsing(false)}
         />
       )}
       {removing && (

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
-import type { InstalledMod, ModTarget } from '../src/shared/mods'
+import type { InstalledMod, ModTarget, ThunderstorePackage } from '../src/shared/mods'
 import type { AppState, Game, SaveBackup, Task } from '../src/shared/types'
 import { ContextMenu } from '../src/renderer/src/ContextMenu'
 import { Grid, ListHead } from '../src/renderer/src/LibraryPage'
@@ -11,9 +11,10 @@ import { PadHints } from '../src/renderer/src/PadHints'
 import { SelectBar } from '../src/renderer/src/SelectBar'
 import { formatReleased, primaryAction, primaryLocked, savesConflict, uninstallLabel, type PrimaryAction } from '../src/renderer/src/Detail'
 import { changedDetails, dayText, draftOf, readDay } from '../src/renderer/src/EditDetails'
+import { PackageRow } from '../src/renderer/src/ThunderstoreDialog'
 import { TargetList } from '../src/renderer/src/ModInstallDialog'
 import { ModRow } from '../src/renderer/src/Mods'
-import { modFacts, needsReading, reportText, targetLabel, targetNotes } from '../src/renderer/src/mods-view'
+import { modFacts, needsReading, packageAction, packageFacts, planLines, reportText, targetLabel, targetNotes } from '../src/renderer/src/mods-view'
 import { Notes, Rating } from '../src/renderer/src/Notes'
 import { CrashScreen, crashDetails } from '../src/renderer/src/ErrorBoundary'
 import { canPause } from '../src/renderer/src/pages'
@@ -371,4 +372,41 @@ it('describes each place a mod can go', () => {
   expect(list.match(/type="radio"/g)).toHaveLength(2)
   expect(list).toContain('<small class="warn">Replaces 2 of the game&#x27;s files</small>')
   expect(list.indexOf('checked')).toBeGreaterThan(list.indexOf('Replaces 2'))
+})
+
+const found = (extra: Partial<ThunderstorePackage> = {}): ThunderstorePackage => ({
+  id: 'Owner-Cool_Mod', owner: 'Owner', name: 'Cool Mod', version: '2.0.0', description: 'Does <i>cool</i> things', icon: 'https://gcdn.thunderstore.io/i.png',
+  downloads: 1234, bytes: 3 * 1024 ** 2, deprecated: false, ...extra
+})
+
+it('lists a Thunderstore package with what the button beside it does', () => {
+  const row = (p: ThunderstorePackage, disabled = false): string =>
+    renderToStaticMarkup(createElement(PackageRow, { found: p, disabled, onInstall: () => {} }))
+  expect(packageFacts(found())).toBe('by Owner · 2.0.0 · 1,234 downloads · 3 MB')
+  expect(packageAction(found())).toBe('install')
+  expect(packageAction(found({ installed: '1.9.0' }))).toBe('update')
+  expect(packageAction(found({ installed: '2.0.0' }))).toBeNull()
+  const plain = row(found())
+  expect(plain).toContain('<img src="https://gcdn.thunderstore.io/i.png" alt=""')
+  expect(plain).toContain('Does &lt;i&gt;cool&lt;/i&gt; things') // Whatever a package says about itself is text.
+  expect(plain).toContain('aria-label="Install: Cool Mod"')
+  expect(plain).not.toContain('disabled')
+  expect(row(found({ icon: '' }))).toContain('class="package-icon"')
+  expect(row(found({ installed: '1.0.0' }))).toContain('>Update to 2.0.0</button>')
+  expect(row(found({ installed: '2.0.0' }))).toMatch(/disabled=""[^>]*>Installed<\/button>/)
+  expect(row(found({ deprecated: true }))).toContain('<b>Deprecated</b>')
+  expect(row(found(), true)).toContain('disabled=""')
+})
+
+it('says what a Thunderstore install brings, and what is left as it is', () => {
+  expect(planLines({ steps: [
+    { id: 'BepInEx-BepInExPack', name: 'BepInExPack', version: '5.4.2100', bytes: 600 * 1024, action: 'keep' },
+    { id: 'Owner-Cool_Mod', name: 'Cool Mod', version: '2.0.0', bytes: 2048, action: 'install' }
+  ] })).toEqual(['BepInExPack 5.4.2100 · already installed', 'Cool Mod 2.0.0 · 2 kB'])
+})
+
+it('offers an update beside a mod that has one', () => {
+  const row = renderToStaticMarkup(createElement(ModRow, { mod: mod({ source: 'thunderstore', ref: 'Owner-Cool_Mod', version: '2.0.0' }), disabled: false, update: '2.1.0', onUpdate: () => {}, onToggle: () => {}, onRemove: () => {} }))
+  expect(row).toContain('2.0.0 · Thunderstore · 3 files')
+  expect(row).toContain('aria-label="Update to 2.1.0: Cool Mod"')
 })

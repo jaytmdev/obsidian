@@ -1,13 +1,15 @@
 /** What the page and the main process say to each other about mods. */
 
 /** Where a mod came from. */
-export type ModSource = 'file'
+export type ModSource = 'file' | 'thunderstore'
 
 export interface InstalledMod {
   id: string
   name: string
   version?: string
   source: ModSource
+  /** What its source calls it. */
+  ref?: string
   enabled: boolean
   files: number
   bytes: number
@@ -69,7 +71,63 @@ export interface ModList {
   folder: string | null
 }
 
+/** The Thunderstore community of a game. */
+export interface ThunderstoreGame {
+  community: string
+  name: string
+  /**
+   * Set when Obsidian can't install its packages: the game uses a mod loader Obsidian doesn't set up,
+   * has rules Obsidian doesn't know, or its program isn't where Thunderstore expects it.
+   */
+  unsupported?: 'loader' | 'rules' | 'folder'
+}
+
+export interface ThunderstorePackage {
+  /** Owner-Name */
+  id: string
+  owner: string
+  name: string
+  version: string
+  description: string
+  /** An https address, or '' for none. */
+  icon: string
+  downloads: number
+  bytes: number
+  deprecated: boolean
+  /** The version in the game now, if any. */
+  installed?: string
+}
+
+/** How many packages a page of results has. */
+export const THUNDERSTORE_PAGE = 30
+
+export interface ThunderstorePage {
+  total: number
+  packages: ThunderstorePackage[]
+  /** When Thunderstore was asked. */
+  at: number
+}
+
+/** What installing a package would bring: itself last, after what it needs. */
+export interface ThunderstorePlan {
+  steps: { id: string; name: string; version: string; bytes: number; action: 'install' | 'update' | 'keep' }[]
+}
+
+export interface ThunderstoreResult extends ModReport {
+  /** Names of the packages that were installed or updated. */
+  installed: string[]
+}
+
 export interface ModsApi {
+  /** Null when Thunderstore has nothing for this game. */
+  thunderstoreGame(gameId: string): Promise<ThunderstoreGame | null>
+  /** One page of packages, the most downloaded first. `refresh` asks Thunderstore anew. */
+  thunderstoreSearch(gameId: string, query: string, page: number, refresh?: boolean): Promise<ThunderstorePage>
+  thunderstorePlan(gameId: string, packageId: string): Promise<ThunderstorePlan>
+  /** Installs a package with everything it needs, or updates it. */
+  thunderstoreInstall(gameId: string, packageId: string): Promise<ThunderstoreResult>
+  /** Newer versions of installed packages, by the id of the mod. */
+  thunderstoreUpdates(gameId: string): Promise<Record<string, string>>
   listMods(gameId: string): Promise<ModList>
   /** Asks for a .zip file and says what is in it. Null when the user thought better of it. */
   pickMod(gameId: string): Promise<ModPreview | null>

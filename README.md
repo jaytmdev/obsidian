@@ -119,6 +119,12 @@ what they do, and you install them at your own risk.** Obsidian itself only copi
   the files go (the game's own folder when the archive is laid out like the game, or a folder such as `BepInEx\plugins`,
   `Mods` or `Data` that the game already has) and you choose. It can only guess, so check the mod's own instructions.
   Other archive types (`.7z`, `.rar`) have to be unpacked and zipped first.
+- **From Thunderstore**: for a game Thunderstore knows, "Browse Thunderstore" lists its packages. Installing one also
+  installs what it needs, the mod loader included, each in its newest version, and files go where Thunderstore's own
+  rules for the game say. Obsidian installs into the game's folder itself, not into a profile, so this is only offered
+  for games whose loader lives there (BepInEx and MelonLoader). Thunderstore gives a size for each package but no
+  checksum, so that and the archive's own checksums are what is verified. Obsidian asks Thunderstore for its list of
+  games once a day, and for a game's packages when you browse or have some installed.
 - A file of the game that a mod replaces is copied away first, and comes back when the mod is turned off or removed.
   Where two mods have the same file, the one installed later is used, and the other's returns when it goes.
 - A file that something else changed after a mod wrote it, such as settings you edited or a file the game updated, is

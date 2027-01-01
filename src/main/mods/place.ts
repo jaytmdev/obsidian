@@ -8,6 +8,8 @@ export const KNOWN_FOLDERS = ['BepInEx/plugins', 'Mods', 'Data']
 export interface Placed {
   entry: string
   path: string
+  /** Settings and the like, which the game or the user changes: a file that is already there stays. */
+  soft?: boolean
 }
 
 export interface Suggestion {

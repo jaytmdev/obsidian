@@ -8,7 +8,7 @@ import type { ModSource } from '../../shared/mods'
 import { isObject, readWhenFree, replaceFile } from '../data'
 import { entryPath, ModError, pathKey } from './paths'
 
-export const MOD_SOURCES: ModSource[] = ['file']
+export const MOD_SOURCES: ModSource[] = ['file', 'thunderstore']
 
 /** One file a mod wrote. */
 export interface ModFile {
@@ -18,6 +18,8 @@ export interface ModFile {
   entry: string
   size: number
   sha256: string
+  /** Settings and the like. Whatever else is in its place is left there, and that is nothing to report. */
+  soft?: true
 }
 
 export interface ModRecord {
@@ -71,9 +73,9 @@ function safePath(value: unknown): string | null {
 
 function readFile(value: unknown): ModFile | null {
   if (!isObject(value)) return null
-  const { path, entry, size, sha256 } = value
+  const { path, entry, size, sha256, soft } = value
   if (safePath(path) === null || typeof entry !== 'string' || !isSize(size) || typeof sha256 !== 'string' || !HASH.test(sha256)) return null
-  return { path: path as string, entry, size, sha256 }
+  return { path: path as string, entry, size, sha256, ...(soft === true && { soft }) }
 }
 
 function readMod(value: unknown): ModRecord | null {

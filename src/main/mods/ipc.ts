@@ -1,12 +1,17 @@
 /** What the page may ask about mods. Free of Electron, so tests can use it as it is. */
-import { realpath } from 'node:fs/promises'
+import { lstat, realpath, rm } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
-import type { ModChoice, ModsApi } from '../../shared/mods'
+import type {
+  InstalledMod, ModChoice, ModReport, ModsApi, ThunderstoreGame, ThunderstorePackage, ThunderstorePage, ThunderstorePlan, ThunderstoreResult
+} from '../../shared/mods'
 import type { Game } from '../../shared/types'
 import { backupFolder } from '../saves'
 import { checkGameFolder, entryPath, inside, ModError } from './paths'
 import { place } from './place'
 import { GameMods } from './store'
+import { communityFor, isNewer, resolve, route, routeLoader, search, Thunderstore, type Community, type Package } from './thunderstore'
+import type { Fetch } from './download'
+import { Zip } from './zip'
 
 export interface ModsDeps {
   handle<A extends unknown[]>(channel: keyof ModsApi, fn: (...args: A) => unknown): void
@@ -23,6 +28,10 @@ export interface ModsDeps {
   /** Folders that hold more than one game, and those of Windows and Obsidian itself. Asked each time, as settings change. */
   shared(): string[]
   own(): string[]
+  /** Not Electron's, which hides redirects from the host check. */
+  fetch: Fetch
+  /** Obsidian's own version, which mod sites ask to be told. */
+  version: string
 }
 
 export function registerMods(deps: ModsDeps): void {
@@ -88,4 +97,140 @@ export function registerMods(deps: ModsDeps): void {
     }))
   handle('removeMod', (id: string, modId: unknown) =>
     deps.whileFree(id, async (game) => (await modsOf(game)).remove(text(modId, 100))))
+
+  // Thunderstore.
+
+  const thunderstore = new Thunderstore(join(deps.dir, 'mods', 'thunderstore'), deps.fetch, deps.version)
+  void thunderstore.clearDownloads()
+  const communityOf = async (game: Game): Promise<Community | null> => communityFor(await thunderstore.games(), game)
+  /** The community of a game Obsidian can install for, with its program where Thunderstore says it is. */
+  const needCommunity = async (game: Game): Promise<Community> => {
+    const community = await communityOf(game)
+    if (!community) throw new ModError(`Thunderstore has no mods for ${game.title}.`)
+    const why = community.unsupported ?? ((await hasProgram(game, community)) ? undefined : 'folder')
+    if (why) throw new ModError(`Obsidian can't install Thunderstore mods for ${game.title}. Use a mod manager made for it.`)
+    return community
+  }
+  /** Mods go beside the game's program, so that has to be in the folder Obsidian knows. */
+  const hasProgram = async (game: Game, community: Community): Promise<boolean> => {
+    if (!game.installPath) return false
+    if (!community.exeNames.length) return true
+    const found = await Promise.all(community.exeNames.map((exe) => lstat(join(game.installPath!, exe)).then((f) => f.isFile(), () => false)))
+    return found.includes(true)
+  }
+  const installedOf = (mods: InstalledMod[]): Map<string, InstalledMod> =>
+    new Map(mods.flatMap((m) => (m.source === 'thunderstore' && m.ref && m.version ? [[m.ref, m] as const] : [])))
+  /** What installing a package means for each package it needs, given what is in the game. */
+  const steps = (order: Package[], installed: Map<string, InstalledMod>, wanted: string): (ThunderstorePlan['steps'][number] & { found: Package })[] =>
+    order.map((found) => {
+      const have = installed.get(found.id)
+      // Something a package needs is left as it is once it is there. Only what was asked for is brought up to date.
+      const action = !have ? 'install' : found.id === wanted && isNewer(found.version, have.version!) ? 'update' : 'keep'
+      return { id: found.id, name: shown(found.name), version: found.version, bytes: found.bytes, action, found }
+    })
+  const shown = (name: string): string => name.replaceAll('_', ' ')
+
+  handle('thunderstoreGame', async (id: string): Promise<ThunderstoreGame | null> => {
+    const game = deps.game(id)
+    const community = await communityOf(game)
+    if (!community) return null
+    const unsupported = community.unsupported as ThunderstoreGame['unsupported'] ?? ((await hasProgram(game, community)) ? undefined : 'folder')
+    return { community: community.slug, name: community.name, ...(unsupported && { unsupported }) }
+  })
+  handle('thunderstoreSearch', async (id: string, query: unknown, page: unknown, refresh: unknown): Promise<ThunderstorePage> => {
+    const game = deps.game(id)
+    const community = await needCommunity(game)
+    const { at, packages } = await thunderstore.list(community, refresh === true)
+    const installed = installedOf((await (await modsOf(game)).list()).mods)
+    const loaders = (await thunderstore.games()).loaderPacks.map((p) => p.id)
+    const found = search(packages, text(query, 200), typeof page === 'number' && page >= 0 ? page : 0, loaders)
+    return {
+      at, total: found.total,
+      packages: found.packages.map((p): ThunderstorePackage => ({
+        id: p.id, owner: p.owner, name: shown(p.name), version: p.version, description: p.description, icon: p.icon, downloads: p.downloads,
+        bytes: p.bytes, deprecated: p.deprecated, ...(installed.has(p.id) && { installed: installed.get(p.id)!.version! })
+      }))
+    }
+  })
+  handle('thunderstorePlan', async (id: string, packageId: unknown): Promise<ThunderstorePlan> => {
+    const game = deps.game(id)
+    const { packages } = await thunderstore.list(await needCommunity(game))
+    const installed = installedOf((await (await modsOf(game)).list()).mods)
+    return { steps: steps(resolve(packages, text(packageId, 200)), installed, text(packageId, 200)).map(({ found: _, ...step }) => step) }
+  })
+  handle('thunderstoreInstall', async (id: string, packageId: unknown): Promise<ThunderstoreResult> => {
+    const wanted = text(packageId, 200)
+    // Said before anything is downloaded, not after.
+    const community = await deps.whileFree(id, needCommunity)
+    const game = deps.game(id)
+    const { packages } = await thunderstore.list(community)
+    const { loaderPacks } = await thunderstore.games()
+    const todo = steps(resolve(packages, wanted), installedOf((await (await modsOf(game)).list()).mods), wanted).filter((s) => s.action !== 'keep')
+    const files = new Map<string, string>()
+    try {
+      for (const { found } of todo) files.set(found.id, await checked(await thunderstore.fetchPackage(found), found))
+      return await deps.whileFree(id, async (now) => {
+        const mods = await modsOf(now)
+        const result: ThunderstoreResult = { backedUp: 0, changed: [], kept: null, installed: [] }
+        const add = (report: ModReport): void => {
+          result.backedUp += report.backedUp
+          result.changed.push(...report.changed)
+          result.kept ??= report.kept
+        }
+        for (const { found, name } of todo) {
+          const before = installedOf((await mods.list()).mods).get(found.id)
+          const pack = loaderPacks.find((p) => p.id === found.id)
+          try {
+            add(await mods.install(files.get(found.id)!, {
+              name, version: found.version, source: 'thunderstore', ref: found.id,
+              place: (entries) => (pack ? routeLoader(entries, pack) : route(entries, community, found.id))
+            }))
+            // The new one is in place before the old one goes, so a failure leaves the old one.
+            if (before) add(await mods.remove(before.id))
+          } catch (err) {
+            if (!result.installed.length) throw err
+            throw new ModError(`${result.installed.join(', ')} was installed, but ${name} wasn't: ${err instanceof Error ? err.message : String(err)}`)
+          }
+          result.installed.push(name)
+        }
+        return result
+      })
+    } finally {
+      for (const file of files.values()) await rm(file, { force: true }).catch(() => {})
+    }
+  })
+  handle('thunderstoreUpdates', async (id: string): Promise<Record<string, string>> => {
+    const game = deps.game(id)
+    const installed = installedOf((await (await modsOf(game)).list()).mods)
+    // The list is large, so it is only asked for when there is something to compare it with.
+    if (!installed.size) return {}
+    const community = await communityOf(game)
+    if (!community || community.unsupported) return {}
+    const { packages } = await thunderstore.list(community)
+    return Object.fromEntries([...installed].flatMap(([ref, mod]) => {
+      const latest = packages.get(ref)
+      return latest && isNewer(latest.version, mod.version!) ? [[mod.id, latest.version]] : []
+    }))
+  })
+}
+
+/** A package says who it is in its manifest.json. One that says something else isn't the one that was asked for. */
+async function checked(file: string, wanted: Package): Promise<string> {
+  try {
+    const zip = await Zip.open(file)
+    try {
+      const entry = zip.files.find((e) => e.path === 'manifest.json')
+      const said: unknown = entry ? JSON.parse((await zip.read(entry, 256 * 1024)).toString('utf8').replace(/^\ufeff/, '')) : null
+      const { name, version_number: version } = (said && typeof said === 'object' ? said : {}) as Record<string, unknown>
+      if (name !== wanted.name || version !== wanted.version) {
+        throw new ModError(`The file Thunderstore sent isn't ${wanted.id} ${wanted.version}, so Obsidian didn't install it.`)
+      }
+      return file
+    } finally {
+      await zip.close()
+    }
+  } catch (err) {
+    await rm(file, { force: true }).catch(() => {})
+    throw err instanceof SyntaxError ? new ModError(`The file Thunderstore sent isn't ${wanted.id} ${wanted.version}, so Obsidian didn't install it.`) : err
+  }
 }

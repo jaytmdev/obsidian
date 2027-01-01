@@ -101,12 +101,12 @@ export class GameMods {
       let changed = 0
       for (const file of mod.enabled ? mod.files : []) {
         if (ownerOf(manifest, pathKey(file.path))?.mod !== mod) replaced++
-        else if ((await lstat(onDisk(this.root, file.path)).catch(() => null))?.size !== file.size) changed++
+        else if (!file.soft && (await lstat(onDisk(this.root, file.path)).catch(() => null))?.size !== file.size) changed++
       }
       mods.push({
         id: mod.id, name: mod.name, source: mod.source, enabled: mod.enabled, installedAt: mod.installedAt,
         files: mod.files.length, bytes: mod.files.reduce((sum, f) => sum + f.size, 0), unfinished: !!mod.unfinished, replaced,
-        changed: mod.unfinished ? 0 : changed, ...(mod.version && { version: mod.version })
+        changed: mod.unfinished ? 0 : changed, ...(mod.version && { version: mod.version }), ...(mod.ref && { ref: mod.ref })
       })
     }
     return { mods, folder: manifest.folder ?? null }
@@ -189,11 +189,11 @@ export class GameMods {
         const places = new Set<string>()
         const files: ModFile[] = []
         // The whole archive is unpacked once to nowhere, so a damaged one is found before the game is touched.
-        for (const { entry, path } of placed) {
+        for (const { entry, path, soft } of placed) {
           const found = byEntry.get(entry)
           if (!found || entryPath(path) !== path || places.has(pathKey(path))) throw new ModError('Obsidian got the places of that mod wrong, so nothing was installed.')
           places.add(pathKey(path))
-          files.push({ path, entry, ...(await zip.unpack(found, null)) })
+          files.push({ path, entry, ...(await zip.unpack(found, null)), ...(soft && { soft: true as const }) })
         }
         await needRoom(this.root, files.reduce((sum, f) => sum + f.size, 0))
         const mod: ModRecord = {
@@ -323,6 +323,7 @@ export class GameMods {
       const under = ownerOf(manifest, key, mod)
       const original = manifest.originals[key]
       if (seen.there && !(await seen.is(under?.file)) && !(await seen.is(original))) {
+        if (file.soft) continue // Settings that are there already are the ones to use.
         if (under || original) await this.keepCopy(full, file.path, report) // Someone changed it since.
         else {
           manifest.originals[key] = await this.putAside(full, file.path)
@@ -349,16 +350,17 @@ export class GameMods {
       const original = originals[key]
       const seen = full === null ? null : await look(full)
       const untouched = !!seen && (await seen.is(file))
+      const changed = (): void => void (file.soft || report.changed.push(file.path))
       if (next) {
         if (untouched && !(await seen!.is(next.file))) await this.write(await zips.open(next.mod.id), next.file, full!)
-        else if (!seen || !(await seen.is(next.file))) report.changed.push(file.path)
+        else if (!seen || !(await seen.is(next.file))) changed()
         continue
       }
       if (original) {
         // Already back when a repair of the game, or an earlier try, has put it there.
         if (!(seen && (await seen.is(original)))) {
           if (!untouched || !(await this.putBack(original, full!))) {
-            report.changed.push(file.path)
+            changed()
             await this.keepOriginal(original, report)
           }
         }
@@ -367,7 +369,7 @@ export class GameMods {
         continue
       }
       if (untouched) await rm(full!)
-      else if (seen?.there || !seen) report.changed.push(file.path)
+      else if (seen?.there || !seen) changed()
     }
     // Only now, so that a step that failed half way leaves the list as it was and can be done again.
     manifest.originals = originals
