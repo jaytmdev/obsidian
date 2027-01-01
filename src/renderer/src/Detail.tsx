@@ -11,6 +11,7 @@ import { Icon } from './Icon'
 import { GameOptions } from './GameOptions'
 import { perLanguage, storeName, t } from './i18n'
 import { InstallDialog } from './InstallDialog'
+import { Mods } from './Mods'
 import { Notes, Rating } from './Notes'
 import { TaskProgress } from './pages'
 import { canBackUp, Saves } from './Saves'
@@ -231,6 +232,9 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
         </section>
         {game.installed && (
           <Saves key={game.id} game={game} state={state} locked={locked || state.tidying.includes(game.id)} onSettings={onSettings} />
+        )}
+        {game.installed && game.installPath && (
+          <Mods key={`mods:${game.id}`} game={game} locked={locked || state.tidying.includes(game.id)} />
         )}
         {game.installed && <section>
           <h2>{t('game.manage')}</h2>

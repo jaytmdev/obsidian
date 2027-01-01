@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
+import type { ModList, ModPreview } from '../src/shared/mods'
 import type { AppState, SaveBackup, SavedFilter, ScanCandidate, Settings, Task } from '../src/shared/types'
+import { makeZip } from './make-zip'
 
 type Fn = (...args: any[]) => any
 
@@ -1689,5 +1691,125 @@ describe('updates of games', () => {
     await call('updateSettings', { notifications: true })
     await call('refresh')
     expect(s.notes.at(-1)).toEqual({ title: '2 games have an update', body: 'A, B' })
+  })
+})
+
+describe('mods', () => {
+  let folder: string
+  let archive: string
+  const inGame = (path: string): string | null => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null)
+  /** Boots with game a in a folder of its own, and a mod's file picked for it. */
+  const ready = async (): Promise<ModPreview> => {
+    s.store = { a: { installPath: folder }, b: { installed: false, installPath: undefined } }
+    await boot()
+    s.picks = [archive]
+    return call('pickMod', 'a')
+  }
+  const choice = { name: 'Cool', folder: '', strip: '' }
+  beforeEach(() => {
+    folder = join(s.home, 'Games', 'A')
+    mkdirSync(join(folder, 'Data'), { recursive: true })
+    writeFileSync(join(folder, 'Data', 'textures.pak'), 'original')
+    archive = join(s.home, 'Cool Mod.zip')
+    writeFileSync(archive, makeZip([{ name: 'Data/textures.pak', data: 'better' }, { name: 'Data/cool.dll', data: 'code' }]))
+  })
+
+  it('installs a mod from a file the user picked, turns it off and on, and removes it', async () => {
+    const preview = await ready()
+    expect(preview).toMatchObject({ file: archive, name: 'Cool Mod', files: 2 })
+    expect(preview.targets[0]).toMatchObject({ folder: '', why: 'layout', replaces: 1 })
+    expect(await call('installMod', 'a', archive, choice)).toEqual({ backedUp: 1, changed: [], kept: null })
+    expect(inGame('Data/textures.pak')).toBe('better')
+    const { mods } = (await call('listMods', 'a')) as ModList
+    expect(mods).toMatchObject([{ name: 'Cool', enabled: true, files: 2 }])
+    expect(readdirSync(join(s.dir, 'mods'))).toHaveLength(1) // Kept in Obsidian's own folder, not in the game's.
+    await call('enableMod', 'a', mods[0]!.id, false)
+    expect(inGame('Data/textures.pak')).toBe('original')
+    expect(inGame('Data/cool.dll')).toBeNull()
+    await call('enableMod', 'a', mods[0]!.id, true)
+    expect(inGame('Data/cool.dll')).toBe('code')
+    await call('removeMod', 'a', mods[0]!.id)
+    expect(readdirSync(join(folder, 'Data'))).toEqual(['textures.pak'])
+    expect(inGame('Data/textures.pak')).toBe('original')
+    expect(((await call('listMods', 'a')) as ModList).mods).toEqual([])
+  })
+
+  it('only takes a file the user picked, and details that make sense', async () => {
+    await ready()
+    const other = join(s.home, 'other.zip')
+    writeFileSync(other, readFileSync(archive))
+    await expect(call('installMod', 'a', other, choice)).rejects.toThrow(/Add mod from file/)
+    await expect(call('installMod', 'a', archive, { ...choice, folder: '..' })).rejects.toThrow(/folder inside the game/)
+    await expect(call('installMod', 'a', archive, { ...choice, folder: 'C:\\Windows' })).rejects.toThrow(/folder inside the game/)
+    await expect(call('installMod', 'a', archive, { ...choice, strip: '../x' })).rejects.toThrow(/folder inside the game/)
+    await expect(call('installMod', 'a', archive, { ...choice, name: 5 })).rejects.toThrow(/aren't valid/)
+    await expect(call('installMod', 'a', archive, null)).rejects.toThrow(/aren't valid/)
+    await expect(call('enableMod', 'a', 'nothing', true)).rejects.toThrow(/no longer in the list/)
+    await expect(call('enableMod', 'a', 'nothing', 'yes')).rejects.toThrow(/on or off/)
+    await expect(call('installMod', 'nothing', archive, choice)).rejects.toThrow()
+    expect(inGame('Data/textures.pak')).toBe('original')
+    s.picks = [join(s.home, 'mod.7z')]
+    await expect(call('pickMod', 'a')).rejects.toThrow(/\.zip files/)
+    s.picks = []
+    expect(await call('pickMod', 'a')).toBeNull()
+  })
+
+  it('takes another folder only when the user picked it and it is inside the game', async () => {
+    await ready()
+    const inside = join(folder, 'Plugins', 'Mine')
+    mkdirSync(inside, { recursive: true })
+    await expect(call('modTarget', 'a', archive, inside)).rejects.toThrow(/button next to it/)
+    s.picks = [inside]
+    await call('pick', 'folder')
+    expect(await call('modTarget', 'a', archive, inside)).toMatchObject({ folder: 'Plugins/Mine', why: 'chosen', sample: 'Plugins/Mine/Data/textures.pak' })
+    s.picks = [folder]
+    await call('pick', 'folder')
+    expect(await call('modTarget', 'a', archive, folder)).toMatchObject({ folder: '', replaces: 1 })
+    s.picks = [s.home]
+    await call('pick', 'folder')
+    await expect(call('modTarget', 'a', archive, s.home)).rejects.toThrow(/Choose a folder inside/)
+  })
+
+  it('has nothing for a game that is not installed, or whose folder holds more than the game', async () => {
+    await ready()
+    await expect(call('listMods', 'b')).rejects.toThrow(/isn't installed/)
+    await expect(call('pickMod', 'b')).rejects.toThrow(/isn't installed/)
+    for (const shared of [s.home, join(s.home, 'Games'), s.dir]) {
+      s.store = { a: { installPath: shared } }
+      await call('refresh')
+      await expect(call('listMods', 'a'), shared).rejects.toThrow(/holds more than this game/)
+      await expect(call('installMod', 'a', archive, choice), shared).rejects.toThrow(/holds more than this game/)
+    }
+    expect(readdirSync(s.home).sort()).toEqual(['Cool Mod.zip', 'Games'])
+  })
+
+  it('leaves the files of a game alone while it is open or being worked on, and the game while they change', async () => {
+    await ready()
+    await call('installMod', 'a', archive, choice)
+    const id = ((await call('listMods', 'a')) as ModList).mods[0]!.id
+    await call('launch', 'a')
+    await expect(call('installMod', 'a', archive, choice)).rejects.toThrow(/Close A first/)
+    await expect(call('enableMod', 'a', id, false)).rejects.toThrow(/Close A first/)
+    await expect(call('removeMod', 'a', id)).rejects.toThrow(/Close A first/)
+    let tidy = (): void => {}
+    s.after = () => new Promise<void>((r) => { tidy = r })
+    s.sessions.end('a', 0, 60_000)
+    expect((await state()).tidying).toEqual(['a'])
+    await expect(call('enableMod', 'a', id, false)).rejects.toThrow(/still working on A/)
+    tidy()
+    await until(async () => !(await state()).tidying.length)
+    let finish = (): void => {}
+    s.job = async () => () => new Promise<void>((r) => { finish = r })
+    await call('enqueue', 'a', 'update')
+    await until(async () => (await job())?.status === 'running')
+    await expect(call('removeMod', 'a', id)).rejects.toThrow(/still working on A/)
+    expect(inGame('Data/textures.pak')).toBe('better')
+    finish()
+    await until(async () => (await job())?.status === 'done')
+    const turningOff = call('enableMod', 'a', id, false)
+    await expect(call('launch', 'a')).rejects.toThrow(/still busy with A/)
+    await turningOff
+    expect(inGame('Data/textures.pak')).toBe('original')
+    await call('launch', 'a') // And free again afterwards.
   })
 })

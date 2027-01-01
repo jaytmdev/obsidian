@@ -40,8 +40,13 @@ export function registerMods(deps: ModsDeps): void {
   /** A folder inside the game or inside an archive: empty, or a path that is safe to join. */
   const folderIn = (value: unknown): string => {
     const folder = text(value, 1024)
-    if (folder !== '' && entryPath(folder) !== folder) throw new ModError('Choose a folder inside the game for the mod.')
-    return folder
+    if (folder === '') return folder
+    try {
+      if (entryPath(folder) === folder) return folder
+    } catch {
+      // Said below, in words that fit a folder.
+    }
+    throw new ModError('Choose a folder inside the game for the mod.')
   }
   const modsOf = async (game: Game): Promise<GameMods> => {
     if (!game.installed || !game.installPath) throw new ModError(`${game.title} isn't installed, so there is nowhere to put mods.`)

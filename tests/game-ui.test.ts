@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
+import type { InstalledMod, ModTarget } from '../src/shared/mods'
 import type { AppState, Game, SaveBackup, Task } from '../src/shared/types'
 import { ContextMenu } from '../src/renderer/src/ContextMenu'
 import { Grid, ListHead } from '../src/renderer/src/LibraryPage'
@@ -10,6 +11,9 @@ import { PadHints } from '../src/renderer/src/PadHints'
 import { SelectBar } from '../src/renderer/src/SelectBar'
 import { formatReleased, primaryAction, primaryLocked, savesConflict, uninstallLabel, type PrimaryAction } from '../src/renderer/src/Detail'
 import { changedDetails, dayText, draftOf, readDay } from '../src/renderer/src/EditDetails'
+import { TargetList } from '../src/renderer/src/ModInstallDialog'
+import { ModRow } from '../src/renderer/src/Mods'
+import { modFacts, needsReading, reportText, targetLabel, targetNotes } from '../src/renderer/src/mods-view'
 import { Notes, Rating } from '../src/renderer/src/Notes'
 import { CrashScreen, crashDetails } from '../src/renderer/src/ErrorBoundary'
 import { canPause } from '../src/renderer/src/pages'
@@ -309,4 +313,62 @@ it('shows a page that works on its own after a crash', () => {
   expect(html).not.toContain('boom')
   expect(crashDetails(new Error('boom'))).toMatch(/Error: boom\n\s+at /)
   expect(crashDetails('odd')).toBe('odd')
+})
+
+const mod = (extra: Partial<InstalledMod> = {}): InstalledMod => ({
+  id: 'm', name: 'Cool Mod', source: 'file', enabled: true, files: 3, bytes: 2048, installedAt: 0, unfinished: false, replaced: 0, changed: 0, ...extra
+})
+const target = (extra: Partial<ModTarget> = {}): ModTarget => ({ folder: '', strip: '', why: 'root', sample: 'Cool.dll', replaces: 0, ...extra })
+
+it('says what is known about a mod, with its version when it has one', () => {
+  expect(modFacts(mod())).toBe('From a file · 3 files · 2 kB')
+  expect(modFacts(mod({ version: '1.2.0', files: 1, bytes: 5 * 1024 ** 2 }))).toBe('1.2.0 · From a file · 1 file · 5 MB')
+})
+
+it('lists a mod with a tick box that is its name, and says what is wrong with it', () => {
+  const row = (m: InstalledMod, disabled = false): string =>
+    renderToStaticMarkup(createElement(ModRow, { mod: m, disabled, onToggle: () => {}, onRemove: () => {} }))
+  const plain = row(mod({ name: '<b>Cool</b>' }))
+  expect(plain).toContain('<input type="checkbox" checked=""/>')
+  expect(plain).toContain('&lt;b&gt;Cool&lt;/b&gt;') // A mod's name is text, whatever it looks like.
+  expect(plain).toContain('aria-label="Remove &lt;b&gt;Cool&lt;/b&gt;"')
+  expect(plain).not.toContain('class="warn"')
+  expect(plain).not.toContain('Try again')
+  expect(row(mod({ enabled: false }))).toContain('<input type="checkbox"/>')
+  expect(row(mod(), true).match(/disabled=""/g)).toHaveLength(2)
+  expect(row(mod({ replaced: 2 }))).toContain('2 files replaced by mods installed later')
+  expect(row(mod({ changed: 1 }))).toContain('<small class="warn">1 file has changed or is missing</small>')
+  const cutOff = row(mod({ unfinished: true }))
+  expect(cutOff).toContain('Obsidian was cut off')
+  expect(cutOff).toContain('Try again')
+})
+
+it('tells what a change did to the files of the game, and keeps quiet when it did nothing', () => {
+  expect(reportText({ backedUp: 0, changed: [], kept: null })).toBe('')
+  expect(needsReading({ backedUp: 3, changed: [], kept: null })).toBe(false)
+  expect(reportText({ backedUp: 1, changed: [], kept: null })).toMatch(/^It replaces 1 of the game's files\. Obsidian keeps the original/)
+  const left = { backedUp: 0, changed: ['Data/a.pak', 'Mods/b.cfg', 'c.txt', 'd.txt'], kept: 'C:\\Users\\me\\kept' }
+  expect(reportText(left)).toBe(
+    '4 files were changed by something else, so Obsidian left them as they are: Data\\a.pak, Mods\\b.cfg, c.txt… ' +
+    'Copies of what would otherwise have been lost are in C:\\Users\\me\\kept.'
+  )
+  expect(needsReading(left)).toBe(true)
+  expect(needsReading({ backedUp: 0, changed: ['a'], kept: null })).toBe(true)
+})
+
+it('describes each place a mod can go', () => {
+  expect(targetLabel(target())).toBe("The game's folder itself")
+  expect(targetLabel(target({ folder: 'BepInEx/plugins' }))).toBe('BepInEx\\plugins')
+  expect(targetNotes(target())).toEqual(['For example: Cool.dll'])
+  expect(targetNotes(target({ why: 'layout', strip: 'Cool-1.0', sample: 'BepInEx/plugins/Cool.dll' }))).toEqual([
+    'The archive is laid out like the game.', 'Without the folder Cool-1.0 that wraps the archive.', 'For example: BepInEx\\plugins\\Cool.dll'
+  ])
+  expect(targetNotes(target({ why: 'known', folder: 'Mods', sample: 'Mods/Cool.dll' }))[0]).toBe('The game already has this folder.')
+  const list = renderToStaticMarkup(createElement(TargetList, {
+    targets: [target({ replaces: 2 }), target({ folder: 'Mods', why: 'chosen', sample: 'Mods/Cool.dll' })], chosen: 1, onChoose: () => {}
+  }))
+  expect(list).toContain('role="radiogroup"')
+  expect(list.match(/type="radio"/g)).toHaveLength(2)
+  expect(list).toContain('<small class="warn">Replaces 2 of the game&#x27;s files</small>')
+  expect(list.indexOf('checked')).toBeGreaterThan(list.indexOf('Replaces 2'))
 })

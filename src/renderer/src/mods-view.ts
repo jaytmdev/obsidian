@@ -1,0 +1,42 @@
+/** How mods are put into words. Nothing here needs a page to be drawn. */
+import type { InstalledMod, ModReport, ModTarget } from '../../shared/mods'
+import { t } from './i18n'
+import { formatSmallSize } from './view'
+
+/** Folders inside a game are written the way Windows shows them. */
+export const shownPath = (path: string): string => path.replaceAll('/', '\\')
+
+const SEPARATOR = ' · '
+/** Enough to recognise them by. The full list is in the game's folder. */
+const FILES_NAMED = 3
+
+export function modFacts(mod: Pick<InstalledMod, 'version' | 'source' | 'files' | 'bytes'>): string {
+  return [mod.version, t(`mods.source.${mod.source}`), t('mods.files', { count: mod.files }), formatSmallSize(mod.bytes)]
+    .filter(Boolean).join(SEPARATOR)
+}
+
+/** What a change did to the game's own files, or '' when there is nothing worth telling. */
+export function reportText(report: ModReport): string {
+  const { backedUp, changed, kept } = report
+  const named = changed.slice(0, FILES_NAMED).map(shownPath).join(', ') + (changed.length > FILES_NAMED ? '…' : '')
+  return [
+    backedUp > 0 && t('mods.backedUp', { count: backedUp }),
+    changed.length > 0 && t('mods.leftAlone', { count: changed.length, files: named }),
+    kept !== null && t('mods.keptIn', { folder: kept })
+  ].filter(Boolean).join(' ')
+}
+
+/** A report the user has to be able to read in their own time, as files were left in a state they didn't ask for. */
+export const needsReading = (report: ModReport): boolean => report.changed.length > 0 || report.kept !== null
+
+export const targetLabel = (target: Pick<ModTarget, 'folder'>): string => (target.folder ? shownPath(target.folder) : t('mods.toGame'))
+
+/** The line under a place, which says what choosing it means. */
+export function targetNotes(target: ModTarget): string[] {
+  return [
+    target.why === 'layout' && t('mods.whyLayout'),
+    target.why === 'known' && t('mods.whyKnown'),
+    !!target.strip && t('mods.strip', { folder: shownPath(target.strip) }),
+    t('mods.sample', { path: shownPath(target.sample) })
+  ].filter((note): note is string => !!note)
+}
