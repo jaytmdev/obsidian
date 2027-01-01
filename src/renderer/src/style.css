@@ -501,7 +501,7 @@ img.art-in { animation: art-in var(--t-slow) var(--ease); }
   .list-head, .list .cover-button { grid-template-columns: 34px minmax(0, 1fr) var(--middle) 84px; }
   .list-view .col-rating { display: none; }
 }
-@container (max-width: 790px) {
+@container (max-width: 820px) {
   .list-head, .list .cover-button { grid-template-columns: 34px minmax(0, 1fr) var(--middle); }
   .list-view .col-size { display: none; }
 }

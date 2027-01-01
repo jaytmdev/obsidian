@@ -1083,6 +1083,10 @@ try {
   await page.keyboard.press('Escape')
   await page.getByLabel('Sort by').selectOption('size')
   await page.getByRole('button', { name: 'List', exact: true }).click()
+  // The other way round than usual, whichever way the steps before left it.
+  const turn = page.getByRole('button', { name: 'Size, Normal order' })
+  if (await turn.count()) await turn.click()
+  await page.getByRole('button', { name: 'Size, Reversed order' }).waitFor()
   await openCover(page.locator('.cover-button', { hasText: 'Smoke Game' }))
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 30, y: 20, width: 1100, height: 700 }))
   // Closing Obsidian leaves no box, and still saves what was typed.
