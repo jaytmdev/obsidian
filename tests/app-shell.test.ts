@@ -167,18 +167,21 @@ vi.mock('../src/main/sessions', () => ({
     open: Record<string, string> = {}
     /** Seconds each open game has run, as a test says. */
     seconds: Record<string, number> = {}
+    /** When each running game opened, by the clock: when it began, unless a test says otherwise. */
+    since: Record<string, number> = {}
     constructor(readonly events: any) { s.sessions = this }
     state = () => this.open
     played = () => Object.fromEntries(Object.entries(this.seconds).filter(([id]) => this.open[id] === 'running'))
-    opened = () => ({})
+    opened = () => Object.fromEntries(Object.entries(this.since).filter(([id]) => this.open[id] === 'running'))
     prepare(g: { id: string }): void { this.open[g.id] = 'starting'; this.events.onChange() }
-    begin(g: { id: string }): void { this.open[g.id] = 'running'; this.events.onChange() }
+    begin(g: { id: string }): void { this.open[g.id] = 'running'; this.since[g.id] ??= Date.now(); this.events.onChange() }
     stop = (id: string, force: boolean) => s.stop(id, force)
-    cancel(id: string): void { delete this.open[id]; delete this.seconds[id]; this.events.onChange() }
+    cancel(id: string): void { delete this.open[id]; delete this.seconds[id]; delete this.since[id]; this.events.onChange() }
     /** In the tracker's order: the session is counted before anyone hears that the game closed. */
     end(id: string, from: number, to: number): void {
       delete this.open[id]
       delete this.seconds[id]
+      delete this.since[id]
       this.events.onEnd(id, from, to, from)
       this.events.onChange()
     }
@@ -1691,6 +1694,15 @@ describe('Discord', () => {
     s.play = async () => {}
     await call('launch', 'b')
     expect(told()[1].details).toBe('Beta')
+    // The tracker says when each opened. The one that did so last is shown with its own clock, wherever it is in the list.
+    const began = { ...s.sessions.since }
+    expect(began.a).toBe(start)
+    Object.assign(s.sessions.since, { a: 2_000_000, b: 1_000_000 })
+    await call('patchGame', 'b', { favorite: true })
+    expect(told()[1]).toMatchObject({ details: 'Alpha', timestamps: { start: 2_000_000 } })
+    Object.assign(s.sessions.since, began)
+    await call('patchGame', 'b', { favorite: false })
+    expect(told()[1]).toMatchObject({ details: 'Beta', timestamps: { start: began.b } })
     await call('patchGame', 'b', { hidden: true })
     expect(told()[1]).toMatchObject({ details: 'Alpha', timestamps: { start } }) // The clock doesn't start again.
     await call('patchGame', 'a', { hidden: true })
@@ -1736,15 +1748,19 @@ describe('the play history', () => {
     await call('launch', 'a')
     s.sessions.end('a', 60_000, 660_000)
     await call('launch', 'b')
-    s.sessions.seconds.b = 180
+    // Open for three minutes, as the tracker has it.
+    const opened = Date.now() - 180_000
+    Object.assign(s.sessions, { seconds: { b: 180 }, since: { b: opened } })
     quit()
     await until(() => s.quits === 1)
     s.sessions.end('b', 0, 180_000)
     const { sessions, days } = JSON.parse(readFileSync(join(s.dir, 'history.json'), 'utf8'))
     // The first was in 1970, so only its minutes are kept.
     expect(days).toEqual([{ gameId: 'a', day: expect.any(String), minutes: 10 }])
-    expect(sessions).toEqual([{ gameId: 'b', start: expect.any(Number), end: expect.any(Number), minutes: 3, seconds: 180 }])
-    expect(sessions[0].end - sessions[0].start).toBe(180_000)
+    expect(sessions).toEqual([{ gameId: 'b', start: opened, end: expect.any(Number), minutes: 3, seconds: 180 }])
+    // It ends when Obsidian closed, which was a moment after the test worked out the start.
+    expect(sessions[0].end - opened).toBeGreaterThanOrEqual(180_000)
+    expect(sessions[0].end - opened).toBeLessThan(240_000)
   })
 
   it('goes with a removed game, and clearing it keeps the playtime', async () => {

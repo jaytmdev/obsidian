@@ -311,19 +311,13 @@ async function start(): Promise<void> {
 
   const known = (id: string): Game | undefined => library.games().find((g) => g.id === id)
   const presence = new DiscordPresence()
-  /** When each open game was first seen running, for the clock Discord shows. */
-  const runningSince = new Map<string, number>()
   /** Tells Discord about the game that was started last. Hidden games are nobody else's business. */
   const showPresence = (): void => {
-    const open = sessions.state()
-    for (const id of runningSince.keys()) if (!Object.hasOwn(open, id)) runningSince.delete(id)
-    for (const [id, status] of Object.entries(open)) {
-      if (status === 'running' && !runningSince.has(id)) runningSince.set(id, Date.now())
-    }
     const appId = settings.discordPresence ? settings.discordAppId || DISCORD_APP_ID : ''
     let latest: { game: Game; since: number } | undefined
     if (appId) {
-      for (const [id, since] of runningSince) {
+      // The tracker says when each running game opened, so the clock Discord shows never starts again.
+      for (const [id, since] of Object.entries(sessions.opened())) {
         const game = known(id)
         if (game && !game.hidden && (!latest || since >= latest.since)) latest = { game, since }
       }
