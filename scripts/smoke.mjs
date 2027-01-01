@@ -110,6 +110,8 @@ try {
   /** Near the top, as the button in the middle of a cover starts the game. */
   const openCover = (cover) => cover.click({ position: { x: 20, y: 20 } })
   const state = () => page.evaluate(() => window.obsidian.getState())
+  /** Another part of a game's page. A count may follow its name. */
+  const part = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click()
 
   const deadline = Date.now() + 30_000
   while ((await state()).scanning) {
@@ -169,6 +171,7 @@ try {
   await page.locator('.side').getByRole('button', { name: 'Testing', exact: true }).waitFor()
 
   // Launch options: a mistake is refused, good ones are saved.
+  await part('Manage')
   await page.getByRole('button', { name: 'Launch options' }).click()
   const options = page.locator('dialog')
   await options.getByLabel(/Environment variables/).fill('NOT VALID')
@@ -193,6 +196,19 @@ try {
     },
     [stepBefore, stepAfter]
   )
+
+  // The arrows go through the parts of the page, and what is rarely needed is in a menu that gives the focus back.
+  await part('Overview')
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('tab', { name: /^Mods/, selected: true }).waitFor()
+  await page.keyboard.press('Home')
+  await page.getByRole('tab', { name: 'Overview', selected: true }).waitFor()
+  await page.getByRole('button', { name: 'More actions' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Remove from Obsidian' }).waitFor()
+  await shot('more-actions')
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'More actions')
 
   // Launch it and check that the session starts and ends by itself.
   await page.evaluate(() => window.obsidian.updateSettings({ minimizeOnLaunch: false }))
@@ -249,6 +265,16 @@ try {
   await page.keyboard.press('Enter')
   assert.ok(await page.getByLabel('Text size').evaluate((el) => el === document.activeElement))
   await nav('All games')
+  // The games at the top: each says why it is there, and moving on by hand stops them from moving by themselves.
+  const top = page.getByRole('region', { name: 'Games for you' })
+  await top.getByText('Playing', { exact: true }).or(top.getByText('Continue playing')).first().waitFor()
+  if (await top.getByRole('tab').count() > 1) {
+    const before = await top.getByRole('heading').innerText()
+    await top.getByRole('button', { name: 'Next game' }).click()
+    assert.notEqual(await top.getByRole('heading').innerText(), before)
+    await top.getByRole('button', { name: 'Change by itself' }).waitFor()
+  }
+  await shot('carousel')
   if (count > 1) {
     await page.locator('.cover-button').first().focus()
     await page.keyboard.press('ArrowRight')
@@ -287,6 +313,7 @@ try {
   // Taking over a game asks first. The stand-in tool can't import, and Obsidian must say so.
   await nav('All games')
   await openCover(page.locator('.cover-button', { hasText: 'Adopt Smoke' }))
+  await part('Manage')
   await page.getByRole('button', { name: 'Manage with Obsidian' }).click()
   await dialog.getByText(/Nothing is downloaded or moved/).waitFor()
   await shot('adopt')
@@ -425,6 +452,7 @@ try {
     await openCover(page.locator('.cover-button', { hasText: 'Smoke Game' }))
   }
   await openSmokeGame()
+  await part('Saves')
   assert.ok(await page.getByRole('button', { name: 'Back up saves' }).isDisabled())
   await pickNext(saveFolder)
   await page.getByRole('button', { name: 'Choose folder' }).click()
@@ -434,6 +462,7 @@ try {
   await page.getByRole('button', { name: 'Change backup folder' }).click()
   await page.getByText(backupFolder).waitFor()
   await openSmokeGame()
+  await part('Saves')
   await page.getByText('Not backed up yet.').waitFor()
   await page.getByRole('button', { name: 'Back up saves' }).click()
   await page.getByRole('status').getByText('Saves backed up').waitFor()
@@ -469,12 +498,14 @@ try {
     for (let i = 0; i < 50 && !check(await smokeGame()); i++) await page.waitForTimeout(100)
     assert.ok(check(await smokeGame()), what)
   }
+  await part('Overview')
   await page.getByLabel('Play status').selectOption('finished')
   await page.getByRole('radio', { name: '3 stars' }).check()
   await untilGame((g) => g.status === 'finished' && g.rating === 3, 'the status and rating should be saved')
   await page.getByRole('radio', { name: '3 stars' }).press('ArrowRight')
   await untilGame((g) => g.rating === 4, 'arrow keys should change the rating')
 
+  await part('Manage')
   await page.getByRole('button', { name: 'Edit details' }).click()
   await dialog.getByLabel('Developer').fill('Smoke Studio')
   await dialog.getByLabel('Release date').fill('2020-02-29')
@@ -484,10 +515,12 @@ try {
   await page.waitForTimeout(250) // The dialog fades in.
   await shot('edit-details')
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await part('Overview')
   await page.getByText('Feb 29, 2020').or(page.getByText('29 Feb 2020')).waitFor()
   assert.deepEqual((await smokeGame()).genres, ['Testing games'])
 
   const banner = join(import.meta.dirname, '..', 'docs', 'banner.jpg')
+  await part('Manage')
   await page.getByRole('button', { name: 'Cover, banner and logo' }).click()
   await pickNext(banner)
   for (const kind of ['Cover', 'Banner', 'Logo']) await dialog.getByRole('group', { name: kind }).getByRole('button', { name: 'Choose image' }).click()
@@ -498,6 +531,7 @@ try {
   assert.equal(readdirSync(join(dataDir, 'covers')).length, 2)
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Choose image', 'the focus should stay in the row')
   await dialog.getByRole('button', { name: 'Close' }).click()
+  await part('Overview')
   await page.getByLabel('Notes').fill('Saved while still typing')
   await untilGame((g) => g.notes === 'Saved while still typing', 'notes should save without blurring')
   await page.getByLabel('Notes').fill('Saved by shortcut')
@@ -510,7 +544,11 @@ try {
   for (const language of ['de', 'fr', 'es', 'pt-BR', 'it', 'en']) {
     await page.evaluate((l) => window.obsidian.updateSettings({ language: l }), language)
     await page.waitForFunction((l) => document.documentElement.lang === l, language)
-    assert.ok(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), `game page in ${language}`)
+    for (const tab of await page.getByRole('tablist').getByRole('tab').all()) {
+      await tab.click()
+      assert.ok(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), `game page in ${language}`)
+    }
+    await page.getByRole('tablist').getByRole('tab').first().click()
     if (language === 'de') await shot('about-game-de')
   }
 
@@ -732,7 +770,8 @@ try {
   await page.getByRole('button', { name: 'Locate program' }).waitFor({ state: 'detached' })
 
   // A development copy, and one with its data elsewhere, must leave the desktop alone.
-  await page.getByRole('button', { name: 'Create desktop shortcut' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Create desktop shortcut' }).click()
   await page.getByRole('alert').getByText(/can't make shortcuts/).waitFor()
   await page.getByRole('alert').getByRole('button', { name: 'Dismiss' }).click()
 
@@ -824,6 +863,7 @@ try {
   // A name is kept when the page is left by key, and dropped by Escape.
   const nameBox = page.getByLabel('Name', { exact: true })
   const smokeId = (await smokeGame()).id
+  await part('Manage')
   await nameBox.fill('Smoke Game Two')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(150)
@@ -896,6 +936,10 @@ try {
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Covers', exact: true }).click()
   await openCover(smokeCover)
+  for (const name of ['Mods', 'Saves', 'Manage', 'Overview']) {
+    await part(name)
+    await fits(`a game's ${name} with large text`)
+  }
   await page.getByRole('heading', { name: 'Notes' }).waitFor()
   await fits('a game with large text')
   await windowShot('large-game')

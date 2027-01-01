@@ -29,7 +29,7 @@ const { AchievementTracker, ASK_EVERY_MS, LAST_LOOK_AFTER_MS, LOOK_EVERY_MS } = 
 const { checkSettings, complete } = await import('../src/main/data')
 const { achievementMessages, achievementNotice } = await import('../src/main/notify')
 const { AchievementList } = await import('../src/renderer/src/Achievements')
-const { FIRST_ROWS, orderAchievements, pictureOf } = await import('../src/renderer/src/achievement-list')
+const { filterAchievements, FIRST_CARDS, highlights, orderAchievements, pictureOf, share } = await import('../src/renderer/src/achievement-list')
 const { setLanguage } = await import('../src/shared/i18n')
 
 type Source = import('../src/main/achievements/model').AchievementSource
@@ -997,24 +997,28 @@ describe("the list on a game's page", () => {
     expect(html).toContain('<h2>Achievements</h2>')
     expect(html).toContain('<span>3 of 5</span>')
     expect(html).toMatch(/<progress max="5" value="3" aria-label="Achievements"><\/progress>/)
-    expect(html).toContain('<b>Not yet</b><span>Do the thing.</span><small>Locked · 12% of players have this</small>')
-    expect(html).toMatch(/<li><span class="achievement-icon" aria-hidden="true"><\/span><b>New<\/b><small>Unlocked [^<]*2025[^<]*<\/small><\/li>/)
-    expect(html).toContain('<b>Undated</b><span>Was hidden once.</span><small>Unlocked</small>')
-    expect(html.match(/<li class="locked">/g)).toHaveLength(2)
+    expect(html).toContain('<b>Not yet</b><span>Do the thing.</span><small class="when">Locked</small><small>12% of players have this</small>')
+    // Without a picture of its own there is a cup, and never an empty box.
+    expect(html).toMatch(/<li class="trophy unlocked"><span class="trophy-picture" aria-hidden="true"><span class="trophy-icon"><svg[^>]*icon-trophy.*?<\/svg><\/span><\/span><b>New<\/b><small class="when">Unlocked [^<]*2025[^<]*<\/small><\/li>/)
+    expect(html).toContain('<b>Undated</b><span>Was hidden once.</span><small class="when">Unlocked</small>')
+    expect(html.match(/<li class="trophy locked">/g)).toHaveLength(2)
     // Every picture has an alt text, which is empty as the name beside it says it all.
     expect(html.match(/<img /g)).toHaveLength(2)
     // A picture that was not on screen before waits unseen for its file, like a cover does.
-    expect(html.match(/<img class="achievement-icon art-wait" src="https:\/\/cdn\.example\/(old|grey)\.jpg" alt=""/g)).toHaveLength(2)
+    expect(html.match(/<img class="trophy-icon art-wait" src="https:\/\/cdn\.example\/(old|grey)\.jpg" alt=""/g)).toHaveLength(2)
     // A greyed one too, whose own opacity would otherwise win and show an empty box.
     const sheet = (name: string): string => readFileSync(new URL(`../src/renderer/src/${name}.css`, import.meta.url), 'utf8').replaceAll('\r\n', '\n') // As Windows checks it out.
     expect(sheet('style')).toMatch(/^img\.art-wait \{ opacity: 0; \}$/m)
-    expect(sheet('detail')).toMatch(/^\.achievements \.locked \.achievement-icon \{[^}]*opacity: 0\.55; \}\n.*\n\.achievements \.locked img\.art-wait \{ opacity: 0; \}$/m)
-    expect(html).not.toContain('<button')
+    expect(sheet('kit')).toMatch(/^\.trophy\.locked \.trophy-icon \{[^}]*opacity: 0\.62; \}\n.*\n\.trophy\.locked img\.art-wait \{ opacity: 0; \}$/m)
+    expect(html).not.toContain('Show all')
+    // All of them, and each kind apart, with how many there are.
+    expect([...html.matchAll(/<button aria-pressed="(true|false)">(\w+)<span class="count">(\d+)</g)].map((m) => m.slice(1))).toEqual([['true', 'All', '5'], ['false', 'Unlocked', '3'], ['false', 'Locked', '2']])
   })
 
   it('keeps a hidden achievement secret until it is unlocked', () => {
     const html = draw(list)
-    expect(html).toContain('<b>Hidden achievement</b><span>Keep playing to find out what it is.</span><small>Locked</small>')
+    expect(html).toContain('<b>Hidden achievement</b><span>Keep playing to find out what it is.</span><small class="when">Locked</small>')
+    expect(html).toContain('icon-secret')
     expect(html).not.toContain('butler')
     expect(html).not.toContain('Finish the story')
     expect(html).not.toContain('spoiler')
@@ -1027,11 +1031,27 @@ describe("the list on a game's page", () => {
   })
 
   it('starts with the first few and offers the rest', () => {
-    const many = Array.from({ length: FIRST_ROWS + 3 }, (_, i) => ach(`a${i}`, { name: `Name ${i}` }))
+    const many = Array.from({ length: FIRST_CARDS + 3 }, (_, i) => ach(`a${i}`, { name: `Name ${i}` }))
     const html = draw(many)
-    expect(html.match(/<li/g)).toHaveLength(FIRST_ROWS)
-    expect(html).toContain(`<button class="btn small" aria-expanded="false">Show all ${FIRST_ROWS + 3}</button>`)
-    expect(draw(many.slice(0, FIRST_ROWS))).not.toContain('<button')
+    expect(html.match(/<li/g)).toHaveLength(FIRST_CARDS)
+    expect(html).toContain(`<button class="btn" aria-expanded="false">Show all ${FIRST_CARDS + 3}</button>`)
+    expect(draw(many.slice(0, FIRST_CARDS))).not.toContain('Show all')
+  })
+
+  it('picks the newest and the likeliest next ones for the overview, and gives no secret away', () => {
+    const rare = [
+      ...list, ach('common', { rarity: 80 }), ach('unknown'), ach('mid', { rarity: 40 })
+    ]
+    expect(highlights(rare, 2)).toMatchObject({ latest: [{ id: 'new' }, { id: 'old' }], next: [{ id: 'common' }, { id: 'mid' }] })
+    expect(highlights(rare, 9).next.map((a) => a.id)).toEqual(['common', 'mid', 'locked', 'unknown'])
+    // Without figures the store's order stays.
+    expect(highlights([ach('b'), ach('a')], 5).next.map((a) => a.id)).toEqual(['b', 'a'])
+    expect(filterAchievements(list, 'locked').map((a) => a.id)).toEqual(['locked', 'secret'])
+    expect(filterAchievements(list, 'unlocked')).toHaveLength(3)
+  })
+
+  it('says 100 only for all of them and 0 only for none', () => {
+    expect([share(0, 0), share(0, 9), share(1, 900), share(5, 49), share(899, 900), share(900, 900)]).toEqual([0, 0, 1, 10, 99, 100])
   })
 })
 

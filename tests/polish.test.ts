@@ -13,7 +13,7 @@ import { THEMES, type AppState, type Task } from '../src/shared/types'
 
 const sheet = (name: string): string => readFileSync(new URL(`../src/renderer/src/${name}.css`, import.meta.url), 'utf8')
 const css = sheet('style')
-const sheets = [css, sheet('detail'), sheet('stats')]
+const sheets = [css, sheet('detail'), sheet('stats'), sheet('kit'), sheet('carousel'), sheet('settings')]
 
 const TOKENS = ['r-s', 'r-m', 'r-l', 't-fast', 't-slow', 'ease']
 
@@ -145,13 +145,33 @@ it('only shows that picture with the glow, and not in Blackout, high contrast or
   expect(css.slice(block, css.indexOf('{', block)).trim()).toBe('@media (forced-colors: none)')
 })
 
-it('lets the banner fade only where nothing of its own is', () => {
-  const fades = [...css.matchAll(/\.resume \{[^}]*--fade: (\d+)px/g)].map((m) => Number(m[1]))
-  const room = [...css.matchAll(/\.resume-text \{[^}]*padding(?:-bottom)?: (?:\d+px \d+px )?(\d+)px;/g)].map((m) => Number(m[1]))
-  // Wide and narrow windows, then high contrast, which has no fade.
+it('lets the picture at the top fade only where nothing of its own is', () => {
+  const carousel = sheet('carousel')
+  const fades = [...carousel.matchAll(/\.resume \{[^}]*--fade: (\d+)px/g)].map((m) => Number(m[1]))
+  const room = [...carousel.matchAll(/\.resume-nav \{[^}]*padding: \d+(?:px)? \d+px (\d+)px/g)].map((m) => Number(m[1]))
+  // Wide and narrow windows.
   expect(fades).toEqual([46, 40])
-  expect(room).toEqual([50, 44, 28])
+  expect(room).toEqual([50, 44])
   fades.forEach((fade, i) => expect(room[i]).toBeGreaterThanOrEqual(fade))
+})
+
+it('blurs no picture while a game is open', () => {
+  for (const name of ['carousel', 'detail']) {
+    const text = sheet(name)
+    const blurred = [...text.matchAll(/^(\S.*?) \{[^}]*filter: blur\(/gm)].map((m) => m[1]!)
+    expect(blurred.length).toBeGreaterThan(0)
+    for (const selector of blurred) expect(text).toContain(`:root[data-playing] ${selector} { scale: 1; filter: none; }`)
+  }
+})
+
+it('draws the light behind the pages in the theme\'s colours only, and not in high contrast', () => {
+  const kit = sheet('kit')
+  expect(kit).toMatch(/^\.atmosphere svg \{ display: none;/m)
+  const shown = kit.indexOf(":root[data-ambient='true'] .atmosphere svg { display: block; }")
+  expect(kit.slice(kit.lastIndexOf('@media', shown), shown)).toMatch(/^@media \(forced-colors: none\)/)
+  // No theme needs anything here but its own accent.
+  expect(kit).toMatch(/--accent-2: oklch\(from var\(--accent\)/)
+  expect(kit.match(/^\.atmosphere[^{]*\{[^}]*\}/gm)!.join()).not.toMatch(/animation|blur/)
 })
 
 it('draws the picture behind a game for nobody to read, with the theme standing in for a missing one', () => {

@@ -8,6 +8,7 @@ import {
 import { copy } from './ErrorBoundary'
 import { formatDateTime, t } from './i18n'
 import { Icon } from './Icon'
+import { PageHeader } from './kit'
 import { useAttempt, useNotice } from './ui'
 
 const LEVEL_TEXTS = { all: 'console.all', warn: 'console.warnings', error: 'console.errors' } as const satisfies Record<LevelChoice, string>
@@ -88,8 +89,7 @@ export function ConsolePage({ onBack }: { onBack: () => void }): ReactNode {
 
   return (
     <div className="page console">
-      <h1>{t('console.title')}</h1>
-      <p className="hint">{t('console.hint')}</p>
+      <PageHeader title={t('console.title')} about={t('console.hint')} />
       <div className="console-bar">
         <button className="btn" autoFocus onClick={onBack}><Icon name="back" /> {t('shop.back')}</button>
         <div className="chips" role="group" aria-label={t('console.levels')}>

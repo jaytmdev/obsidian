@@ -6,6 +6,8 @@ import type { Place } from './LibraryPage'
 import { retryableDownloads, runBatch, transferText } from './queue-tools'
 import { QueueOrder } from './QueueOrder'
 import { useReturnTo } from './return-to'
+import { Icon } from './Icon'
+import { EmptyState, PageHeader, StatusPill } from './kit'
 import { Art, useAttempt } from './ui'
 import { GameUpdates } from './Updates'
 import { formatAgo, formatPlaytime, formatSize, sortGames } from './view'
@@ -67,7 +69,7 @@ export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games:
   const retry = retryableDownloads(tasks)
   const covers = new Map(games.map(g => [g.id, g.cover]))
   const group = (heading: string, list: Task[], extra?: ReactNode): ReactNode => list.length > 0 && (
-    <section className="queue">
+    <section className="card queue">
       <header><h2>{heading} <small>({formatNumber(list.length)})</small></h2>{extra}</header>
       <ul className="list">
         {list.map((task) => (
@@ -84,10 +86,10 @@ export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games:
   const done = tasks.filter((x) => x.status === 'done')
   return (
     <div className="page">
-      <h1>{t('downloads.title')}</h1>
+      <PageHeader title={t('downloads.title')} about={t('downloads.about')} />
       <GameUpdates tasks={tasks} games={games} running={running} />
       {tasks.length === 0 && (
-        <p className="empty">{t('downloads.empty')}</p>
+        <div className="card"><EmptyState icon={<Icon name="downloads" />}>{t('downloads.empty')}</EmptyState></div>
       )}
       {group(t('downloads.active'), tasks.filter((x) => x.status === 'running' || x.status === 'queued'), tasks.filter(canPause).length > 1 && (
         <button className="btn small" onClick={() => void attempt(() => window.obsidian.pauseAllTasks())}>{t('downloads.pauseAll')}</button>
@@ -128,8 +130,8 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
   const total = (list: Game[]): number => list.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0)
   return (
     <div className="page">
-      <h1>{t('storage.title')}</h1>
-      {state.drives.map((d) => {
+      <PageHeader title={t('storage.title')} about={t('storage.about')} />
+      <div className="drives">{state.drives.map((d) => {
         const here = installed.filter((g) => g.sizeBytes && g.sizeBytes > 0 && driveOf(g) === d.root.slice(0, 2).toUpperCase())
         const used = d.totalBytes - d.freeBytes
         const other = Math.max(0, used - total(here))
@@ -141,7 +143,7 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
         const x = pointed?.at?.root === d.root ? pointed.at.x : null
         const game = here.find((g) => g.id === pointed?.id)
         return (
-          <section key={d.root} className="drive">
+          <section key={d.root} className="card drive">
             <header><h2>{d.root.replace('\\', '')}</h2><span>{t('storage.free', { free: formatSize(d.freeBytes), total: formatSize(d.totalBytes) })}</span></header>
             <div className="drive-chart">
               {x !== null && (
@@ -165,7 +167,7 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
             </p>
           </section>
         )
-      })}
+      })}</div>
       {installed.length > 0 && (
         <div className="storage-filters">
           <select aria-label={t('storage.allDrives')} value={selected} onChange={e => setDrive(e.target.value)}>
@@ -179,22 +181,22 @@ export function StoragePage({ state, returnTo, onOpen }: { state: AppState; retu
           </span>}
         </div>
       )}
-      {installed.length === 0 ? <p className="empty">{t('storage.empty')}</p> : !rows.length ? (
-        <p role="status" className="empty">{t('storage.noMatches')}</p>
+      {installed.length === 0 ? <div className="card"><EmptyState icon={<Icon name="storage" />}>{t('storage.empty')}</EmptyState></div> : !rows.length ? (
+        <div role="status" className="card"><EmptyState icon={<Icon name="storage" />}>{t('storage.noMatches')}</EmptyState></div>
       ) : (
-        <table>
+        <div className="card table"><table>
           <thead><tr><th>{t('storage.columnGame')}</th><th>{t('storage.columnLastPlayed')}</th><th>{t('storage.columnPlaytime')}</th><th className="num">{t('storage.columnSize')}</th></tr></thead>
           <tbody>
             {rows.map((g) => (
               <tr key={g.id} className={pointed?.id === g.id ? 'pointed' : ''} onMouseEnter={() => setPointed({ id: g.id })} onMouseLeave={leave}>
-                <td><button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button></td>
+                <td><span className="named"><Art className="thumb" src={g.cover} title="" /><button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button></span></td>
                 <td className={isStale(g) ? 'warn' : ''}>{formatAgo(g.lastPlayed)}</td>
                 <td>{formatPlaytime(g.playtimeMin)}</td>
                 <td className="num">{formatSize(g.sizeBytes || undefined)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   )
@@ -213,12 +215,13 @@ export function AccountsPage({ state }: { state: AppState }): ReactNode {
   }))
   return (
     <div className="page">
-      <h1>{t('accounts.title')}</h1>
-      <p className="lede">{t('accounts.intro')}</p>
+      <PageHeader title={t('accounts.title')} about={t('accounts.intro')} />
+      <div className="accounts">
       {state.helpers.map((h) => (
         <Account key={h.id} id={h.id} path={h.path} account={h.account} settings={state.settings} progress={state.helperInstalls[h.id]} newer={state.helperUpdates[h.id]} />
       ))}
       {state.storeAccounts.map((a) => <OwnedAccount key={a.id} account={a} />)}
+      </div>
       <section className="card">
         <h2>{t('accounts.local')}</h2>
         <p>{t('accounts.localHint')}</p>
@@ -242,8 +245,8 @@ function OwnedAccount({ account: { id, status, count } }: { account: StoreAccoun
   }
   return (
     <section className="card">
-      <h2>{store}</h2>
-      {status === 'in' ? <p>{t('accounts.signedIn')} {t('accounts.gameCount', { count })}</p>
+      <header className="card-head"><h2>{store}</h2>{status === 'in' && <StatusPill tone="good">{t('accounts.gameCount', { count })}</StatusPill>}</header>
+      {status === 'in' ? <p>{t('accounts.signedIn')}</p>
         : status === 'expired' ? <p className="warn">{t('accounts.owned.expired', { store })}</p>
         : <p>{t('accounts.owned.hint', { store })}</p>}
       {busy && <p role="status">{t('accounts.owned.waiting')}</p>}

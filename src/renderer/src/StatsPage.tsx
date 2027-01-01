@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppState, Game, History, StoreId } from '../../shared/types'
 import { activity } from './activity'
 import { formatNumber, formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
+import { Icon } from './Icon'
+import { EmptyState, PageHeader, Segmented } from './kit'
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
 import { Pager } from './Pager'
 import { formatSession } from './Playtime'
 import { sessionList } from './session-list'
 import './stats.css'
-import { Confirm, useAttempt } from './ui'
+import { Art, Confirm, useAttempt } from './ui'
 import {
   formatPlaytime, lastDays, lastMonths, minutesPerDay, neverPlayed, playedIn, playtimeByGenre, playtimeByStore, topGames, type PlayBar
 } from './view'
@@ -77,23 +79,22 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
   const tile = (label: string, value: string): ReactNode => <div><dt>{label}</dt><dd>{value}</dd></div>
   return (
     <div className="page">
-      <h1>{t('stats.title')}</h1>
-      <p className="lede">{t('stats.since', { date: fullDate().format(history.since) })} {t('stats.sources')}</p>
-      <dl className="facts">
+      <PageHeader title={t('stats.title')} about={`${t('stats.since', { date: fullDate().format(history.since) })} ${t('stats.sources')}`} />
+      <dl className="stat-strip">
         {tile(t('stats.week'), formatPlaytime(playedIn('week', perDay)))}
         {tile(t('stats.month'), formatPlaytime(playedIn('month', perDay)))}
         {tile(t('stats.year'), formatPlaytime(playedIn('year', perDay)))}
         {tile(t('stats.allTime'), formatPlaytime(games.reduce((sum, g) => sum + g.playtimeMin, 0)))}
         {unplayed.total > 0 && tile(t('stats.unplayed'), formatPercent((unplayed.count / unplayed.total) * 100))}
       </dl>
-      {nothing ? <p className="empty">{t('stats.none')}</p> : <PlayChart perDay={perDay} />}
+      {nothing ? <div className="card"><EmptyState icon={<Icon name="stats" />}>{t('stats.none')}</EmptyState></div> : <PlayChart perDay={perDay} />}
       <div className="stats-lists">
-        <Ranking heading={t('stats.top')} rows={top.map((g) => ({ key: g.id, label: name(g), minutes: g.playtimeMin }))} />
+        <Ranking heading={t('stats.top')} rows={top.map((g) => ({ key: g.id, label: <span className="named"><Art className="thumb" src={g.cover} title="" />{name(g)}</span>, minutes: g.playtimeMin }))} />
         <Ranking heading={t('stats.byStore')} rows={playtimeByStore(games).map((s) => ({ key: s.name, label: storeName(s.name as StoreId), minutes: s.minutes }))} />
         <Ranking heading={t('stats.byGenre')} rows={playtimeByGenre(games).map((s) => ({ key: s.name, label: s.name, minutes: s.minutes }))} />
       </div>
       {(list.length > 0 || query) && (
-        <section className="stats-part">
+        <section className="card stats-part">
           <div className="row wrap">
             <h2 className="grow">{t('stats.recent')}</h2>
             <input type="search" aria-label={t('library.search')} placeholder={t('library.searchHint')} value={query}
@@ -144,11 +145,8 @@ function PlayChart({ perDay }: { perDay: Map<string, number> }): ReactNode {
   const most = Math.max(...bars.map((b) => b.minutes))
   const under = pointed && bars.find((b) => b.time === pointed.time)
   return (
-    <section className="stats-part">
-      <div className="chips">
-        <button className="chip" aria-pressed={by === 'days'} onClick={() => setBy('days')}>{t('stats.days')}</button>
-        <button className="chip" aria-pressed={by === 'months'} onClick={() => setBy('months')}>{t('stats.months')}</button>
-      </div>
+    <section className="card stats-part">
+      <Segmented label={t('stats.title')} current={by} onChoose={setBy} choices={[{ id: 'days', name: t('stats.days') }, { id: 'months', name: t('stats.months') }]} />
       <dl className="facts" aria-live="polite">
         <div><dt>{t('column.playtime')}</dt><dd>{formatPlaytime(summary.total)}</dd></div>
         <div><dt>{t('stats.active')}</dt><dd>{formatNumber(summary.active)}</dd></div>
@@ -186,7 +184,7 @@ function PlayChart({ perDay }: { perDay: Map<string, number> }): ReactNode {
 function Ranking({ heading, rows }: { heading: string; rows: { key: string; label: ReactNode; minutes: number }[] }): ReactNode {
   if (!rows.length) return null
   return (
-    <section className="stats-part">
+    <section className="card stats-part">
       <h2>{heading}</h2>
       <ol className="ranking">
         {rows.map((r) => (
@@ -204,16 +202,21 @@ function Ranking({ heading, rows }: { heading: string; rows: { key: string; labe
 /** The last few times a game was open, for its own page. */
 export function GameSessions({ game, state }: { game: Game; state: AppState }): ReactNode {
   const [history, reload, failed] = useHistory(state, game.id)
-  if (failed) return <RetryHistory retry={reload} />
-  if (!history?.sessions.length) return null
+  const list = history?.sessions.slice(-RECENT_OF_GAME).reverse() ?? []
+  const most = Math.max(...list.map((s) => s.minutes), 1)
   return (
-    <section>
+    <section className="card">
       <h2>{t('game.sessions')}</h2>
-      <ul className="game-sessions">
-        {history.sessions.slice(-RECENT_OF_GAME).reverse().map((s) => (
-          <li key={s.start}><span>{formatDateTime(s.start)}</span><span>{formatSession(s)}</span></li>
-        ))}
-      </ul>
+      {failed ? <RetryHistory retry={reload} /> : list.length ? (
+        <ul className="game-sessions">
+          {list.map((s) => (
+            <li key={s.start}>
+              <span>{formatDateTime(s.start)}</span><b>{formatSession(s)}</b>
+              <i aria-hidden="true" style={{ width: `${(s.minutes / most) * 100}%` }} />
+            </li>
+          ))}
+        </ul>
+      ) : history && <EmptyState icon={<Icon name="clock" />}>{t('game.noSessions')}</EmptyState>}
     </section>
   )
 }

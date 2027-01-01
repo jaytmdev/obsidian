@@ -116,7 +116,7 @@ const ICON_CUT = { dark: 30, light: 14 }
 
 /** How strong .backdrop in style.css is, and the glow behind the page, each where it is strongest. */
 const WASH = { dark: 0.12, light: 0.08 }
-const GLOW = 0.14
+const GLOW = 0.17
 /** The most accent there is behind text anywhere else: on a selected row, and where you are in the side bar. */
 const TINT = 0.18
 

@@ -28,14 +28,15 @@
 .btn[aria-pressed='false']:hover .icon-art { --icon-ink: var(--text); }
 /* On the accent itself the colours turn round. */
 .btn.primary .icon-art { --icon-light: var(--on-accent); --icon-mid: color-mix(in srgb, var(--on-accent), var(--accent) 12%); --icon-deep: color-mix(in srgb, var(--on-accent), var(--accent) 24%); }
-/* A cover can be any colour, so on one these lie on a dark disc in every theme. */
-.grid:not(.list) .star-btn .icon-art { --icon-ink: light-dark(color-mix(in srgb, var(--accent), white 62%), var(--accent)); }
+/* A game that is open is a sign and no button, on a ground that isn't the accent. */
+.btn.primary.on .icon-art { --icon-light: color-mix(in srgb, var(--accent), white 30%); --icon-mid: var(--accent); --icon-deep: color-mix(in srgb, var(--accent), black 15%); }
+/* On a cover: a hollow white star on a dark ground, or one in the colour that goes on the accent. */
 .grid:not(.list) .star-btn:not(.starred) .icon-art { --icon-ink: white; }
-.play-btn .icon-art { --icon-ink: currentColor; }
-.grid:not(.list) :is(.star-btn, .play-btn) .icon-art { --icon-light: color-mix(in srgb, var(--ink), white 55%); --icon-deep: color-mix(in srgb, var(--ink), black 22%); }
+.grid:not(.list) .star-btn.starred .icon-art, .play-btn .icon-art { --icon-light: var(--on-accent); --icon-mid: color-mix(in srgb, var(--on-accent), var(--accent) 12%); --icon-deep: color-mix(in srgb, var(--on-accent), var(--accent) 24%); }
+.list .play-btn:not(:hover) .icon-art { --icon-light: color-mix(in srgb, var(--accent), white 30%); --icon-mid: var(--accent); --icon-deep: color-mix(in srgb, var(--accent), black 15%); }
 
 /* A pale accent has more saturation by its numbers than to the eye, and a grey one would give a blue stone. */
-.brand { --logo-ink: hsl(from var(--accent) h clamp(0, (s - 15) * 1.5, s) l); align-self: flex-start; width: auto; height: 32px; margin: 0 10px; }
+.brand { --logo-ink: hsl(from var(--accent) h clamp(0, (s - 15) * 1.5, s) l); align-self: flex-start; width: auto; height: 32px; margin: 0 8px 14px; }
 .brand .word { fill: var(--text); }
 
 /* High contrast shows each in the one colour of the words beside it. The outline alone says what it is. */

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Game } from '../../shared/types'
+import { Icon } from './Icon'
 import { t } from './i18n'
 import { artClass, seenArt } from './seen'
 import { showKeys } from './shortcuts'
@@ -81,6 +82,15 @@ export function Art({ src, title, className, fallback }: { fallback?: ReactNode;
     return <img className={look ? `${className} ${look}` : className} src={src} alt="" loading="lazy" decoding="async" draggable={false} onLoad={onLoad} onError={() => setFailed(src)} />
   }
   return fallback ?? <span className={`${className} art-blank`}>{title}</span>
+}
+
+/** A star that is only a line while it is off and filled once it is on. */
+export function FavoriteButton({ on, onToggle }: { on: boolean; onToggle: () => void }): ReactNode {
+  return (
+    <button className="btn icon fav" aria-label={t('game.favorite')} title={t(on ? 'game.unfavorite' : 'game.favorite')} aria-pressed={on} onClick={onToggle}>
+      <Icon name="favorite" />
+    </button>
+  )
 }
 
 export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; className?: string }): ReactNode {

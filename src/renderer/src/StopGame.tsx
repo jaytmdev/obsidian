@@ -46,7 +46,7 @@ export function useStopGame(running: AppState['running']): Stopper {
 export function StopButton({ game, stopper }: { game: Game; stopper: Stopper }): ReactNode {
   const busy = stopper.stopping === game.id
   return (
-    <button className="btn" aria-disabled={busy} onClick={() => !busy && stopper.ask(game)}>
+    <button className="btn tall" aria-disabled={busy} onClick={() => !busy && stopper.ask(game)}>
       {busy ? t('stop.stopping') : t('stop.action')}
     </button>
   )

@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client'
+import './style.css' // First, so that what belongs to one part only comes after it.
 import type { ObsidianApi } from '../../shared/types'
 import { App } from './App'
 import { ErrorBoundary } from './ErrorBoundary'
 import { setLanguage } from './i18n'
-import './style.css'
 
 declare global {
   interface Window {

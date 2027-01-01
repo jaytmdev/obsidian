@@ -1,16 +1,19 @@
 import { ThemeArt } from './ThemeArt'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PLAY_STATUSES, type AppState, type Game, type MetaPatch, type PlayStatus, type Task, type TaskKind } from '../../shared/types'
 import { canSyncSaves } from '../../shared/launch-support'
-import { Achievements } from './Achievements'
+import { share } from './achievement-list'
+import { AchievementHighlights, AchievementList, useAchievements } from './Achievements'
 import { ArtworkDialog } from './ArtworkDialog'
 import { Collections } from './Collections'
 import './detail.css'
 import { EditDetails } from './EditDetails'
 import { Icon } from './Icon'
 import { GameOptions } from './GameOptions'
-import { perLanguage, storeName, t } from './i18n'
+import { formatNumber, perLanguage, storeName, t, type Key } from './i18n'
 import { InstallDialog } from './InstallDialog'
+import { EmptyState, Ring, Row, SwitchRow, TabPart, Tabs } from './kit'
+import { Menu } from './Menu'
 import { Mods } from './Mods'
 import { Notes, Rating } from './Notes'
 import { TaskProgress } from './pages'
@@ -18,7 +21,8 @@ import { canBackUp, Saves } from './Saves'
 import { SetupDialog } from './SetupDialog'
 import { GameSessions } from './StatsPage'
 import { StopButton, useStopGame } from './StopGame'
-import { Art, Confirm, playLabel, useAttempt, useNotice } from './ui'
+import { keepTab, lastTab, tabsFor, type GameTab } from './tabs'
+import { Art, Confirm, FavoriteButton, playLabel, useAttempt, useNotice } from './ui'
 import { LivePlaytime, PlayClock } from './Playtime'
 import { formatAgo, formatSize, type Copies } from './view'
 
@@ -81,6 +85,16 @@ export function formatReleased(time: number | undefined, byUser = false): string
   return releaseDate().format(time)
 }
 
+const TAB_NAMES = {
+  overview: 'game.overview', achievements: 'achievements.title', mods: 'mods.title', saves: 'saves.title', manage: 'game.manage'
+} as const satisfies Record<GameTab, Key>
+
+/** The year alone, for the line under the name. */
+export function releaseYear(game: Pick<Game, 'releasedAt' | 'custom'>): string | null {
+  const shown = formatReleased(game.releasedAt, game.custom.includes('releasedAt'))
+  return shown && String(new Date(game.releasedAt!).getUTCFullYear())
+}
+
 interface Props {
   game: Game
   state: AppState
@@ -101,7 +115,12 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
   const [editingOptions, setEditingOptions] = useState(false)
   const [editingDetails, setEditingDetails] = useState(false)
   const [choosingArt, setChoosingArt] = useState(false)
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null)
   const [brokenLogo, setBrokenLogo] = useState<string>()
+  const [wanted, setWanted] = useState<GameTab>(() => lastTab(game.id))
+  const [mods, setMods] = useState<number>()
+  const achievements = useAchievements(game, state)
+  const closeMore = useCallback(() => setMore(null), [])
   const logo = game.logo === brokenLogo ? undefined : game.logo
   const play = (skipSetup = false): void => void attempt(() => window.obsidian.launch(game.id, skipSetup))
   const notice = useNotice()
@@ -130,51 +149,85 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
     else if (primary === 'store-install') void attempt(() => window.obsidian.installViaStore(game.id))
     else play()
   }
+  const openFolder = (): void => void attempt(() => window.obsidian.openFolder(game.id))
+  const shortcut = (): void =>
+    void attempt(() => window.obsidian.createShortcut(game.id)).then((ok) => ok && notice(t('shortcut.done', { title: game.title })))
 
   const others = copies.get(game.id) ?? []
   const remove = (): void =>
     void attempt(() => uninstall(game)).then((ok) => ok && game.store === 'manual' && onBack())
+  const askRemove = (): void => (confirmsUninstall(game) ? setConfirming(true) : remove())
+
+  const tabs = tabsFor(game, achievements?.total ?? 0)
+  // Achievements come a moment later than the page, so what was wanted is kept until its tab is there.
+  const tab = tabs.includes(wanted) ? wanted : 'overview'
+  const show = (next: GameTab): void => {
+    keepTab(game.id, next)
+    setWanted(next)
+  }
+  const meta = [storeName(game.store), game.developer, releaseYear(game), game.genres?.slice(0, 3).join(', ')].filter(Boolean)
+  const facts: [string, ReactNode][] = [
+    [t('game.store'), storeName(game.store)],
+    [t('game.developer'), game.developer],
+    [t('game.released'), released],
+    [t('game.genres'), game.genres?.join(', ')],
+    [t('game.folder'), game.installed && game.installPath && <span className="save-path">{game.installPath}</span>]
+  ]
+  const item = (icon: ReactNode, label: string, act: () => void, off = false, danger = false): ReactNode => (
+    <button role="menuitem" className={danger ? 'danger' : undefined} disabled={off} onClick={() => { closeMore(); act() }}>{icon}{label}</button>
+  )
+  /** A game that came without a banner shows its cover instead, blurred behind and as it is beside the name. */
+  const coverOnly = !game.hero && !!game.cover
 
   return (
     <article className="detail">
       {/* Only drawn where the stylesheet asks for it: with the ambient glow, and not while a game is open. */}
-      <div className="backdrop" aria-hidden="true"><Art className="backdrop-art" src={game.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} /></div>
-      <div className="hero">
-        <Art className="hero-art" src={game.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
-        <button className="btn back" onClick={onBack}><Icon name="back" /> {t('shop.back')}</button>
-        <div className="hero-name">
-          <h1 className={logo ? 'has-logo' : ''}>
-            {logo ? <img src={logo} alt={game.title} onError={() => setBrokenLogo(logo)} /> : game.title}
-          </h1>
+      <div className="backdrop" aria-hidden="true"><Art className="backdrop-art" src={game.hero ?? game.cover} title="" fallback={<ThemeArt theme={state.settings.theme} />} /></div>
+      <header className="hero">
+        <div className={coverOnly ? 'hero-picture of-cover' : 'hero-picture'}>
+          <Art className="hero-art" src={game.hero ?? game.cover} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
         </div>
-      </div>
+        <button className="btn back" onClick={onBack}><Icon name="back" /> {t('shop.back')}</button>
+        <div className="hero-body">
+          {coverOnly && <Art className="hero-cover" src={game.cover} title="" fallback={null} />}
+          <div className="hero-text">
+            <h1 className={logo ? 'has-logo' : ''}>
+              {logo ? <img src={logo} alt={game.title} onError={() => setBrokenLogo(logo)} /> : game.title}
+            </h1>
+            <p className="hero-meta">{meta.map((part) => <span key={String(part)}>{part}</span>)}</p>
+            <div className="actions">
+              {primary !== 'none' && (
+                <button className={`btn primary play ${running ? 'on' : ''}`} autoFocus disabled={primaryLocked(primary, !!running, task)} onClick={start}>
+                  {running ? <Icon name="game" /> : game.installed ? <Icon name="play" /> : <Icon name="downloads" />}{' '}
+                  {primary === 'store-install' && !running ? t('game.installInStore', { store: storeName(game.store) }) : playLabel(game, running)}
+                </button>
+              )}
+              {running && <StopButton game={game} stopper={stopper} />}
+              {game.installed && game.helper && game.updateAvailable && <button className="btn tall" disabled={locked} onClick={() => queue('update')}><Icon name="update" />{t('game.update')}</button>}
+              <FavoriteButton on={game.favorite} onToggle={() => patch({ favorite: !game.favorite })} />
+              <button
+                className="btn icon tall" aria-haspopup="menu" aria-expanded={!!more} aria-label={t('game.more')} title={t('game.more')}
+                onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setMore({ x: box.left, y: box.bottom + 6 }) }}
+              ><Icon name="more" /></button>
+            </div>
+          </div>
+        </div>
+      </header>
 
-      <div className="actions">
-        {primary !== 'none' && (
-          <button className="btn primary big" autoFocus disabled={primaryLocked(primary, !!running, task)} onClick={start}>
-            {game.installed ? <Icon name="play" /> : <Icon name="downloads" />}{' '}
-            {primary === 'store-install' && !running ? t('game.installInStore', { store: storeName(game.store) }) : playLabel(game, running)}
-          </button>
+      <dl className="stat-strip">
+        <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>
+        {running === 'running' && <div className="live"><dt>{t('game.thisSession')}</dt><dd><PlayClock id={game.id} /></dd></div>}
+        <div><dt>{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
+        {achievements && (
+          <div className="with-ring">
+            <dt>{t('achievements.title')}</dt>
+            <dd>{t('achievements.progress', { unlocked: achievements.unlocked, total: achievements.total })}</dd>
+            <dd><Ring percent={share(achievements.unlocked, achievements.total)} /></dd>
+          </div>
         )}
-        {running && <StopButton game={game} stopper={stopper} />}
-        <button className="btn" aria-pressed={game.favorite} onClick={() => patch({ favorite: !game.favorite })}>
-          <Icon name="favorite" /> {t('game.favorite')}
-        </button>
-        <button className="btn" aria-pressed={game.hidden} onClick={() => patch({ hidden: !game.hidden })}>
-          <Icon name="hidden" /> {game.hidden ? t('game.unhide') : t('game.hide')}
-        </button>
-        <select aria-label={t('status.label')} value={game.status ?? ''} onChange={(e) => patch({ status: e.target.value as PlayStatus | '' })}>
-          <option value="">{t('status.none')}</option>
-          {PLAY_STATUSES.map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
-        </select>
-        {game.installPath && <button className="btn" onClick={() => void attempt(() => window.obsidian.openFolder(game.id))}><Icon name="folder" /> {t('game.openFolder')}</button>}
-        {game.store !== 'amazon' && game.store !== 'manual' && (
-          <button className="btn" onClick={() => void attempt(() => window.obsidian.openStorePage(game.id))}><Icon name="external" /> {t('game.storePage')}</button>
-        )}
-        {game.installed && (
-          <button className="btn" onClick={() => void attempt(() => window.obsidian.createShortcut(game.id)).then((ok) => ok && notice(t('shortcut.done', { title: game.title })))}>{t('shortcut.create')}</button>
-        )}
-      </div>
+        <div><dt>{t('game.size')}</dt><dd>{game.installed ? formatSize(game.sizeBytes || undefined) : t('common.notInstalled')}</dd></div>
+      </dl>
+
       {game.missing && (
         <div className="notice row wrap" role="status">
           <span className="grow">{t('manual.missing', { path: game.exe ?? '' })}</span>
@@ -184,90 +237,138 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
       {primary === 'none' && (
         <p className="hint">{t('game.cannotInstall', { store: storeName(game.store) })}</p>
       )}
-      {task && task.status !== 'done' && <TaskProgress task={task} />}
+      {task && task.status !== 'done' && <div className="card detail-task"><TaskProgress task={task} /></div>}
       {savesConflict(task) && (
-        <div className="row wrap">
+        <div className="row wrap detail-task">
           <button className="btn" disabled={locked} onClick={() => queue('sync', 'local')}>{t('game.keepLocalSaves')}</button>
           <button className="btn" disabled={locked} onClick={() => queue('sync', 'cloud')}>{t('game.keepCloudSaves')}</button>
         </div>
       )}
 
-      <dl className="facts">
-        <div><dt>{t('game.playtime')}</dt><dd><LivePlaytime game={game} /></dd></div>
-        {running === 'running' && <div><dt>{t('game.thisSession')}</dt><dd><PlayClock id={game.id} /></dd></div>}
-        <div><dt>{t('game.lastPlayed')}</dt><dd>{formatAgo(game.lastPlayed)}</dd></div>
-        <div><dt>{t('game.size')}</dt><dd>{game.installed ? formatSize(game.sizeBytes || undefined) : t('common.notInstalled')}</dd></div>
-        <div><dt>{t('game.store')}</dt><dd>{storeName(game.store)}</dd></div>
-        {game.developer && <div><dt>{t('game.developer')}</dt><dd>{game.developer}</dd></div>}
-        {released && <div><dt>{t('game.released')}</dt><dd>{released}</dd></div>}
-        {!!game.genres?.length && <div><dt>{t('game.genres')}</dt><dd>{game.genres.join(', ')}</dd></div>}
-      </dl>
-      {others.length > 0 && (
-        <div className="row wrap also" role="group" aria-label={t('copies.also')}>
-          <span>{t('copies.also')}</span>
-          {others.map((g) => (
-            <button key={g.id} className="btn small" title={g.title} onClick={() => onOpen(g)}>
-              {g.installed ? storeName(g.store) : t('library.storeNotInstalled', { store: storeName(g.store) })}
-            </button>
-          ))}
-        </div>
-      )}
-      {game.description && <p className="about">{game.description}</p>}
+      <Tabs
+        of="game" label={t('game.parts')} current={tab} onChoose={show}
+        tabs={tabs.map((id) => ({
+          id, name: t(TAB_NAMES[id]),
+          count: id === 'achievements' && achievements ? `${formatNumber(achievements.unlocked)}/${formatNumber(achievements.total)}`
+            : id === 'mods' && mods ? formatNumber(mods) : undefined
+        }))}
+      />
 
-      <div className="panels">
-        <section>
-          <h2>{t('rating.label')}</h2>
-          <Rating value={game.rating ?? 0} onChange={(rating) => patch({ rating })} />
-        </section>
-        <Notes key={game.id} game={game} />
-        <GameSessions game={game} state={state} />
-        <Achievements key={game.id} game={game} state={state} />
-        <section>
-          <h2>{t('game.collections')}</h2>
-          <Collections game={game} all={collections} onChange={(c) => patch({ collections: c })} />
-        </section>
-        <section>
+      <TabPart of="game" id="overview" current={tab} className="overview">
+        <div className="stack">
+          <section className="card about">
+            <h2>{t('game.about')}</h2>
+            {game.description
+              ? <p>{game.description}</p>
+              : <EmptyState icon={<Icon name="edit" />} action={<button className="btn small" onClick={() => setEditingDetails(true)}>{t('details.edit')}</button>}>{t('game.noAbout')}</EmptyState>}
+            {others.length > 0 && (
+              <div className="row wrap also" role="group" aria-label={t('copies.also')}>
+                <span>{t('copies.also')}</span>
+                {others.map((g) => (
+                  <button key={g.id} className="btn small" title={g.title} onClick={() => onOpen(g)}>
+                    {g.installed ? storeName(g.store) : t('library.storeNotInstalled', { store: storeName(g.store) })}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+          {achievements && <AchievementHighlights found={achievements} onAll={() => show('achievements')} />}
+        </div>
+        <div className="stack">
+          <GameSessions game={game} state={state} />
+          <Notes key={game.id} game={game} />
+        </div>
+        <div className="stack">
+          <section className="card">
+            <h2>{t('rating.label')}</h2>
+            <Rating value={game.rating ?? 0} onChange={(rating) => patch({ rating })} />
+            <label className="field">
+              {t('status.label')}
+              <select value={game.status ?? ''} onChange={(e) => patch({ status: e.target.value as PlayStatus | '' })}>
+                <option value="">{t('status.none')}</option>
+                {PLAY_STATUSES.map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
+              </select>
+            </label>
+          </section>
+          <section className="card">
+            <h2>{t('game.collections')}</h2>
+            <Collections game={game} all={collections} onChange={(c) => patch({ collections: c })} />
+          </section>
+          <section className="card">
+            <h2>{t('library.details')}</h2>
+            <dl className="fact-list">
+              {facts.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+            </dl>
+          </section>
+        </div>
+      </TabPart>
+
+      {achievements && (
+        <TabPart of="game" id="achievements" current={tab}><AchievementList key={game.id} found={achievements} /></TabPart>
+      )}
+      {game.installed && game.installPath && (
+        <TabPart of="game" id="mods" current={tab} className="mods-part">
+          <Mods key={`mods:${game.id}`} game={game} locked={locked || state.tidying.includes(game.id)} onCount={setMods} />
+        </TabPart>
+      )}
+      {game.installed && (
+        <TabPart of="game" id="saves" current={tab}>
+          <Saves key={game.id} game={game} state={state} locked={locked || state.tidying.includes(game.id)} onSettings={onSettings} />
+        </TabPart>
+      )}
+      <TabPart of="game" id="manage" current={tab} className="columns">
+        <section className="card rows">
           <h2>{t('game.customise')}</h2>
           <SavedField label={t('game.name')} value={game.title} onSave={(title) => patch({ title })} />
-          <div className="row wrap">
-            <button className="btn" onClick={() => setEditingOptions(true)}>{t('game.launchOptions')}</button>
-            <button className="btn" onClick={() => setChoosingArt(true)}>{t('art.title')}</button>
-            <button className="btn" onClick={() => setEditingDetails(true)}>{t('details.edit')}</button>
-          </div>
+          <Row name={t('art.short')} hint={t('art.hint')}><button className="btn" onClick={() => setChoosingArt(true)}>{t('art.title')}</button></Row>
+          <Row name={t('library.details')} hint={t('details.hint')}><button className="btn" onClick={() => setEditingDetails(true)}>{t('details.edit')}</button></Row>
+          <Row name={t('options.short')} hint={t('options.hint')}><button className="btn" onClick={() => setEditingOptions(true)}>{t('game.launchOptions')}</button></Row>
+          <SwitchRow name={t('manage.hide')} hint={t('manage.hideHint')} on={game.hidden} onChange={(hidden) => patch({ hidden })} />
         </section>
-        {game.installed && (
-          <Saves key={game.id} game={game} state={state} locked={locked || state.tidying.includes(game.id)} onSettings={onSettings} />
-        )}
-        {game.installed && game.installPath && (
-          <Mods key={`mods:${game.id}`} game={game} locked={locked || state.tidying.includes(game.id)} />
-        )}
-        {game.installed && <section>
-          <h2>{t('game.manage')}</h2>
-          <div className="row wrap">
-            {game.adoptBy && game.installPath && (
-              <button className="btn" disabled={locked} onClick={() => setAdopting(true)}>{t('game.adopt')}</button>
-            )}
-            {game.helper && (
-              <>
-                {game.updateAvailable && <button className="btn" disabled={locked} onClick={() => queue('update')}>{t('game.update')}</button>}
-                <button className="btn" disabled={locked} onClick={() => queue('repair')}>{t('game.repair')}</button>
-                {!!game.setupSteps?.length && !game.setupPending && (
-                  <button className="btn" disabled={locked} onClick={() => setSettingUp(true)}>{t('game.setUpAgain')}</button>
-                )}
-                {/* Amazon doesn't sell DLC apart from its game. */}
-                {game.helper !== 'nile' && <button className="btn" disabled={locked} onClick={() => setInstalling(true)}>{t('game.addDlc')}</button>}
-                <button className="btn" disabled={locked} onClick={move}>{t('game.move')}</button>
-                {canSyncSaves(game) && <button className="btn" disabled={locked} onClick={() => queue('sync')}>{t('game.sync')}</button>}
-              </>
-            )}
-            {game.store === 'manual' && <button className="btn" disabled={locked} onClick={chooseProgram}>{t('manual.change')}</button>}
-            <button className="btn danger" disabled={locked} onClick={() => (confirmsUninstall(game) ? setConfirming(true) : remove())}>
-              {uninstallLabel(game)}
-            </button>
-          </div>
+        {game.installed && <section className="card rows">
+          <h2>{t('manage.files')}</h2>
+          {game.installPath && <Row name={t('game.folder')} hint={<span className="save-path">{game.installPath}</span>}><button className="btn" onClick={openFolder}>{t('game.openFolder')}</button></Row>}
+          {game.adoptBy && game.installPath && (
+            <Row name={t('manage.adopt')} hint={t('manage.adoptHint')}><button className="btn" disabled={locked} onClick={() => setAdopting(true)}>{t('game.adopt')}</button></Row>
+          )}
+          {game.helper && (
+            <>
+              <Row name={t('manage.repair')} hint={t('manage.repairHint')}><button className="btn" disabled={locked} onClick={() => queue('repair')}>{t('game.repair')}</button></Row>
+              {!!game.setupSteps?.length && !game.setupPending && (
+                <Row name={t('manage.setup')} hint={t('manage.setupHint')}><button className="btn" disabled={locked} onClick={() => setSettingUp(true)}>{t('game.setUpAgain')}</button></Row>
+              )}
+              {/* Amazon doesn't sell DLC apart from its game. */}
+              {game.helper !== 'nile' && <Row name={t('manage.dlc')} hint={t('manage.dlcHint')}><button className="btn" disabled={locked} onClick={() => setInstalling(true)}>{t('game.addDlc')}</button></Row>}
+              <Row name={t('manage.move')} hint={t('manage.moveHint')}><button className="btn" disabled={locked} onClick={move}>{t('game.move')}</button></Row>
+              {canSyncSaves(game) && <Row name={t('manage.sync')} hint={t('manage.syncHint')}><button className="btn" disabled={locked} onClick={() => queue('sync')}>{t('game.sync')}</button></Row>}
+            </>
+          )}
+          {game.store === 'manual' && <Row name={t('manage.program')} hint={game.exe && <span className="save-path">{game.exe}</span>}><button className="btn" disabled={locked} onClick={chooseProgram}>{t('manual.change')}</button></Row>}
+          <Row name={t(game.store === 'manual' ? 'game.remove' : 'game.uninstall')} hint={t(game.store === 'manual' ? 'manage.removeHint' : game.helper ? 'manage.uninstallHint' : 'manage.uninstallElsewhere')}>
+            <button className="btn danger" disabled={locked} onClick={askRemove}>{uninstallLabel(game)}</button>
+          </Row>
         </section>}
-      </div>
+      </TabPart>
 
+      {more && (
+        <Menu x={more.x} y={more.y} label={t('menu.for', { title: game.title })} onClose={closeMore}>
+          {game.installPath && item(<Icon name="folder" />, t('game.openFolder'), openFolder)}
+          {game.store !== 'amazon' && game.store !== 'manual' && item(<Icon name="external" />, t('game.storePage'), () => void attempt(() => window.obsidian.openStorePage(game.id)))}
+          {game.installed && item(<Icon name="shortcut" />, t('shortcut.create'), shortcut)}
+          {item(game.hidden ? <Icon name="visible" /> : <Icon name="hidden" />, game.hidden ? t('game.unhide') : t('game.hide'), () => patch({ hidden: !game.hidden }))}
+          <div className="context-sep" />
+          {item(<Icon name="setting" />, t('game.launchOptions'), () => setEditingOptions(true))}
+          {item(<Icon name="image" />, t('art.title'), () => setChoosingArt(true))}
+          {item(<Icon name="edit" />, t('details.edit'), () => setEditingDetails(true))}
+          {game.installed && (
+            <>
+              <div className="context-sep" />
+              {game.helper && item(<Icon name="checkup" />, t('game.repair'), () => queue('repair'), locked)}
+              {item(<Icon name="trash" />, uninstallLabel(game), askRemove, locked, true)}
+            </>
+          )}
+        </Menu>
+      )}
       {stopper.dialogs}
       {installing && <InstallDialog game={game} state={state} copies={others} onClose={() => setInstalling(false)} />}
       {editingOptions && <GameOptions game={game} canBackUp={canBackUp(game, state)} onClose={() => setEditingOptions(false)} />}

@@ -11,6 +11,7 @@ import './settings.css'
 import { groupAt, GROUP_IDS, GROUPS, settingOf, type GroupId, type SettingId } from './settings-list'
 import { SettingsSearch } from './SettingsSearch'
 import { CONSOLE_KEY } from './shortcuts'
+import { PageHeader } from './kit'
 import { Confirm, useAttempt, useNotice } from './ui'
 
 /** How long a setting that was looked for stands out, and how long a change says that it was saved. */
@@ -116,7 +117,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome, fromConsole
   return (
     <SavedContext value={saved?.id ?? null}>
       <div className="page settings">
-        <h1>{t('settings.title')}</h1>
+        <PageHeader title={t('settings.title')} about={t('settings.lede')} />
         <div className="settings-side">
           <SettingsSearch state={state} onChoose={showSetting} />
           <GroupBar />

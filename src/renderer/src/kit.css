@@ -1,0 +1,166 @@
+/* The parts every page is made of. See kit.tsx for what draws them. */
+/* Under the SIL Open Font License, which is in public/licenses and comes with the app. Cut down to Latin letters. */
+@font-face { font-family: 'Montserrat'; src: url(./fonts/montserrat.woff2) format('woff2'); font-weight: 500 900; font-display: block; }
+
+/* All of it comes from a theme's own colours, so a new theme needs nothing more. Each is also set again for the preview of a theme. */
+:root, [data-theme] {
+  /* From the edge of a panel to what is in it. Its rows reach back over that. */
+  --pad: 22px;
+  --turn: 46;
+  /* The accent's companion: as light and as strong, a little further round the wheel. */
+  --accent-2: oklch(from var(--accent) l c calc(h + var(--turn)));
+  --blend: linear-gradient(105deg, var(--accent), var(--accent-2));
+  --hair: color-mix(in srgb, var(--line) 70%, transparent);
+  --edge: color-mix(in srgb, var(--accent) 34%, var(--line));
+  --panel: linear-gradient(150deg, color-mix(in srgb, color-mix(in srgb, var(--accent) 9%, var(--raised)) 84%, transparent), color-mix(in srgb, var(--raised) 58%, transparent) 55%, color-mix(in srgb, color-mix(in srgb, var(--accent-2) 8%, var(--raised)) 66%, transparent));
+  /* The same without anything showing through, for what lies over other text. */
+  --panel-solid: color-mix(in srgb, var(--raised) 72%, var(--bg));
+  --tone: color-mix(in srgb, var(--text) 3.5%, transparent);
+  /* Something to type in, choose from or look into lies deeper than what it is on. */
+  --well: color-mix(in srgb, var(--side) 78%, transparent);
+  --quiet: color-mix(in srgb, var(--text) 7%, transparent);
+  --good: light-dark(#0b6b4d, #5fe0b4);
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.22);
+}
+/* From orange the companion would be a sour yellow, so it goes the other way, to red. */
+:root:is([data-theme='ember'], [data-theme='parchment'])[data-accent='auto'], [data-theme='ember'], [data-theme='parchment'] { --turn: -34; }
+:root:is([data-accent='gold'], [data-accent='orange']) { --turn: -34; }
+/* Nobody checked the colours someone makes up, so the gradient only goes away from the text on it, never towards it. */
+[data-theme='custom'] { --blend: linear-gradient(105deg, var(--accent), color-mix(in oklab, var(--accent) 80%, oklch(from var(--on-accent) calc(1 - l) 0 0))); }
+[data-theme='blackout'] { --hair: var(--line); --panel-solid: #0b0910; }
+
+/* A layer of its own, which is painted once. */
+.atmosphere { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; will-change: transform; }
+.atmosphere svg { display: none; width: 100%; height: min(560px, 78%); mask-image: linear-gradient(to bottom, #000 6%, rgb(0 0 0 / 0.62) 24%, rgb(0 0 0 / 0.3) 41%, rgb(0 0 0 / 0.14) 66%, transparent 96%), linear-gradient(to right, rgb(0 0 0 / 0.3) 46%, #000 74%); mask-composite: intersect; }
+/* Strong where only a page's name is, and weak below, where small text may stand on it. A very light accent is held back. */
+.glow-1 { stop-color: oklch(from var(--accent) min(l, 0.64) c h); }
+.glow-2 { stop-color: oklch(from var(--accent-2) min(l, 0.64) c h); }
+.edges { fill: none; stroke: color-mix(in srgb, var(--accent) 40%, #fff); stroke-width: 0.8; opacity: 0.22; vector-effect: non-scaling-stroke; }
+@media (forced-colors: none) {
+  :root[data-ambient='true'] .atmosphere svg { display: block; }
+  :root[data-ambient='true'] .atmosphere {
+    background:
+      radial-gradient(ellipse 60% 55% at 0% 105%, color-mix(in srgb, var(--accent) 17%, transparent), transparent),
+      radial-gradient(ellipse 55% 50% at 102% 104%, color-mix(in srgb, var(--accent-2) 15%, transparent), transparent);
+  }
+  /* Black stays black: only the edges of the stone are seen, and a trace of light on them. */
+  :root[data-ambient='true'][data-theme='blackout'] .atmosphere { background: none; }
+  [data-theme='blackout'] .faces { opacity: 0.2; }
+  [data-theme='blackout'] .edges { opacity: 0.34; }
+}
+:root:is([data-theme='daylight'], [data-theme='frost'], [data-theme='parchment'], [data-scheme='light']) .faces { opacity: 0.5; }
+:root:is([data-theme='daylight'], [data-theme='frost'], [data-theme='parchment'], [data-scheme='light']) .edges { stroke: #fff; opacity: 0.8; }
+
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding-bottom: 6px; }
+.page-header > div:first-child { display: grid; gap: 6px; min-width: 0; }
+.page-header h1 { font-size: 34px; }
+
+.card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; justify-items: start; padding: 20px var(--pad); border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--panel); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--edge) 75%, transparent); }
+.card > :is(header, ul, ol, dl, form, table, p, .wide, details, .play-chart, .task) { width: 100%; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.card-head .hint { margin-top: 3px; }
+/* Rows that reach both edges, told apart by their tone. */
+.card.rows { gap: 0; padding-block: 0; }
+.card.rows > :is(h2, .card-head) { padding: 18px 0 14px; }
+.card.rows > .setting { padding-block: 13px; }
+.card.rows > .setting:last-child { border-radius: 0 0 var(--r-l) var(--r-l); }
+.card.rows > :not(.setting, h2, .card-head) { margin-block: 14px; }
+
+.pill, .tag { display: inline-flex; align-items: center; gap: 7px; min-height: 24px; padding: 1px 11px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); color: var(--soft); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill[data-tone='good'] { color: var(--good); }
+.pill[data-tone='accent'] { color: var(--accent); }
+.pill[data-tone='bad'] { color: var(--bad); }
+.tag { min-height: 20px; padding: 0 8px; border-radius: var(--r-s); font-weight: 400; }
+.count { margin-left: 7px; font-size: 0.86em; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.8; }
+
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; max-width: 100%; padding: 3px; border-radius: var(--r-m); background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); }
+/* A picture at the top of a page covers that light, so that only one of them is seen. */
+:is(.hero, .resume)::before { content: ''; position: absolute; z-index: -2; inset: 0; background: linear-gradient(to bottom, var(--bg) 62%, transparent); }
+
+.segmented button { display: inline-grid; grid-auto-flow: column; align-items: center; min-height: 32px; padding: 0 14px; border: 1px solid transparent; border-radius: calc(var(--r-m) - 2px); background: none; color: var(--soft); font-size: 13px; transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 20%, var(--raised)); color: var(--text); font-weight: 600; }
+
+/* Over the page once it has scrolled up to the top, and part of it before that. */
+.tabs { container-type: scroll-state; position: sticky; top: 0; z-index: 4; display: flex; gap: 4px; margin: 0 28px 22px; overflow-x: auto; scrollbar-width: none; isolation: isolate; }
+.tabs::before { content: ''; position: absolute; inset: 0; z-index: -1; border-bottom: 1px solid var(--hair); }
+@container scroll-state(stuck: top) { .tabs::before { background: color-mix(in srgb, var(--bg) 96%, var(--accent)); } }
+.tab { position: relative; flex: none; min-height: 48px; padding: 0 16px; border: 0; background: none; color: var(--soft); font: 700 14px var(--display); transition: color var(--t-fast) var(--ease); }
+.tab::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--blend); opacity: 0; scale: 0.4 1; transition: opacity var(--t-fast) var(--ease), scale var(--t-fast) var(--ease); }
+.tab:hover { color: var(--text); }
+.tab[aria-selected='true'] { color: var(--text); }
+.tab[aria-selected='true']::after { opacity: 1; scale: 1; }
+.tab:focus-visible { outline-offset: -4px; border-radius: var(--r-m); }
+.tab .count { padding: 1px 8px; border-radius: 10px; background: var(--quiet); opacity: 1; }
+.tab[aria-selected='true'] .count { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+/* What the focus moves to must not end up under that bar. */
+main:has(.tabs) { scroll-padding: 64px 0 20px; }
+.part[hidden] { display: none; }
+
+.empty-state { display: grid; justify-items: center; gap: 12px; width: 100%; padding: 18px 12px; text-align: center; color: var(--soft); }
+.empty-state > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+.empty-state svg { width: 24px; height: 24px; }
+.empty-state p { max-width: 52ch; text-wrap: balance; }
+.empty-state .btn { color: var(--text); }
+.empty-state .btn.primary { color: var(--on-accent); }
+
+.ring { position: relative; display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(var(--accent), var(--accent-2) var(--part), color-mix(in srgb, var(--text) 14%, transparent) 0); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+
+.achievements { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; justify-items: start; }
+.trophy-sum { width: 100%; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 22px; }
+.trophy-cup { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%); color: var(--accent); }
+.trophy-cup svg { width: 46px; height: 46px; }
+.trophy-progress { display: grid; gap: 6px; width: 100%; font-variant-numeric: tabular-nums; }
+.trophy-progress h2 { color: var(--soft); font-size: 14px; }
+.trophy-progress p { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; max-width: none; }
+.trophy-progress p span { font: 800 30px/1.1 var(--display); }
+.trophy-progress p b { color: var(--soft); }
+.trophy-progress progress { height: 10px; }
+/* A count, not a job under way, so it stands still. */
+.trophy-progress progress::-webkit-progress-value { background: var(--blend); animation: none; }
+.trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; width: 100%; }
+.trophy { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 14px; align-content: start; min-height: 92px; padding: 15px 16px; border: 1px solid var(--hair); border-radius: var(--r-l); overflow-wrap: anywhere; }
+.trophy > :not(.trophy-picture) { grid-column: 2; }
+.trophy b { font-size: 14.5px; line-height: 1.3; }
+.trophy > span { font-size: 13px; line-height: 1.4; }
+.trophy small { line-height: 1.5; }
+.trophy.unlocked { border-color: color-mix(in srgb, var(--accent) 62%, transparent); background: linear-gradient(120deg, color-mix(in srgb, color-mix(in srgb, var(--accent) 20%, var(--raised)) 80%, transparent), color-mix(in srgb, color-mix(in srgb, var(--accent-2) 15%, var(--raised)) 62%, transparent)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 70%, #fff), 0 0 22px color-mix(in srgb, var(--accent) 13%, transparent); }
+.trophy.unlocked .when { color: var(--accent); font-weight: 600; }
+.trophy.locked { background: color-mix(in srgb, var(--raised) 46%, transparent); }
+.trophy.locked b { color: color-mix(in srgb, var(--text) 82%, var(--soft)); }
+.trophy.locked > span:not(.trophy-picture) { color: var(--soft); }
+.trophy-picture { position: relative; grid-row: 1 / span 5; width: 56px; height: 56px; }
+.trophy-icon { display: grid; place-items: center; width: 100%; height: 100%; border-radius: var(--r-m); background: color-mix(in srgb, var(--accent) 14%, var(--side)); color: var(--accent); object-fit: cover; }
+.trophy-icon svg { width: 26px; height: 26px; }
+.trophy.locked .trophy-icon { filter: grayscale(1); opacity: 0.62; }
+/* One still waiting for its file stays unseen, as every other picture does, though the line above would show its empty box. */
+.trophy.locked img.art-wait { opacity: 0; }
+.trophy-picture i { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--panel-solid); box-shadow: 0 0 0 1px var(--line); color: var(--soft); }
+.trophy-picture i svg { width: 12px; height: 12px; }
+.trophy-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 18px 24px; width: 100%; }
+.trophy-groups h3 { margin-bottom: 10px; color: var(--soft); font-size: 13px; }
+.trophies.brief { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.brief .trophy { grid-template-columns: 44px minmax(0, 1fr); gap: 0 12px; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.brief .trophy-picture { width: 44px; height: 44px; }
+
+@media (forced-colors: active) {
+  .card, .trophy, .segmented, .pill { border: 1px solid CanvasText; box-shadow: none; }
+  .trophy.unlocked { border-width: 3px; }
+  .brief .trophy { border: 0; }
+  .tab[aria-selected='true'], .segmented [aria-pressed='true'] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .tab::after { background: Highlight; }
+  .tabs::before { background: Canvas; }
+  .ring { display: none; }
+  .trophy-progress progress::-webkit-progress-value { background: Highlight; }
+}
+@media (max-width: 760px) {
+  .tabs { margin-inline: 18px; }
+  :root { --pad: 16px; }
+  .card { padding-block: 16px; }
+  .card.rows { padding-block: 0; }
+  .page-header h1 { font-size: 28px; }
+  .trophy-sum { gap: 14px; }
+  .trophy-cup { width: 52px; height: 52px; }
+  .trophy-cup svg { width: 32px; height: 32px; }
+}

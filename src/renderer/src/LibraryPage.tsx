@@ -1,4 +1,3 @@
-import { ThemeArt } from './ThemeArt'
 import { Check } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -7,6 +6,7 @@ import { PLAY_STATUSES, SORTS, STORE_NAMES, type AppState, type Game, type Libra
 import { openMenu, topDialog } from './nav'
 import { isTyping } from './shortcuts'
 import { chooseGames, selectionKey } from './selection'
+import { Carousel } from './Carousel'
 import { ContextMenu } from './ContextMenu'
 import { confirmsUninstall, ConfirmUninstall, uninstall } from './Detail'
 import { Icon } from './Icon'
@@ -16,11 +16,11 @@ import { menuSpot } from './Menu'
 import { SearchTools } from './SearchTools'
 import { PlayClock } from './Playtime'
 import { SelectBar } from './SelectBar'
-import { StopButton, useStopGame } from './StopGame'
+import { useStopGame } from './StopGame'
 import { Art, useAttempt } from './ui'
 import {
-  agoPhrase, filterGames, formatAgo, formatPlaytime, formatSize, genresOf, gridWindow, isFiltered, NO_FILTERS, oneOfEach, pruneSelection,
-  selectRange, sortGames, WINDOW_FROM, type Copies, type Filter, type GridMetrics
+  filterGames, formatAgo, formatPlaytime, formatSize, genresOf, gridWindow, isFiltered, NO_FILTERS, oneOfEach, pruneSelection,
+  selectRange, WINDOW_FROM, type Copies, type Filter, type GridMetrics
 } from './view'
 
 /** Where the library was when a game was opened from it. */
@@ -79,9 +79,6 @@ export function LibraryPage({
   }), [state.games])
 
   const filtered = isFiltered(filter)
-  const resume = filter.shelf === 'all' && !filtered
-    ? sortGames(state.games.filter((g) => g.installed && !g.hidden && !g.setupPending && g.lastPlayed > 0), 'recent')[0]
-    : undefined
   const heading =
     filter.shelf === 'all' ? t('nav.allGames')
     : filter.shelf === 'favorites' ? t('nav.favorites')
@@ -161,22 +158,7 @@ export function LibraryPage({
 
   return (
     <>
-      {resume && (
-        <section className="resume" aria-label={t('library.continue')}>
-          <Art className="resume-art" src={resume.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
-          <div className="resume-text">
-            <h2>{resume.title}</h2>
-            <p>{lastPlayedText(resume)}<PlayClock id={resume.id} before=" · " /></p>
-            <div className="row">
-              <button className="btn primary" disabled={!!state.running[resume.id]} onClick={() => void attempt(() => window.obsidian.launch(resume.id))}>
-                <Icon name="play" /> {state.running[resume.id] ? t('common.playing') : t('library.resume')}
-              </button>
-              {state.running[resume.id] && <StopButton game={resume} stopper={stopper} />}
-              <button className="btn" onClick={() => onOpen(resume)}>{t('library.details')}</button>
-            </div>
-          </div>
-        </section>
-      )}
+      {filter.shelf === 'all' && !filtered && <Carousel state={state} stopper={stopper} onOpen={onOpen} />}
 
       <header className="bar">
         <h1>{heading} <small role="status">{formatNumber(games.length)}</small></h1>
@@ -187,8 +169,8 @@ export function LibraryPage({
         <button className="btn" onClick={onSearch}>{t('library.quickLaunch')} <kbd>{t('common.quickLaunchKeys')}</kbd></button>
         <button className="btn icon" aria-label={t('library.surprise')} title={t('library.surprise')} disabled={!games.length} onClick={() => onSurprise(games)}><Icon name="dice" /></button>
       </header>
-      {stores.length > 1 && (
-        <div className="bar stores">
+      <div className="bar controls">
+        {stores.length > 1 && (
           <div className="chips" role="group" aria-label={t('library.store')}>
             {(['all', ...stores] as const).map((s) => (
               <button key={s} className="chip" aria-pressed={filter.store === s} onClick={() => set({ store: s })}>
@@ -196,9 +178,7 @@ export function LibraryPage({
               </button>
             ))}
           </div>
-        </div>
-      )}
-      <div className="bar controls">
+        )}
         <div className="filters" role="group" aria-label={t('library.moreFilters')}>
           <select aria-label={t('library.installed')} data-on={filter.installed !== 'any'} value={filter.installed} onChange={(e) => set({ installed: e.target.value as Filter['installed'] })}>
             <option value="any">{t('library.installedAny')}</option>
@@ -234,22 +214,24 @@ export function LibraryPage({
           {/* Not on Hidden, whose games a shelf doesn't show, nor on a shelf that already has filters of its own. */}
           {filtered && filter.shelf !== 'hidden' && !smart && <button className="btn" onClick={() => setNaming(true)}>{t('smart.save')}</button>}
         </div>
-        <div className="row">
-          <label className="check">
-            {t('library.sortBy')}
-            <select value={filter.sort} onChange={(e) => set({ sort: e.target.value as SortId })}>
-              {SORTS.map((id) => <option key={id} value={id}>{t(`sort.${id}`)}</option>)}
-            </select>
-          </label>
-          <button className="btn icon" aria-pressed={filter.reversed} aria-label={order} title={order} onClick={() => set({ reversed: !filter.reversed })}>
-            {filter.reversed ? <Icon name="sort-up" /> : <Icon name="sort-down" />}
-          </button>
+        <div className="tools">
+          <div className="row">
+            <label className="check">
+              {t('library.sortBy')}
+              <select value={filter.sort} onChange={(e) => set({ sort: e.target.value as SortId })}>
+                {SORTS.map((id) => <option key={id} value={id}>{t(`sort.${id}`)}</option>)}
+              </select>
+            </label>
+            <button className="btn icon" aria-pressed={filter.reversed} aria-label={order} title={order} onClick={() => set({ reversed: !filter.reversed })}>
+              {filter.reversed ? <Icon name="sort-up" /> : <Icon name="sort-down" />}
+            </button>
+          </div>
+          <div className="segmented" role="group" aria-label={t('library.view')}>
+            <button aria-pressed={filter.view === 'grid'} aria-label={t('library.viewGrid')} title={t('library.viewGrid')} onClick={() => show('grid')}><Icon name="grid" /></button>
+            <button aria-pressed={filter.view === 'list'} aria-label={t('library.viewList')} title={t('library.viewList')} onClick={() => show('list')}><Icon name="list" /></button>
+          </div>
+          <button className="btn" aria-pressed={!!selection} onClick={() => setSelection((s) => (s ? null : new Set()))}>{t('select.start')}</button>
         </div>
-        <div className="row" role="group" aria-label={t('library.view')}>
-          <button className="btn icon" aria-pressed={filter.view === 'grid'} aria-label={t('library.viewGrid')} title={t('library.viewGrid')} onClick={() => show('grid')}><Icon name="grid" /></button>
-          <button className="btn icon" aria-pressed={filter.view === 'list'} aria-label={t('library.viewList')} title={t('library.viewList')} onClick={() => show('list')}><Icon name="list" /></button>
-        </div>
-        <button className="btn" aria-pressed={!!selection} onClick={() => setSelection((s) => (s ? null : new Set()))}>{t('select.start')}</button>
       </div>
       {selection && (
         <SelectBar
@@ -305,13 +287,6 @@ export function LibraryPage({
       {naming && <NameShelf title={t('smart.save')} name="" action={t('details.save')} onSave={onSaveShelf} onClose={() => setNaming(false)} />}
     </>
   )
-}
-
-function lastPlayedText(g: Game): string {
-  const when = agoPhrase(g.lastPlayed)
-  return g.playtimeMin > 0
-    ? t('library.lastPlayedTotal', { when, playtime: formatPlaytime(g.playtimeMin) })
-    : t('library.lastPlayed', { when })
 }
 
 /** Options for a filter. The chosen one stays listed even if the last game that had it has gone. */
@@ -471,7 +446,7 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
       style={{ '--cover': `${state.settings.coverSize}px`, '--before': `${before}px`, '--after': `${after}px` } as CSSProperties}
     >
       {games.slice(first, end).map((g, i) => (
-        <li key={g.id} className="game" aria-setsize={games.length} aria-posinset={first + i + 1} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
+        <li key={g.id} className={state.running[g.id] ? 'game playing' : 'game'} aria-setsize={games.length} aria-posinset={first + i + 1} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
           <button
             className={`cover-button ${g.installed ? '' : 'away'}`}
             data-game={g.id}
@@ -511,7 +486,7 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
           )}
           {!selection && g.installed && !g.setupPending && !state.running[g.id] && (
             <button tabIndex={-1} className="play-btn" aria-label={t('game.play')} onClick={() => void attempt(() => window.obsidian.launch(g.id))}>
-              <Icon name="play" />
+              <Icon name="play" /><span>{t('game.play')}</span>
             </button>
           )}
         </li>
