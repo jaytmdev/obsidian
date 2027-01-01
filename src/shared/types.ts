@@ -254,6 +254,12 @@ export interface Settings {
   savedFilters: SavedFilter[]
   /** Show a game owned on several stores as one. */
   showOneCopy: boolean
+  /** Tell Discord which game is open, for friends to see. */
+  discordPresence: boolean
+  /** The application at Discord to show it under. Empty means Obsidian's own, when it has one. */
+  discordAppId: string
+  /** Add the game's total playtime to what Discord shows. */
+  discordShowPlaytime: boolean
 }
 
 /** One time a game was open. */

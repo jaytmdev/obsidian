@@ -16,7 +16,8 @@ const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('photo')
 const settings: Settings = {
   theme: 'obsidian', coverSize: 168, installDir: 'C:\\Games', minimizeOnLaunch: true, closeToTray: false, startWithWindows: false,
   notifications: true, language: 'system', helperPaths: {}, saveBackupDir: '', pauseWhilePlaying: false, keepAwake: true, autoUpdate: false,
-  welcomed: true, globalShortcut: '', uiScale: 1, startFullScreen: false, library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false
+  welcomed: true, globalShortcut: '', uiScale: 1, startFullScreen: false, library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false,
+  discordPresence: false, discordAppId: '', discordShowPlaytime: false
 }
 const shelf = (n: number): SavedFilter => ({
   id: `00000000-0000-4000-8000-00000000000${n}`, name: `Shelf ${n}`, query: '', store: 'all', installed: 'any', genre: '', status: '',

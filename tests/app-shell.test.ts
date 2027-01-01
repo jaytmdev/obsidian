@@ -213,7 +213,8 @@ const settings: Settings = {
   startWithWindows: false, notifications: true, language: 'system', helperPaths: {}, saveBackupDir: '',
   pauseWhilePlaying: false, keepAwake: true, autoUpdate: false,
   welcomed: true, globalShortcut: '', uiScale: 1, startFullScreen: false,
-  library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false
+  library: DEFAULT_VIEW, savedFilters: [], showOneCopy: false,
+  discordPresence: false, discordAppId: '', discordShowPlaytime: false
 }
 
 const shelf = (n: number, extra: Partial<SavedFilter> = {}): SavedFilter => ({

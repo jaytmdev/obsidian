@@ -4,6 +4,7 @@ import {
 } from '../../shared/types'
 import { driveOf, inactive, storageRows, storageSummary } from './storage'
 import { CoverSize } from './CoverSize'
+import { DiscordSettings } from './DiscordSettings'
 import { GlobalKeys } from './GlobalKeys'
 import { formatDateTime, formatNumber, formatPercent, rich, storeName, t } from './i18n'
 import { ImportLibrary } from './ImportLibrary'
@@ -410,6 +411,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome }: SettingsP
           {t('settings.pauseWhilePlaying')}
         </label>
       </section>
+      <DiscordSettings settings={settings} set={set} />
       <section className="card">
         <h2>{t('settings.windows')}</h2>
         <label className="check">

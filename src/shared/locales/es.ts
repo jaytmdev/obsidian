@@ -657,6 +657,18 @@ export const es: Locale = {
   'settings.copied': 'Diagnóstico copiado',
   'settings.copies': 'Copias anteriores de tus datos',
   'settings.copiesHint': 'Obsidian guarda una copia al día de tus ajustes, colecciones y tiempo de juego, de los últimos siete días que lo usaste.',
+  // Discord shows the user's friends the game that is open. {asset} is the name of an image, and stays as it is.
+  'settings.discord': 'Discord',
+  'settings.discordPresence': 'Mostrar en Discord el juego al que estás jugando',
+  'settings.discordPresenceHint': 'Tus amigos de Discord ven el juego, su portada y cuánto tiempo lleva abierto. Los juegos ocultos nunca se muestran. Discord tiene que estar abierto en este PC.',
+  'settings.discordPlaytime': 'Incluir tu tiempo de juego total',
+  'settings.discordAppId': 'ID de aplicación de Discord',
+  'settings.discordAppIdHint': 'En el Discord Developer Portal, elige New Application y copia su Application ID. Su nombre se muestra encima del juego. En Rich Presence, sube una imagen con el nombre {asset}.',
+  'settings.discordAppIdBad': 'Un ID de aplicación es un número de 17 a 20 cifras.',
+  'settings.discordNeedsId': 'No se muestra nada hasta que introduzcas un ID de aplicación.',
+  // Shown on Discord under the game's name, as in "on Steam" and "12.5 h played".
+  'discord.onStore': 'en {store}',
+  'discord.played': '{time} de juego',
   'settings.copyRestore': 'Restaurar',
   'settings.copyRestoreFrom': 'Restaurar: {when}',
   'settings.copyConfirmTitle': '¿Volver a esta copia?',
