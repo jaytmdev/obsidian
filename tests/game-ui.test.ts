@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
+import type { InstalledMod, ModTarget, ModPackage } from '../src/shared/mods'
 import type { AppState, Game, SaveBackup, Task } from '../src/shared/types'
 import { ContextMenu } from '../src/renderer/src/ContextMenu'
 import { Grid, ListHead } from '../src/renderer/src/LibraryPage'
@@ -11,7 +12,12 @@ import { setPlayed } from '../src/renderer/src/played'
 import { formatSession, LivePlaytime } from '../src/renderer/src/Playtime'
 import { SelectBar } from '../src/renderer/src/SelectBar'
 import { formatReleased, primaryAction, primaryLocked, savesConflict, uninstallLabel, type PrimaryAction } from '../src/renderer/src/Detail'
+import { PackageRow } from '../src/renderer/src/BrowseMods'
 import { changedDetails, dayText, draftOf, readDay } from '../src/renderer/src/EditDetails'
+import { isGameVersion } from '../src/renderer/src/MinecraftSetup'
+import { TargetList } from '../src/renderer/src/ModInstallDialog'
+import { ModRow } from '../src/renderer/src/Mods'
+import { modFacts, needsReading, packageAction, packageFacts, planLines, reportText, targetLabel, targetNotes } from '../src/renderer/src/mods-view'
 import { Notes, Rating } from '../src/renderer/src/Notes'
 import { CrashScreen, crashDetails } from '../src/renderer/src/ErrorBoundary'
 import { canPause } from '../src/renderer/src/pages'
@@ -333,4 +339,111 @@ it('shows playtime to the second, counting up while the game is open', () => {
   setPlayed({})
   expect(show(mine)).toBe('<span class="play-clock">1 h 1 min 40 s</span>')
   expect([formatSession({ minutes: 1, seconds: 18 }), formatSession({ minutes: 90 })]).toEqual(['18 s', '1.5 h'])
+})
+
+const mod = (extra: Partial<InstalledMod> = {}): InstalledMod => ({
+  id: 'm', name: 'Cool Mod', source: 'file', enabled: true, files: 3, bytes: 2048, installedAt: 0, unfinished: false, replaced: 0, changed: 0, ...extra
+})
+const target = (extra: Partial<ModTarget> = {}): ModTarget => ({ folder: '', strip: '', why: 'root', sample: 'Cool.dll', replaces: 0, ...extra })
+
+it('says what is known about a mod, with its version when it has one', () => {
+  expect(modFacts(mod())).toBe('From a file · 3 files · 2 kB')
+  expect(modFacts(mod({ version: '1.2.0', files: 1, bytes: 5 * 1024 ** 2 }))).toBe('1.2.0 · From a file · 1 file · 5 MB')
+})
+
+it('lists a mod with a tick box that is its name, and says what is wrong with it', () => {
+  const row = (m: InstalledMod, disabled = false): string =>
+    renderToStaticMarkup(createElement(ModRow, { mod: m, disabled, onToggle: () => {}, onRemove: () => {} }))
+  const plain = row(mod({ name: '<b>Cool</b>' }))
+  expect(plain).toContain('<input type="checkbox" checked=""/>')
+  expect(plain).toContain('&lt;b&gt;Cool&lt;/b&gt;') // A mod's name is text, whatever it looks like.
+  expect(plain).toContain('aria-label="Remove &lt;b&gt;Cool&lt;/b&gt;"')
+  expect(plain).not.toContain('class="warn"')
+  expect(plain).not.toContain('Try again')
+  expect(row(mod({ enabled: false }))).toContain('<input type="checkbox"/>')
+  expect(row(mod(), true).match(/disabled=""/g)).toHaveLength(2)
+  expect(row(mod({ replaced: 2 }))).toContain('2 files replaced by mods installed later')
+  expect(row(mod({ changed: 1 }))).toContain('<small class="warn">1 file has changed or is missing</small>')
+  const cutOff = row(mod({ unfinished: true }))
+  expect(cutOff).toContain('Obsidian was cut off')
+  expect(cutOff).toContain('Try again')
+})
+
+it('tells what a change did to the files of the game, and keeps quiet when it did nothing', () => {
+  expect(reportText({ backedUp: 0, changed: [], kept: null })).toBe('')
+  expect(needsReading({ backedUp: 3, changed: [], kept: null })).toBe(false)
+  expect(reportText({ backedUp: 1, changed: [], kept: null })).toMatch(/^It replaces 1 of the game's files\. Obsidian keeps the original/)
+  const left = { backedUp: 0, changed: ['Data/a.pak', 'Mods/b.cfg', 'c.txt', 'd.txt'], kept: 'C:\\Users\\me\\kept' }
+  expect(reportText(left)).toBe(
+    '4 files were changed by something else, so Obsidian left them as they are: Data\\a.pak, Mods\\b.cfg, c.txt… ' +
+    'Copies of what would otherwise have been lost are in C:\\Users\\me\\kept.'
+  )
+  expect(needsReading(left)).toBe(true)
+  expect(needsReading({ backedUp: 0, changed: ['a'], kept: null })).toBe(true)
+})
+
+it('describes each place a mod can go', () => {
+  expect(targetLabel(target())).toBe("The game's folder itself")
+  expect(targetLabel(target({ folder: 'BepInEx/plugins' }))).toBe('BepInEx\\plugins')
+  expect(targetNotes(target())).toEqual(['For example: Cool.dll'])
+  expect(targetNotes(target({ why: 'layout', strip: 'Cool-1.0', sample: 'BepInEx/plugins/Cool.dll' }))).toEqual([
+    'The archive is laid out like the game.', 'Without the folder Cool-1.0 that wraps the archive.', 'For example: BepInEx\\plugins\\Cool.dll'
+  ])
+  expect(targetNotes(target({ why: 'known', folder: 'Mods', sample: 'Mods/Cool.dll' }))[0]).toBe('The game already has this folder.')
+  const list = renderToStaticMarkup(createElement(TargetList, {
+    targets: [target({ replaces: 2 }), target({ folder: 'Mods', why: 'chosen', sample: 'Mods/Cool.dll' })], chosen: 1, onChoose: () => {}
+  }))
+  expect(list).toContain('role="radiogroup"')
+  expect(list.match(/type="radio"/g)).toHaveLength(2)
+  expect(list).toContain('<small class="warn">Replaces 2 of the game&#x27;s files</small>')
+  expect(list.indexOf('checked')).toBeGreaterThan(list.indexOf('Replaces 2'))
+})
+
+const found = (extra: Partial<ModPackage> = {}): ModPackage => ({
+  id: 'Owner-Cool_Mod', owner: 'Owner', name: 'Cool Mod', version: '2.0.0', description: 'Does <i>cool</i> things', icon: 'https://gcdn.thunderstore.io/i.png',
+  downloads: 1234, bytes: 3 * 1024 ** 2, deprecated: false, ...extra
+})
+
+it('lists a Thunderstore package with what the button beside it does', () => {
+  const row = (p: ModPackage, disabled = false): string =>
+    renderToStaticMarkup(createElement(PackageRow, { found: p, disabled, onInstall: () => {} }))
+  expect(packageFacts(found())).toBe('by Owner · 2.0.0 · 1,234 downloads · 3 MB')
+  expect(packageAction(found())).toBe('install')
+  expect(packageAction(found({ installed: '1.9.0' }))).toBe('update')
+  expect(packageAction(found({ installed: '2.0.0' }))).toBeNull()
+  const plain = row(found())
+  expect(plain).toContain('<img src="https://gcdn.thunderstore.io/i.png" alt=""')
+  expect(plain).toContain('Does &lt;i&gt;cool&lt;/i&gt; things') // Whatever a package says about itself is text.
+  expect(plain).toContain('aria-label="Install: Cool Mod"')
+  expect(plain).not.toContain('disabled')
+  expect(row(found({ icon: '' }))).toContain('class="package-icon"')
+  expect(row(found({ installed: '1.0.0' }))).toContain('>Update to 2.0.0</button>')
+  expect(row(found({ installed: '2.0.0' }))).toMatch(/disabled=""[^>]*>Installed<\/button>/)
+  expect(row(found({ deprecated: true }))).toContain('<b>Deprecated</b>')
+  expect(row(found(), true)).toContain('disabled=""')
+})
+
+it('says what a Thunderstore install brings, and what is left as it is', () => {
+  expect(planLines({ steps: [
+    { id: 'BepInEx-BepInExPack', name: 'BepInExPack', version: '5.4.2100', bytes: 600 * 1024, action: 'keep' },
+    { id: 'Owner-Cool_Mod', name: 'Cool Mod', version: '2.0.0', bytes: 2048, action: 'install' }
+  ] })).toEqual(['BepInExPack 5.4.2100 · already installed', 'Cool Mod 2.0.0 · 2 kB'])
+})
+
+it('offers an update beside a mod that has one', () => {
+  const row = renderToStaticMarkup(createElement(ModRow, { mod: mod({ source: 'thunderstore', ref: 'Owner-Cool_Mod', version: '2.0.0' }), disabled: false, update: '2.1.0', onUpdate: () => {}, onToggle: () => {}, onRemove: () => {} }))
+  expect(row).toContain('2.0.0 · Thunderstore · 3 files')
+  expect(row).toContain('aria-label="Update to 2.1.0: Cool Mod"')
+})
+
+it('copes with a site whose list says less about each mod', () => {
+  const hit = found({ version: undefined, bytes: undefined })
+  expect(packageFacts(hit)).toBe('by Owner · 1,234 downloads')
+  expect(packageAction({ ...hit, installed: '1.0.0' })).toBeNull() // Whether it is the newest isn't known here.
+  expect(modFacts(mod({ source: 'modrinth', version: '0.5.8+mc1.20.1', files: 1 }))).toBe('0.5.8+mc1.20.1 · Modrinth · 1 file · 2 kB')
+})
+
+it('takes a version of Minecraft only as Minecraft writes it', () => {
+  for (const good of ['1.21', '1.20.1', ' 1.8.9 ']) expect(isGameVersion(good)).toBe(true)
+  for (const bad of ['', '1', '1.20.x', '24w14a', 'latest', '1.20.1-pre1']) expect(isGameVersion(bad)).toBe(false)
 })

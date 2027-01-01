@@ -1,3 +1,5 @@
+import type { ModsApi } from './mods'
+
 export type StoreId =
   | 'steam' | 'epic' | 'gog' | 'amazon' | 'ubisoft' | 'ea' | 'battlenet' | 'xbox' | 'manual'
 export type HelperId = 'legendary' | 'gogdl' | 'nile'
@@ -475,7 +477,7 @@ export interface LogEntry {
   text: string
 }
 
-export interface ObsidianApi {
+export interface ObsidianApi extends ModsApi {
   getState(): Promise<AppState>
   getTasks(): Promise<Task[]>
   onState(cb: (s: AppState) => void): () => void

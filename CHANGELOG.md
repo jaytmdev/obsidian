@@ -19,5 +19,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 - A console under **Settings** shows what Obsidian has been doing, line by line, to filter and copy when something goes wrong.
 - A game's page lists its achievements for Steam, GOG and Epic games, with how far along you are. Obsidian tells you
   when you unlock one, with a Windows notification for GOG and Epic games. Steam shows its own.
+- Mods: add a mod from a .zip file on a game's page, browse and install from Thunderstore for games that use BepInEx or
+  MelonLoader, and Minecraft mods from Modrinth. Obsidian keeps the game's own files, so switching a mod off or removing it
+  puts them back. Mods are other people's work, installed at your own risk.
 - A calmer look: pictures come in softly, artwork runs into the page, progress bars say what they mean, and
   Obsidian stands still while a game is open.

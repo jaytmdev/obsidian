@@ -87,7 +87,24 @@ const api: ObsidianApi = {
   onFullScreenChange: listen('fullscreen-change'),
   onOpenPalette: listen('open-palette'),
   getLog: call('getLog'),
-  onLog: listen('log')
+  onLog: listen('log'),
+  listMods: call('listMods'),
+  pickMod: call('pickMod'),
+  modTarget: call('modTarget'),
+  installMod: call('installMod'),
+  enableMod: call('enableMod'),
+  removeMod: call('removeMod'),
+  thunderstoreGame: call('thunderstoreGame'),
+  thunderstoreSearch: call('thunderstoreSearch'),
+  thunderstorePlan: call('thunderstorePlan'),
+  thunderstoreInstall: call('thunderstoreInstall'),
+  thunderstoreUpdates: call('thunderstoreUpdates'),
+  minecraftSetup: call('minecraftSetup'),
+  setMinecraft: call('setMinecraft'),
+  modrinthSearch: call('modrinthSearch'),
+  modrinthPlan: call('modrinthPlan'),
+  modrinthInstall: call('modrinthInstall'),
+  modrinthUpdates: call('modrinthUpdates')
 }
 
 contextBridge.exposeInMainWorld('obsidian', api)

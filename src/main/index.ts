@@ -43,6 +43,7 @@ import { LibraryImport, saveLibrary } from './library-backup'
 import { redact, startLog, withoutName } from './log'
 import { Journal } from './log-lines'
 import { createMessenger, createNotifier, updatesMessage, type NotifierOptions } from './notify'
+import { registerMods } from './mods/ipc'
 import { clearLeftovers } from './move'
 import { scanFolder } from './scan-folder'
 import { PAGE_SCHEME, PAGE_URL, servePage } from './page'
@@ -1128,6 +1129,26 @@ async function start(): Promise<void> {
       ? await measureFolder(at).catch((err: unknown) => console.error('Could not measure a save folder:', err))
       : undefined
     return { path, detected, missing, ...(size ?? { bytes: 0, files: 0, tooBig: false }) }
+  })
+
+  registerMods({
+    handle,
+    dir: store.dir,
+    game: (id) => library.get(id),
+    whileFree: withSaves, // A game's files are as much off limits as its saves while it is open or being worked on.
+    isPicked: (path) => picked.has(path),
+    pickArchive: async () => {
+      const result = await dialog.showOpenDialog(window!, { properties: ['openFile'], filters: [{ name: 'Zip archives', extensions: ['zip'] }] })
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    },
+    shared: () => [
+      places.home, places.documents, places.roaming, places.local, join(places.home, 'Desktop'), join(places.home, 'Downloads'),
+      settings.installDir, process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env['ProgramData']
+    ].filter((folder): folder is string => !!folder),
+    own: () => [process.env['SystemRoot'] ?? 'C:\\Windows', store.dir],
+    fetch: (...args) => fetch(...args),
+    version: app.getVersion(),
+    minecraft: join(places.roaming, '.minecraft')
   })
 
   const openOwnFolder = async (path: string): Promise<void> => {
