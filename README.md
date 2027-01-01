@@ -110,42 +110,6 @@ suggest one, but uses only a folder you have agreed to, and refuses ones that ma
 A backup is a plain copy in a folder named after the time in UTC, so you can also copy files back by hand. Links inside a
 save folder are not followed. Obsidian never restores by itself, and removing a game leaves its backups. See `src/main/saves.ts`.
 
-## Mods
-
-A game's page has a Mods section once the game is installed. **Mods are other people's code. Obsidian doesn't check
-what they do, and you install them at your own risk.** Obsidian itself only copies a mod's files and never runs any of them.
-
-- **From a file**: "Add mod from file" takes a `.zip` you downloaded, for any game. Obsidian looks inside, suggests where
-  the files go (the game's own folder when the archive is laid out like the game, or a folder such as `BepInEx\plugins`,
-  `Mods` or `Data` that the game already has) and you choose. It can only guess, so check the mod's own instructions.
-  Other archive types (`.7z`, `.rar`) have to be unpacked and zipped first.
-- **From Thunderstore**: for a game Thunderstore knows, "Browse Thunderstore" lists its packages. Installing one also
-  installs what it needs, the mod loader included, each in its newest version, and files go where Thunderstore's own
-  rules for the game say. Obsidian installs into the game's folder itself, not into a profile, so this is only offered
-  for games whose loader lives there (BepInEx and MelonLoader). Thunderstore gives a size for each package but no
-  checksum, so that and the archive's own checksums are what is verified. Obsidian asks Thunderstore for its list of
-  games once a day, and for a game's packages when you browse or have some installed.
-- **Minecraft, from Modrinth**: a game named Minecraft, Minecraft Launcher or Minecraft: Java Edition gets a Mods section
-  of its own. You say where its mods folder is (usually `%APPDATA%\.minecraft\mods`), and which mod loader (Fabric,
-  Forge, NeoForge or Quilt) and release of Minecraft you play. Obsidian suggests what the launcher's own files say was
-  played last. "Browse Modrinth" then lists mods that fit. Obsidian takes the newest full release of a mod for that
-  loader and version, installs the mods it requires too, and keeps a file only when it has the size and SHA-512 Modrinth
-  gives. It doesn't install the mod loader itself, and snapshots of Minecraft aren't offered. `.jar` files you put into
-  the folder yourself stay as they are.
-- **Nexus Mods** isn't built in. Its rules allow a personal API key for testing and personal use only, not in a program
-  that is given out to others, so Obsidian first has to be registered with Nexus Mods. Until then, use "Manual download"
-  on a mod's page there and add the `.zip` with "Add mod from file".
-- A file of the game that a mod replaces is copied away first, and comes back when the mod is turned off or removed.
-  Where two mods have the same file, the one installed later is used, and the other's returns when it goes.
-- A file that something else changed after a mod wrote it, such as settings you edited or a file the game updated, is
-  left as it is and named. If the game's original can't go back because of that, it is kept in a `kept` folder.
-- Nothing is changed while the game is open, starting, or being updated, moved or tidied up after.
-- Archives are read strictly: no paths out of the game's folder, no links, no names Windows can't hold, no passwords,
-  and limits on the number and size of files. Zip64 archives are read, but those split over several files are not.
-
-Obsidian keeps its own copy of each mod's archive, the game's replaced files and the list of what it wrote in
-`mods\<game>` in its data folder. Uninstalling a game doesn't remove them. See `src/main/mods`.
-
 ## EA, Battle.net and Ubisoft
 
 Obsidian lists the games you own there too, and their own apps install them.
@@ -196,7 +160,7 @@ and so are the tray menu, notifications and message boxes. Error messages are in
 
 ### Data
 
-Your data is in `%APPDATA%\Obsidian Launcher\obsidian.json`, with a copy from the last start in `obsidian.json.bak`. Covers, banners and logos you choose are copied to the `covers` folder beside it, daily copies of the data are in `backups`, mods and what they replaced are in `mods`, and the log is in `logs`. When and for how long you played is in `history.json`. Set `OBSIDIAN_DATA_DIR` to keep it elsewhere.
+Your data is in `%APPDATA%\Obsidian Launcher\obsidian.json`, with a copy from the last start in `obsidian.json.bak`. Covers, banners and logos you choose are copied to the `covers` folder beside it, daily copies of the data are in `backups`, and the log is in `logs`. When and for how long you played is in `history.json`. Set `OBSIDIAN_DATA_DIR` to keep it elsewhere.
 
 An exported library holds your games, collections, notes, ratings, playtime, history and images, but no store sign-ins. It
 does hold each game's launch options and save folder, so look through those before you share the file. An import leaves
