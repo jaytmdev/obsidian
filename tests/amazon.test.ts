@@ -158,6 +158,41 @@ describe('jobs', () => {
     expect(await runJob('update')).toHaveLength(1)
   })
 
+  it('checks a new partial file even when the filesystem clock trails the job clock', async () => {
+    onStep = (command) => {
+      record('v1')
+      if (command === 'install') {
+        const part = join(place(), 'late.patch')
+        writeFileSync(part, 'partial')
+        utimesSync(part, 1000, 1000)
+      }
+      return COMPLETE
+    }
+    expect((await runJob('install', join(root, 'Games'))).map(s => s.split(' ')[0])).toEqual(['install', 'verify'])
+  })
+
+  it('detects a growing partial file when timestamps have coarse precision', async () => {
+    record('v1')
+    const part = join(place(), 'content.patch')
+    writeFileSync(part, 'a')
+    utimesSync(part, 1000, 1000)
+    onStep = (command) => {
+      writeFileSync(part, command === 'update' ? 'ab' : 'abc')
+      utimesSync(part, 1000, 1000)
+      return COMPLETE
+    }
+    await expect(runJob('update')).rejects.toThrow(/did not download properly/)
+  })
+
+  it('leaves an unchanged game patch alone even when its timestamp is in the future', async () => {
+    record('v1')
+    const own = join(place(), 'mod.patch')
+    writeFileSync(own, 'game content')
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(own, later, later)
+    expect(await runJob('update')).toHaveLength(1)
+  })
+
   it('fails while files are missing, and still looks for them on the next try', async () => {
     record('v1')
     onStep = () => `${COMPLETE}\nChecksum error for ${join(place(), 'data.bin')}`

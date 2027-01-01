@@ -393,15 +393,25 @@ export class Helpers {
       throw new Error(`${game.title} has an update waiting. Update it first, then check its files.`)
     }
 
+    // File times can trail the system clock. Compare files across steps instead of
+    // comparing their timestamps with Date.now(). Reuse the result for a follow-up verify.
+    let parts = await partFiles((await installPath()) ?? game.installPath)
+
     /** Returns whether every file arrived. nile says nothing when one doesn't. */
     const download = async (what: TaskKind): Promise<boolean> => {
-      const started = Date.now()
       const output = await step(await argsFor(what))
       // After such an error nile goes on to say that the download is complete.
       const gaveUp = /^ERROR \[DOWNLOAD\]:\s*(.+)$/m.exec(output)?.[1]?.trim()
       if (gaveUp) throw new Error(explainNile(gaveUp, what))
       await this.finishJob(game, what, output)
-      return !/^Checksum error for /m.test(output) && !(await hasPartFiles(await installPath(), started))
+      const before = parts
+      parts = await partFiles((await installPath()) ?? game.installPath)
+      if (/^Checksum error for /m.test(output)) return false
+      for (const [path, file] of parts) {
+        const old = before.get(path)
+        if (!old || file.size !== old.size || file.modified > old.modified) return false
+      }
+      return true
     }
 
     if (kind !== 'repair' && !(await download(kind))) await this.setIncomplete(id, true)
@@ -913,14 +923,17 @@ async function listNames(folder: string): Promise<string[]> {
   return readdir(folder, { recursive: true }).catch(() => [])
 }
 
-/** nile downloads to <name>.patch and renames that when it is complete, so one left over never was. */
-async function hasPartFiles(folder: string | undefined, since: number): Promise<boolean> {
-  if (!folder) return false
-  for (const name of (await listNames(folder)).filter((n) => n.endsWith('.patch'))) {
-    const info = await stat(join(folder, name)).catch(() => null)
-    if (info?.isFile() && info.mtimeMs >= since) return true
+/** A game can ship its own .patch files. Only new or rewritten ones suggest a partial download. */
+async function partFiles(folder: string | undefined): Promise<Map<string, { size: number; modified: number }>> {
+  const files = new Map<string, { size: number; modified: number }>()
+  if (!folder) return files
+  for (const name of await listNames(folder)) {
+    if (!name.endsWith('.patch')) continue
+    const path = join(folder, name)
+    const info = await stat(path).catch(() => null)
+    if (info?.isFile()) files.set(path, { size: info.size, modified: info.mtimeMs })
   }
-  return false
+  return files
 }
 
 /** The lines that decide whether a job worked. They can come hours before the last one. */
