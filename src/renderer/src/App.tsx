@@ -7,6 +7,7 @@ import type { AppState, Game, SavedFilter, ShopId, Task } from '../../shared/typ
 import { Icon } from './Icon'
 import { AddGame } from './AddGame'
 import { RenameCollection } from './Collections'
+import { ConsolePage } from './Console'
 import { ImportGames } from './ImportGames'
 import { Detail } from './Detail'
 import { CrashScreen } from './ErrorBoundary'
@@ -47,6 +48,8 @@ export function App(): ReactNode {
   const [tasks, setTasks] = useState<Task[]>([])
   const [page, setPage] = useState<Page>('library')
   const [openId, setOpenId] = useState<string | null>(null)
+  /** The console takes the place of the Settings page, which it is opened from. */
+  const [consoleOpen, setConsoleOpen] = useState(false)
   const [overlay, setOverlay] = useState<'palette' | 'add' | 'import' | 'welcome' | 'help' | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** Each stays until it is dismissed. It may be the only word that saves didn't sync. */
@@ -162,8 +165,9 @@ export function App(): ReactNode {
   const back = useCallback(() => {
     if (overlay) setOverlay(null)
     else if (selection) setSelection(null)
-    else setOpenId(null)
-  }, [overlay, selection])
+    else if (openId !== null) setOpenId(null)
+    else setConsoleOpen(false)
+  }, [overlay, selection, openId])
   const run = (action: ShortcutId | PageAction): void => {
     if (!state) return // Nothing below exists yet.
     const reachable = PAGES.find((p) => action === `page-${p}`)
@@ -173,6 +177,11 @@ export function App(): ReactNode {
     else if (action === 'help') setOverlay((o) => (o === 'help' ? null : 'help'))
     else if (action === 'refresh') void (state.scanning || attempt(() => window.obsidian.refresh()))
     else if (action === 'fullscreen') toggleBig()
+    else if (action === 'console') {
+      const showing = consoleOpen && page === 'settings' && !open
+      go('settings')
+      setConsoleOpen(!showing)
+    }
     else if (action === 'search') {
       flushSync(() => go('library')) // The box may be on a page that isn't drawn yet.
       document.querySelector<HTMLInputElement>('.search input')?.select()
@@ -220,6 +229,7 @@ export function App(): ReactNode {
     returnTo.current = null
     setPage(p)
     setOpenId(null)
+    setConsoleOpen(false)
   }
   /** The second half of a double click on a game lands on the page it opened, on whatever is there. */
   const dropDoubleClick = (e: MouseEvent): void => {
@@ -353,7 +363,7 @@ export function App(): ReactNode {
           </nav>
         </aside>
 
-        <main ref={main} key={open ? `game-${open.id}` : page} onClickCapture={dropDoubleClick}>
+        <main ref={main} key={open ? `game-${open.id}` : consoleOpen ? 'console' : page} onClickCapture={dropDoubleClick}>
           {open ? (
             <Detail game={open} state={state} task={tasks.find((t) => t.gameId === open.id)} collections={collections} copies={copies} onOpen={openGame} onBack={() => setOpenId(null)} onSettings={() => go('settings')} />
           ) : page === 'library' ? (
@@ -368,8 +378,10 @@ export function App(): ReactNode {
             <StatsPage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
+          ) : consoleOpen ? (
+            <ConsolePage onBack={() => setConsoleOpen(false)} />
           ) : (
-            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} />
+            <SettingsPage state={state} big={big} onBig={toggleBig} onKeys={() => setOverlay('help')} onWelcome={() => setOverlay('welcome')} onConsole={() => setConsoleOpen(true)} />
           )}
         </main>
         {padUsed && <PadHints selecting={selection !== null} />}

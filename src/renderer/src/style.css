@@ -557,6 +557,24 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .key-list { display: grid; margin: 0; }
 .key-list > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .key-list dd { display: flex; gap: 6px; margin: 0; }
+
+/* The console. The page itself scrolls, so keys and the right stick work as everywhere, and the bar stays within reach. */
+.console { max-width: none; gap: 14px; }
+.console-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 4px 24px rgb(0 0 0 / 0.3); }
+.console-bar .btn { background: var(--bg); }
+.console-bar .search { flex: 1 1 200px; }
+.console-bar > small { margin-left: auto; white-space: nowrap; }
+.console-log { min-width: 0; font: 12.5px/1.55 'Cascadia Mono', Consolas, 'Courier New', monospace; user-select: text; }
+.console-line { display: grid; grid-template-columns: auto 5ch minmax(0, 1fr); gap: 0 12px; padding: 1px 8px; border-left: 3px solid transparent; }
+.console-line:hover { background: var(--raised); }
+.console-line time { color: var(--soft); }
+.console-line b { color: var(--soft); font-weight: 600; }
+.console-line span { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Every theme has one colour for what went wrong. A warning is halfway there from the text, which both stand out from. */
+.console-line[data-level='warn'] { --level: color-mix(in srgb, var(--bad) 55%, var(--text)); }
+.console-line[data-level='error'] { --level: var(--bad); color: var(--bad); }
+.console-line:is([data-level='warn'], [data-level='error']) { border-left-color: var(--level); }
+.console-line:is([data-level='warn'], [data-level='error']) b { color: var(--level); }
 .global-keys { display: grid; gap: 8px; justify-items: start; }
 .pad-hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; padding: 7px 16px; border-top: 1px solid var(--line); background: var(--side); color: var(--soft); font-size: 13px; }
 .pad-hints kbd { color: var(--text); }

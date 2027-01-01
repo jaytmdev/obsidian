@@ -755,7 +755,26 @@ export const en = {
   'crash.title': 'Obsidian ran into a problem',
   'crash.body': 'This page stopped working. Your library is safe, and open games and downloads carry on. Reload to continue.',
   'crash.reload': 'Reload',
-  'crash.copy': 'Copy details'
+  'crash.copy': 'Copy details',
+  // The console: what Obsidian has been doing, line by line. The lines themselves are in English, as the log file is.
+  'console.title': 'Console',
+  'console.hint': 'What Obsidian has been doing since it started, newest at the bottom. Names, addresses and sign-in codes are left out, but read what you copy before you share it.',
+  'console.open': 'Open console',
+  'console.levels': 'Lines to show',
+  'console.all': 'All',
+  'console.warnings': 'Warnings',
+  'console.errors': 'Errors',
+  'console.filter': 'Filter lines',
+  'console.resumeNew': { one: 'Resume ({count} new line)', other: 'Resume ({count} new lines)' },
+  'console.clear': 'Clear',
+  'console.copy': 'Copy',
+  'console.copied': { one: '{count} line copied', other: '{count} lines copied' },
+  'console.count': { one: '{count} line', other: '{count} lines' },
+  'console.older': { one: '{count} older line is not shown.', other: '{count} older lines are not shown.' },
+  'console.showOlder': 'Show older lines',
+  'console.empty': 'Nothing has been written down yet.',
+  'console.noMatch': 'No lines match.',
+  'keys.console': 'Open or close the console'
 } as const
 
 /** A text that depends on a number. Which forms are needed differs by language. */
