@@ -21,20 +21,36 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
   size or your rating, either way round.
 - Covers or a list with columns to sort by. The view, the filters and the window are as you left them at the next start.
 - Select several games (`Ctrl` or `Shift` and a click) to hide them, or change their status, favourites or collections.
-- A play status, a rating and notes for each game.
+- A play status, a rating and notes for each game. Notes save after a short pause or with `Ctrl S`, and show when a save needs another try.
 - Filters by store, genre, installed and play status, which can be saved as a shelf that fills itself.
 - Shows which games you own on several stores, and can show each of them once.
 - A random game when you can't decide.
 - Quick launch (`Ctrl K`), which also matches initials. Settings can give it a shortcut that works from any program.
 - Closes an open game when you ask, and can end one that won't close.
 - Statistics: what you played by day and month, your most played games, and playtime by store and genre.
+- Select games in the library to see combined playtime and reported size.
 - Desktop shortcuts for games, and your recent games in the menu of Obsidian's taskbar button.
+
+### Search and saved shelves
+
+Choose **More filters** to add an editable example to the library search box. Combine filters with a title or initials. **Save as shelf** keeps the rules and updates the results as your library changes.
+
+| Find | Search |
+| --- | --- |
+| Highly rated games played for less than two hours | `rating:>=4 hours:<2` |
+| Large installed games outside your favourites | `is:installed gb:>=50 -is:favorite` |
+| Games from a studio released in a date range | `dev:"North Star" year:>=2020 year:<2025` |
+| Games with a reminder in your notes | `notes:"try co-op"` |
+| Unplayed games in a collection | `collection:"Weekend" is:unplayed` |
+
+Other filters include `genre:`, `is:notes`, `is:unrated`, `is:update`, `is:missing` and `is:setup`. Prefix a filter with `-` to exclude matches. Numeric comparisons skip unknown values. Sizes use the same units as the library.
 
 ### Store integration
 
 - Signs in to Epic, GOG and Amazon to list, install, update, repair, move and uninstall games. The queue can be
   paused and put in another order, and survives a restart.
 - Lists the updates your games have. Epic, GOG and Amazon games can be updated all at once, or by themselves.
+- Shows reported download amounts and lets you retry failed installs, updates and repairs together.
 - Can pause downloads while you play, keeps the PC awake while it works, and shows progress on the taskbar.
 - Installs DLC (Epic, GOG), lets you choose a language (GOG), and syncs cloud saves (Epic, GOG).
 - Takes over Epic, GOG and Amazon games that are already on disk, without downloading them again.
@@ -64,7 +80,7 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 
 ### Storage
 
-- Storage page showing what fills each drive and which games you haven't played in six months.
+- Storage page showing what fills each drive and which games you haven't played in six months. Filter the table by drive or inactivity to see combined sizes and how many games report a size.
 
 ## Epic, GOG and Amazon
 

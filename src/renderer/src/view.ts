@@ -1,3 +1,4 @@
+import { librarySearch } from './library-search'
 /** Formatting, sorting and filtering for the interface. Pure functions only. */
 import { dayKey, splitByDay } from '../../shared/days'
 import { DEFAULT_VIEW, FILTER_TEXT_MAX } from '../../shared/library-view'
@@ -154,13 +155,14 @@ export function oneOfEach(games: Game[], copies: Copies): Game[] {
 
 function meets(f: Criteria, copies: Copies): (g: Game) => boolean {
   const genre = fold(f.genre)
+  const search = librarySearch(f.query, fold, matchesFolded)
   return (g) => {
     if (f.store !== 'all' && g.store !== f.store) return false
     if (f.installed !== 'any' && g.installed !== (f.installed === 'yes')) return false
     if (genre && !g.genres?.some((x) => fold(x) === genre)) return false
     if (f.status === 'unplayed' ? g.playtimeMin > 0 || g.lastPlayed > 0 : f.status && g.status !== f.status) return false
     if (f.duplicates && !copies.has(g.id)) return false
-    return matches(g.title, f.query)
+    return search(g)
   }
 }
 
