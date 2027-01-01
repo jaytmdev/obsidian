@@ -1,3 +1,4 @@
+import { ThemeArt } from './ThemeArt'
 import { Download, EyeOff, ExternalLink, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PLAY_STATUSES, type AppState, type Game, type MetaPatch, type PlayStatus, type Task, type TaskKind } from '../../shared/types'
@@ -135,7 +136,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
   return (
     <article className="detail">
       <div className="hero">
-        <Art className="hero-art" src={game.hero} title="" />
+        <Art className="hero-art" src={game.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
         <button className="btn back" onClick={onBack}><Icon name="back" /> {t('shop.back')}</button>
         <div className="hero-name">
           <h1 className={logo ? 'has-logo' : ''}>

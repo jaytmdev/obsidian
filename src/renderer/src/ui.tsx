@@ -44,12 +44,12 @@ export function errorText(err: unknown): string {
 }
 
 /** Art that falls back to the game's name when missing or broken. */
-export function Art({ src, title, className }: { src?: string; title: string; className: string }): ReactNode {
+export function Art({ src, title, className, fallback }: { fallback?: ReactNode; src?: string; title: string; className: string }): ReactNode {
   const [failed, setFailed] = useState<string | null>(null)
   if (src && failed !== src) {
     return <img className={className} src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(src)} />
   }
-  return <span className={`${className} art-blank`}>{title}</span>
+  return fallback ?? <span className={`${className} art-blank`}>{title}</span>
 }
 
 export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; className?: string }): ReactNode {

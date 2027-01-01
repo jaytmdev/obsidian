@@ -72,7 +72,8 @@ Other filters include `genre:`, `is:notes`, `is:unrated`, `is:update`, `is:missi
   whenever you want.
 - Per-game launch options: environment variables, a program to run before and after, and run as administrator.
 - Optional tray icon, notifications and start with Windows.
-- Eight themes: Obsidian, Midnight, Ember, Evergreen, Neon and Blackout (OLED) are dark; Daylight and Frost are light.
+- Twelve illustrated themes, including Aurora, Rosewood, Graphite and Parchment. Blackout keeps the background pure black.
+- Under Settings → Appearance, choose an accent colour or keep the theme default. Accent colours adapt to light and dark surfaces. Ambient glow is optional. Reset appearance restores the Obsidian palette, automatic accent and glow without changing your text or cover size.
 - Six languages: English, German, French, Spanish, Italian and Brazilian Portuguese.
 - Arrow-key and gamepad navigation, with a menu for every game (`Shift F10`, or Start on a gamepad), and keyboard
   shortcuts. `F1` lists them.

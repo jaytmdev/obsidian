@@ -5,7 +5,7 @@ import { cleanGenres, COLLECTION_MAX, DESCRIPTION_MAX, DEVELOPER_MAX, GENRE_MAX,
 import { formatDateTime, t } from '../shared/i18n'
 import { SAVED_FILTERS_MAX } from '../shared/library-view'
 import {
-  PLAY_STATUSES, THEMES, UI_SCALES, type BulkPatch, type GameMeta, type GameOptions, type ManualGameInput, type MetaPatch, type PlayStatus,
+  ACCENTS, PLAY_STATUSES, THEMES, UI_SCALES, type BulkPatch, type GameMeta, type GameOptions, type ManualGameInput, type MetaPatch, type PlayStatus,
   type Settings, type ThemeId
 } from '../shared/types'
 import { isLibraryView, isSavedFilters, readLibraryView, readSavedFilters } from './library-settings'
@@ -430,6 +430,8 @@ const TOOLS = ['legendary', 'gogdl', 'nile']
 const GLOBAL_KEYS = /^(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?(?:[A-Z\d]|F(?:[1-9]|1\d|2[0-4])|Space)$/
 
 const SETTINGS: Record<keyof Settings, (value: unknown) => boolean> = {
+  accent: (v) => ACCENTS.some(id => id === v),
+  ambient: isFlag,
   theme: (v) => THEMES.includes(v as ThemeId),
   coverSize: (v) => typeof v === 'number' && v >= 50 && v <= 1000,
   installDir: (v) => isText(v) && isAbsolute(v),

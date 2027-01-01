@@ -1,3 +1,4 @@
+import { ThemeArt } from './ThemeArt'
 import { ArrowDown, ArrowUp, Check, Dices, LayoutGrid, List, Play } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -161,7 +162,7 @@ export function LibraryPage({
     <>
       {resume && (
         <section className="resume" aria-label={t('library.continue')}>
-          <Art className="resume-art" src={resume.hero} title="" />
+          <Art className="resume-art" src={resume.hero} title="" fallback={<ThemeArt theme={state.settings.theme} />} />
           <div className="resume-text">
             <h2>{resume.title}</h2>
             <p>{lastPlayedText(resume)}</p>

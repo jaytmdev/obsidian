@@ -8,7 +8,7 @@ import { GlobalKeys } from './GlobalKeys'
 import { formatDateTime, formatNumber, formatPercent, rich, storeName, t } from './i18n'
 import { ImportLibrary } from './ImportLibrary'
 import type { Place } from './LibraryPage'
-import { LanguageChoice, ThemeChoice } from './Look'
+import { AccentChoice, LanguageChoice, ThemeChoice } from './Look'
 import { retryableDownloads, runBatch, transferText } from './queue-tools'
 import { QueueOrder } from './QueueOrder'
 import { useReturnTo } from './return-to'
@@ -374,6 +374,7 @@ export function SettingsPage({ state, big, onBig, onKeys, onWelcome }: SettingsP
       <section className="card">
         <h2>{t('settings.appearance')}</h2>
         <ThemeChoice theme={settings.theme} set={set} />
+        <AccentChoice settings={settings} set={set} />
         <CoverSize size={settings.coverSize} onChange={(coverSize) => set({ coverSize })} />
         <label className="field">
           {t('settings.textSize')}

@@ -89,7 +89,8 @@ const background = (work: Promise<unknown>): void =>
 /** Each theme's --bg in style.css, for the moment before the page has drawn. */
 const THEME_BG: Record<ThemeId, string> = {
   obsidian: '#0d0817', midnight: '#0a101c', ember: '#14100d', evergreen: '#0b1411', neon: '#120a1e', blackout: '#000000',
-  daylight: '#f0ecf7', frost: '#eef3f8'
+  aurora: '#081622', rosewood: '#1c1019', graphite: '#141517',
+  daylight: '#f0ecf7', frost: '#eef3f8', parchment: '#f7f2e7'
 }
 
 const loadPage = (win: BrowserWindow): void => {

@@ -1083,7 +1083,7 @@ try {
   await third.keyboard.press('Escape')
   await importDialog.waitFor({ state: 'detached' })
   assert.equal(await third.evaluate(() => document.activeElement.textContent), 'Import library', 'the focus should go back to the button')
-  for (const theme of ['obsidian', 'midnight', 'ember', 'evergreen', 'neon', 'blackout', 'daylight', 'frost']) {
+  for (const theme of ['obsidian', 'midnight', 'ember', 'evergreen', 'neon', 'blackout', 'aurora', 'rosewood', 'graphite', 'daylight', 'frost', 'parchment']) {
     await third.evaluate((name) => window.obsidian.updateSettings({ theme: name }), theme)
     await third.waitForFunction((name) => document.documentElement.dataset.theme === name, theme)
     if (await importDialog.count()) await third.screenshot({ path: join(out, `import-library-${theme}.png`) })
