@@ -1,0 +1,69 @@
+import type { Game } from '../../shared/types'
+
+type Test = (game: Game) => boolean
+const flags: Record<string, Test> = {
+  favorite: g => g.favorite,
+  update: g => !!g.updateAvailable,
+  missing: g => !!g.missing,
+  setup: g => !!g.setupPending,
+  notes: g => !!g.notes?.trim(),
+  unrated: g => !g.rating,
+  unplayed: g => !g.lastPlayed && !g.playtimeMin,
+  installed: g => g.installed
+}
+
+const numbers: Record<string, (g: Game) => number | undefined> = {
+  rating: g => g.rating || undefined,
+  hours: g => g.playtimeMin / 60,
+  gb: g => g.sizeBytes ? g.sizeBytes / 1024 ** 3 : undefined,
+  year: g => g.releasedAt || (g.releasedAt === 0 && g.custom.includes('releasedAt'))
+    ? new Date(g.releasedAt!).getUTCFullYear() : undefined
+}
+
+function rule(token: string, fold: (s: string) => string): Test | undefined {
+  const flag = /^is:([a-z]+)$/.exec(token)?.[1]
+  if (flag && Object.hasOwn(flags, flag)) return flags[flag]
+
+  const range = /^(hours|rating|gb|year):(>=|<=|>|<|=)?(\d+(?:[.,]\d+)?)$/.exec(token)
+  if (range) {
+    const read = numbers[range[1]!]!
+    const limit = Number(range[3]!.replace(',', '.'))
+    return g => {
+      const n = read(g)
+      if (n === undefined || !Number.isFinite(n)) return false
+      switch (range[2]) {
+        case '>': return n > limit
+        case '>=': return n >= limit
+        case '<': return n < limit
+        case '<=': return n <= limit
+        default: return n === limit
+      }
+    }
+  }
+
+  const text = /^(dev|genre|collection|notes):(?:"([^"]+)"|([^"\s]+))$/.exec(token)
+  if (!text) return
+  const term = fold(text[2] ?? text[3]!)
+  if (!term) return
+  const contains = (s: string): boolean => fold(s).includes(term)
+  switch (text[1]) {
+    case 'dev': return g => contains(g.developer ?? '')
+    case 'genre': return g => !!g.genres?.some(contains)
+    case 'collection': return g => g.collections.some(contains)
+    case 'notes': return g => contains(g.notes ?? '')
+  }
+}
+
+/** Compile once per search. Unknown fields and ordinary punctuation stay in the title. */
+export function librarySearch(query: string, fold: (s: string) => string, match: (title: string, q: string) => boolean): Test {
+  const tests: Test[] = []
+  const words: string[] = []
+  for (const token of query.match(/(?:[^"\s]|"[^"]*")+/g) ?? []) {
+    const negative = token.startsWith('-')
+    const test = rule((negative ? token.slice(1) : token).toLowerCase(), fold)
+    if (test) tests.push(negative ? g => !test(g) : test)
+    else words.push(token)
+  }
+  const title = fold(words.join(' '))
+  return g => (!title || match(fold(g.title), title)) && tests.every(test => test(g))
+}

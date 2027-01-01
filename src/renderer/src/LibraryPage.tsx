@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { formatNumber, storeName, t, type Key } from './i18n'
 import { CollectionsDialog, NameShelf, StatusDialog } from './LibraryDialogs'
 import { menuSpot } from './Menu'
+import { SearchTools } from './SearchTools'
 import { SelectBar } from './SelectBar'
 import { StopButton, useStopGame } from './StopGame'
 import { Art, useAttempt } from './ui'
@@ -85,6 +86,7 @@ export function LibraryPage({
 
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<{ id: string; what: 'uninstall' | 'collections' | 'status' } | null>(null)
+  const [tools, setTools] = useState(false)
   const [naming, setNaming] = useState(false)
   // Looked up each time, so that both go when the game does.
   const menuGame = menu && state.games.find((g) => g.id === menu.id)
@@ -201,6 +203,15 @@ export function LibraryPage({
               <input type="checkbox" checked={filter.duplicates} onChange={(e) => set({ duplicates: e.target.checked })} /> {t('copies.filter')}
             </label>
           )}
+          <button className="btn" aria-haspopup="dialog" onClick={() => setTools(true)}>{t('library.moreFilters')}</button>
+          {tools && <SearchTools query={filter.query} close={() => setTools(false)} apply={(value, start, end) => {
+            flushSync(() => {
+              set({ query: value })
+              setTools(false)
+            })
+            search.current?.focus()
+            search.current?.setSelectionRange(start, end)
+          }} />}
           {filtered && <button className="btn" onClick={clear}>{t('library.clearFilters')}</button>}
           {/* Not on Hidden, whose games a shelf doesn't show, nor on a shelf that already has filters of its own. */}
           {filtered && filter.shelf !== 'hidden' && !smart && <button className="btn" onClick={() => setNaming(true)}>{t('smart.save')}</button>}

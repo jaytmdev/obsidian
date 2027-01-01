@@ -30,6 +30,20 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 - Statistics: what you played by day and month, your most played games, and playtime by store and genre.
 - Desktop shortcuts for games, and your recent games in the menu of Obsidian's taskbar button.
 
+### Search and saved shelves
+
+Choose **More filters** to add an editable example to the library search box. Combine filters with a title or initials. **Save as shelf** keeps the rules and updates the results as your library changes.
+
+| Find | Search |
+| --- | --- |
+| Highly rated games played for less than two hours | `rating:>=4 hours:<2` |
+| Large installed games outside your favourites | `is:installed gb:>=50 -is:favorite` |
+| Games from a studio released in a date range | `dev:"North Star" year:>=2020 year:<2025` |
+| Games with a reminder in your notes | `notes:"try co-op"` |
+| Unplayed games in a collection | `collection:"Weekend" is:unplayed` |
+
+Other filters include `genre:`, `is:notes`, `is:unrated`, `is:update`, `is:missing` and `is:setup`. Prefix a filter with `-` to exclude matches. Numeric comparisons skip unknown values. Sizes use the same units as the library.
+
 ### Store integration
 
 - Signs in to Epic, GOG and Amazon to list, install, update, repair, move and uninstall games. The queue can be

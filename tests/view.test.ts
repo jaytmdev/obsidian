@@ -376,3 +376,40 @@ describe('quick launch', () => {
     expect(quickResults([...others, ready], 'rdr', running)[0]).toBe(ready)
   })
 })
+
+describe('library search rules', () => {
+  const red = game('Red Harbor', {
+    rating: 4, playtimeMin: 90, sizeBytes: 50 * 1024 ** 3, releasedAt: Date.UTC(2020, 0, 1),
+    developer: 'Étoile Studio', notes: 'Try co-op', genres: ['Action RPG'], collections: ['Weekend games']
+  })
+  const blue = game('Blue Harbor', { favorite: true, setupPending: true, updateAvailable: true })
+  const find = (query: string) => titles([red, blue], { query })
+
+  it('combines initials, ranges and exclusions', () => {
+    expect(find('rh rating:>=4 hours:<2 gb:50 year:>=2020 year:<2021 -is:favorite')).toEqual([red.title])
+    expect(find('hours:1,5 rating:<=4')).toEqual([red.title])
+    expect(find('hours:>1.5')).toEqual([])
+    expect(find('year:<2020')).toEqual([])
+    expect(find('gb:<50')).toEqual([])
+    expect(find('rating:<4')).toEqual([])
+  })
+
+  it('matches phrases, accents and notes only when requested', () => {
+    expect(find('DEV:"etoile studio" notes:"try co-op" collection:weekend genre:rpg')).toEqual([red.title])
+    expect(find('etoile')).toEqual([])
+    expect(find('is:notes -is:update')).toEqual([red.title])
+    expect(find('is:setup is:update is:unplayed is:unrated')).toEqual([blue.title])
+  })
+
+  it('keeps ordinary title punctuation and unrecognized fields searchable', () => {
+    expect(titles([game('Star: Legacy')], { query: 'Star:Legacy' })).toEqual(['Star: Legacy'])
+    expect(titles([game('Is Prototype')], { query: 'is:prototype' })).toEqual(['Is Prototype'])
+    expect(find('rating:abc')).toEqual([])
+  })
+
+  it('intersects saved rules with live filters and keeps hidden games private', () => {
+    const list = [red, blue, game('Hidden Harbor', { hidden: true, rating: 5 })]
+    expect(filterGames(list, { ...all, query: 'harbor -is:favorite' }, shelf({ query: 'rating:>=4' }))).toEqual([red])
+    expect(filterGames(list, { ...all, query: 'is:favorite' }, shelf({ query: 'rating:>=4' }))).toEqual([])
+  })
+})

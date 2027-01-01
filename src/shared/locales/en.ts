@@ -107,6 +107,7 @@ export const en = {
   'library.quickLaunch': 'Quick launch',
   'library.store': 'Store',
   'library.allStores': 'All stores',
+  'library.searchHelp': 'Choose a filter to add it to your search. Edit the values, combine filters or put - before a filter to exclude it. Save a search as a shelf to reuse it.',
   'library.moreFilters': 'More filters',
   'library.installed': 'Installed',
   'library.installedAny': 'All',
