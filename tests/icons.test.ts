@@ -91,6 +91,8 @@ it('does so in a theme of your own too', () => {
 })
 
 it('shows high contrast in the colour of the words beside it', () => {
+  // A colour set on the drawing itself would stay as it is there.
+  expect(read('style.css')).not.toMatch(/(\.nav\S*|\.update-banner) >? ?svg \{[^}]*color:/)
   expect(read('icons.css').split('@media (forced-colors: active)')[1]).toContain('fill: currentColor !important')
 })
 

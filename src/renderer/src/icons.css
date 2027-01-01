@@ -29,10 +29,10 @@
 /* On the accent itself the colours turn round. */
 .btn.primary .icon-art { --icon-light: var(--on-accent); --icon-mid: color-mix(in srgb, var(--on-accent), var(--accent) 12%); --icon-deep: color-mix(in srgb, var(--on-accent), var(--accent) 24%); }
 /* A cover can be any colour, so on one these lie on a dark disc in every theme. */
-.grid .star-btn .icon-art { --icon-ink: light-dark(color-mix(in srgb, var(--accent), white 62%), var(--accent)); }
-.grid .star-btn:not(.starred) .icon-art { --icon-ink: white; }
+.grid:not(.list) .star-btn .icon-art { --icon-ink: light-dark(color-mix(in srgb, var(--accent), white 62%), var(--accent)); }
+.grid:not(.list) .star-btn:not(.starred) .icon-art { --icon-ink: white; }
 .play-btn .icon-art { --icon-ink: currentColor; }
-.grid :is(.star-btn, .play-btn) .icon-art { --icon-light: color-mix(in srgb, var(--ink), white 55%); --icon-deep: color-mix(in srgb, var(--ink), black 22%); }
+.grid:not(.list) :is(.star-btn, .play-btn) .icon-art { --icon-light: color-mix(in srgb, var(--ink), white 55%); --icon-deep: color-mix(in srgb, var(--ink), black 22%); }
 
 /* A pale accent has more saturation by its numbers than to the eye, and a grey one would give a blue stone. */
 .brand { --logo-ink: hsl(from var(--accent) h clamp(0, (s - 15) * 1.5, s) l); align-self: flex-start; width: auto; height: 32px; margin: 0 10px; }
