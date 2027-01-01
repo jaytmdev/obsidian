@@ -27,7 +27,6 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 - A random game when you can't decide.
 - Quick launch (`Ctrl K`), with initials, library search rules and Page Up/Page Down to browse every match. Settings can give it a shortcut that works from any program.
 - Closes an open game when you ask, and can end one that won't close.
-- Can show the game you are playing on Discord, with its cover and how long it has been open. See [Discord](#discord).
 - Statistics: what you played by day and month, your most played games, and playtime by store and genre.
 - Search recorded sessions by game or initials, sort by duration and see combined time for all matches. Earlier history retained only as daily totals stays in the charts.
 - Select games in the library to see combined playtime and reported size.
@@ -125,19 +124,6 @@ Obsidian lists the games you own there too, and their own apps install them.
 
 `"Obsidian Launcher.exe" --play=<id>` starts a game, with its id written as in a web address. Shortcuts and the taskbar menu
 use it. Nothing else can be asked for this way, and Obsidian registers no web links. See `src/main/launch-args.ts`.
-
-## Discord
-
-Off by default. With **Show the game you are playing on Discord** on in Settings, Obsidian tells the Discord app on this
-PC which game is open: its name, its store, when it started and, if you choose, your total playtime. Hidden games are
-never shown, and nothing is looked for or sent while no game is open. A cover is only ever given as a web address, never
-as a file from this PC.
-
-Discord shows this under the name of an application, and Obsidian has none of its own yet, so it needs an application
-ID from you: in the [Discord Developer Portal](https://discord.com/developers/applications) choose **New Application**,
-copy its **Application ID** into Settings, and under **Rich Presence** upload one art asset named `obsidian`, which is
-shown for games without a cover Discord can load. To give every copy the same application instead, set
-`DISCORD_APP_ID` in `src/shared/discord.ts`. See `src/main/discord.ts`.
 
 ## Not included
 
