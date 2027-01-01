@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.8
+
 - A new look on every page: panels lit in your theme's own colours, larger headings, light from a piece of obsidian behind it all,
   and rows that are easier to read. All themes have it, and Blackout stays black.
 - A game's page has a large picture with **Play**, a favourite star and a menu for everything else on it. Below are its figures
