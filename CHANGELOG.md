@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.7
+
 - What you've done is kept safer. Achievements you unlocked stay unlocked even if a store forgets them, playtime a store
   once reported is remembered, and achievements are part of an exported library. Play history and achievements each keep a
   spare copy for when a file is damaged.
