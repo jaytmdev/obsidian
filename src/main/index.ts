@@ -1168,6 +1168,7 @@ async function start(): Promise<void> {
     handle,
     dir: store.dir,
     game: (id) => library.get(id),
+    games: () => library.games(),
     whileFree: withSaves, // A game's files are as much off limits as its saves while it is open or being worked on.
     isPicked: (path) => picked.has(path),
     pickArchive: async () => {

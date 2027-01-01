@@ -14,6 +14,9 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 - **Trophies**, a new page in the sidebar: everything you have unlocked in all your games, the newest ones, the games you are
   closest to completing, and each game's progress. It opens at once and needs no connection.
+- **Mods**, a new page in the sidebar: the mods of all your games in one list, with a search, updates for one or all of a
+  game, and the games you can browse mods for. Pick or drop a .zip file there and choose the game it is for.
+- Updating a mod that is turned off leaves it off.
 - **Settings** is sorted into groups, with a search that finds a setting by its name, by what it does or by other words for it,
   in your language and in English. Settings that are on or off are switches now, and each change says when it was saved.
 - Quick launch (Ctrl K) finds pages, actions and settings too. Games still come first. Start with **>** to see only the rest.

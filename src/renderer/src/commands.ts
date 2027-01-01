@@ -24,7 +24,7 @@ type Now = Pick<AppState, 'versionNotes'> & { games: Pick<Game, 'hidden'>[] }
 const TWICE: SettingId[] = ['fullScreen', 'console', 'keys']
 
 /** Other words for a page whose name doesn't say all that is on it. */
-const PAGE_WORDS: Partial<Record<PageId, PlainKey>> = { trophies: 'words.trophies' }
+const PAGE_WORDS: Partial<Record<PageId, PlainKey>> = { trophies: 'words.trophies', mods: 'words.mods' }
 
 const keysOf = (id: ShortcutId): string | undefined => SHORTCUTS.find((s) => s.id === id)?.keys[0]
 

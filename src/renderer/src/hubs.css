@@ -23,3 +23,15 @@
 /* The ring shows the same, and this is for those who can't see it. */
 .trophy-game progress { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (forced-colors: active) { .trophy-game { border-color: ButtonText; } }
+
+/* Mods. The whole page takes a file that is dropped on it. */
+.hub[data-dragging] { outline: 2px dashed var(--accent); outline-offset: -12px; }
+.hub .card > .mods li + li { padding-top: 8px; border-top: 1px solid var(--line); }
+.hub .card-head h2 .link { max-width: 100%; }
+.hub h2 svg { vertical-align: -3px; }
+.moddable { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 8px; }
+.moddable li { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 12px 8px 8px; border-radius: var(--r-l); background: var(--raised); overflow-wrap: anywhere; }
+.moddable small { display: block; }
+.moddable .thumb, .choose-game .thumb { width: 32px; height: 46px; padding: 0; }
+.choose-game { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 46vh; overflow-y: auto; margin: 0 -4px; padding: 4px; }
+.choose-game .nav { width: 100%; }

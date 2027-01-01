@@ -5,6 +5,7 @@ import { BrowseMods, type ModSite } from './BrowseMods'
 import { t } from './i18n'
 import { MinecraftSetupForm } from './MinecraftSetup'
 import { ModInstallDialog } from './ModInstallDialog'
+import { isReady, modrinthSite, thunderstoreSite } from './mod-sites'
 import { LOADER_NAMES, modFacts, needsReading, reportText } from './mods-view'
 import { Confirm, errorText, useAttempt, useNotice } from './ui'
 
@@ -66,7 +67,7 @@ export function Mods({ game, locked }: Props): ReactNode {
   const [settingUp, setSettingUp] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [updates, setUpdates] = useState<Record<string, string>>({})
-  const ready = minecraft === null || (!!minecraft?.folder && !!minecraft.loader && !!minecraft.gameVersion)
+  const ready = minecraft === null || (!!minecraft && isReady(minecraft))
 
   useEffect(() => {
     let current = true
@@ -123,24 +124,8 @@ export function Mods({ game, locked }: Props): ReactNode {
     work(async () => done(t('mods.removed', { name: mod.name }), await window.obsidian.removeMod(game.id, mod.id)))
 
   const site: ModSite | null = minecraft
-    ? {
-      title: t('mods.modrinth.title', { loader: minecraft.loader ? LOADER_NAMES[minecraft.loader] : '', version: minecraft.gameVersion ?? '' }),
-      loading: t('mods.modrinth.loading'),
-      planBody: t('mods.modrinth.planBody'),
-      search: (query, page) => window.obsidian.modrinthSearch(game.id, query, page),
-      plan: (id) => window.obsidian.modrinthPlan(game.id, id),
-      install: (id) => window.obsidian.modrinthInstall(game.id, id)
-    }
-    : thunderstore && !thunderstore.unsupported
-      ? {
-        title: t('mods.thunderstore.title', { name: thunderstore.name }),
-        loading: t('mods.thunderstore.loading'),
-        planBody: t('mods.thunderstore.planBody'),
-        search: (query, page, refresh) => window.obsidian.thunderstoreSearch(game.id, query, page, refresh),
-        plan: (id) => window.obsidian.thunderstorePlan(game.id, id),
-        install: (id) => window.obsidian.thunderstoreInstall(game.id, id)
-      }
-      : null
+    ? modrinthSite(game.id, minecraft)
+    : thunderstore && !thunderstore.unsupported ? thunderstoreSite(game.id, thunderstore) : null
 
   if (minecraft && (!ready || settingUp)) {
     return (

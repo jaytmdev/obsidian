@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
 import type { ModBatch, ModList, ModPage, ModPlan, ModPreview } from '../src/shared/mods'
-import type { AppState, BulkResult, SaveBackup, SavedFilter, ScanCandidate, Settings, Task } from '../src/shared/types'
+import type { AppState, BulkResult, SaveBackup, SavedFilter, ScanCandidate, Settings, Task, TrophyOverview } from '../src/shared/types'
 import { MODRINTH_API } from '../src/main/mods/modrinth'
 import { SCHEMA_URL } from '../src/main/mods/thunderstore'
 import { makeZip } from './make-zip'
@@ -1797,6 +1797,21 @@ describe('Discord', () => {
   })
 })
 
+describe('the trophies', () => {
+  it('come from the lists kept on this PC, without those of hidden games', async () => {
+    const { AchievementCache } = await import('../src/main/achievements/cache')
+    const cache = new AchievementCache(s.dir)
+    for (const gameId of ['a', 'b', 'gone']) {
+      cache.write({ gameId, total: 1, unlocked: 1, achievements: [{ id: 'x', name: 'X', unlocked: true, unlockedAt: 5 }] })
+    }
+    await boot()
+    await call('patchGame', 'b', { hidden: true })
+    const { games, recent } = (await call('getTrophies')) as TrophyOverview
+    expect(games.map((g) => g.gameId).sort()).toEqual(['a', 'gone'])
+    expect(recent).toHaveLength(2)
+  })
+})
+
 describe('the play history', () => {
   it('has a finished game and one still open on closing once each', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -2149,6 +2164,30 @@ describe('mods', () => {
     expect(((await call('listMods', 'a')) as ModList).mods).toEqual([])
   })
 
+  it('lists the mods of every game, and takes a file before it knows the game', async () => {
+    s.store = { a: { installPath: folder }, b: { installed: false, installPath: undefined } }
+    await boot()
+    expect(await call('allMods')).toEqual([])
+    await expect(call('previewMod', 'a', archive)).rejects.toThrow(/Add mod from file/) // The page can't name one itself.
+    for (const bad of ['', 'Cool Mod.zip', join(s.home, 'nothing.zip'), s.home, 5]) await expect(call('dropModFile', bad)).rejects.toThrow(/Drop a \.zip/)
+    const text = join(s.home, 'notes.txt')
+    writeFileSync(text, 'x')
+    await expect(call('dropModFile', text)).rejects.toThrow(/\.zip files/)
+    expect(await call('dropModFile', archive)).toBe(archive)
+    expect(await call('previewMod', 'a', archive)).toMatchObject({ file: archive, name: 'Cool Mod' })
+    await expect(call('previewMod', 'b', archive)).rejects.toThrow(/isn't installed/)
+    await call('installMod', 'a', archive, choice)
+    expect(await call('allMods')).toMatchObject([{ gameId: 'a', mods: [{ name: 'Cool', enabled: true }] }])
+    s.picks = []
+    expect(await call('pickModFile')).toBeNull()
+    s.picks = [archive]
+    expect(await call('pickModFile')).toBe(archive)
+    // A list that can't be read is said so, and doesn't hide the other games.
+    const [kept] = readdirSync(join(s.dir, 'mods'))
+    writeFileSync(join(s.dir, 'mods', kept!, 'mods.json'), 'damaged')
+    expect(await call('allMods')).toMatchObject([{ gameId: 'a', mods: [], problem: expect.stringMatching(/can't read/) }])
+  })
+
   it('only takes a file the user picked, and details that make sense', async () => {
     await ready()
     const other = join(s.home, 'other.zip')
@@ -2291,6 +2330,20 @@ describe('mods from Thunderstore', () => {
     // Each one is a mod like any other.
     for (const mod of (await mods()).reverse()) await call('removeMod', 'a', mod.id)
     expect(readdirSync(folder)).toEqual(['Lethal Company.exe'])
+  })
+
+  it('says which installed games have mods, and keeps a mod that is off turned off when it is updated', async () => {
+    await ready()
+    expect(await call('moddableGames')).toEqual([{ gameId: 'a', site: 'thunderstore' }])
+    await call('thunderstoreInstall', 'a', 'Owner-Cool_Mod')
+    await call('enableMod', 'a', (await mods())[2]!.id, false)
+    offers(pack, lib, offer('Owner', 'Cool_Mod', '2.1.0', ['Evaisa-Lib-1.1.0'], { 'plugins/Cool.dll': 'cool 2.1' }))
+    await call('thunderstoreSearch', 'a', '', 0, true)
+    await call('thunderstoreInstall', 'a', 'Owner-Cool_Mod')
+    expect((await mods()).map((m) => [m.name, m.version, m.enabled])).toEqual([['BepInExPack', '5.4.2100', true], ['Lib', '1.1.0', true], ['Cool Mod', '2.1.0', false]])
+    expect(inGame('BepInEx/plugins/Owner-Cool_Mod/Cool.dll')).toBeNull()
+    rmSync(join(folder, 'Lethal Company.exe'))
+    expect(await call('moddableGames')).toEqual([{ gameId: 'a', site: 'thunderstore', unsupported: 'folder' }])
   })
 
   it('updates a package, and leaves what it needs as it is', async () => {

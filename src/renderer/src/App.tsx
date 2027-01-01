@@ -1,4 +1,4 @@
-import { ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag, Trophy } from 'lucide-react'
+import { Blocks, ChartColumn, Ellipsis, Eye, EyeOff, HardDrive, ListFilter, Maximize, Minimize, Tag, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { FIRST_COLOURS, themeCode } from '../../shared/custom-theme'
@@ -19,6 +19,7 @@ import { KeysDialog } from './KeysDialog'
 import { NameShelf } from './LibraryDialogs'
 import { LibraryPage, type Place } from './LibraryPage'
 import { Menu, menuSpot } from './Menu'
+import { ModsPage } from './ModsPage'
 import { openMenu, topDialog, useDirectionalInput, type PageAction } from './nav'
 import { PadHints } from './PadHints'
 import { WhatsNew } from './ReleaseNotes'
@@ -435,6 +436,7 @@ export function App(): ReactNode {
             {nav('storage', <HardDrive />, t('nav.storage'))}
             {nav('stats', <ChartColumn />, t('nav.stats'))}
             {nav('trophies', <Trophy />, t('nav.trophies'))}
+            {nav('mods', <Blocks />, t('nav.mods'))}
             {nav('accounts', <Icon name="profile" />, t('nav.accounts'))}
             {nav('settings', <Icon name="settings" />, t('nav.settings'), 0, update.state === 'ready' ? t('banner.dot') : '')}
             <div className="nav-sep" />
@@ -470,6 +472,8 @@ export function App(): ReactNode {
             <StatsPage state={state} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'trophies' ? (
             <TrophiesPage state={state} returnTo={returnTo.current} onOpen={openGame} />
+          ) : page === 'mods' ? (
+            <ModsPage state={state} tasks={tasks} returnTo={returnTo.current} onOpen={openGame} />
           ) : page === 'accounts' ? (
             <AccountsPage state={state} />
           ) : consoleView === 'open' ? (

@@ -1,8 +1,8 @@
 /** What the page may ask about mods. Free of Electron, so tests can use it as it is. */
 import { lstat, mkdir, realpath, rm } from 'node:fs/promises'
-import { dirname, join, relative, resolve as fullPath, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve as fullPath, sep } from 'node:path'
 import type {
-  InstalledMod, MinecraftSetup, ModBatch, ModChoice, ModPackage, ModPage, ModPlan, ModReport, ModsApi, ThunderstoreGame
+  GameModList, InstalledMod, MinecraftSetup, ModBatch, ModChoice, ModdableGame, ModPackage, ModPage, ModPlan, ModReport, ModsApi, ThunderstoreGame
 } from '../../shared/mods'
 import type { Game } from '../../shared/types'
 import { isObject, readWhenFree, replaceFile } from '../data'
@@ -21,6 +21,7 @@ export interface ModsDeps {
   dir: string
   /** Throws for a game that isn't in the library. */
   game(id: string): Game
+  games(): Game[]
   /** Runs while the game can't be started, and refuses while it is open, being updated, moved or tidied up after. */
   whileFree<T>(id: string, work: (game: Game) => Promise<T>): Promise<T>
   /** Asks the user for a .zip file. */
@@ -71,16 +72,19 @@ export function registerMods(deps: ModsDeps): void {
     }
     throw new ModError('Choose a folder inside the game for the mod.')
   }
+  /** Where Obsidian keeps what it knows of a game's mods. */
+  const modsFolder = (id: string): string => join(deps.dir, 'mods', backupFolder(id))
+  const minecraftId = (folder: string): string => `minecraft:${folder.toLowerCase()}`
   const modsOf = async (game: Game): Promise<GameMods> => {
     if (!game.installed || !game.installPath) throw new ModError(`${game.title} isn't installed, so there is nowhere to put mods.`)
     if (isMinecraft(game)) {
       // Its mods are in a folder of their own, which is the same whichever entry in the library the launcher has.
       const { folder } = await needMinecraft(game)
       await checkGameFolder(folder, deps.shared(), deps.own())
-      return new GameMods(join(deps.dir, 'mods', backupFolder(`minecraft:${folder.toLowerCase()}`)), folder)
+      return new GameMods(modsFolder(minecraftId(folder)), folder)
     }
     await checkGameFolder(game.installPath, deps.shared(), deps.own())
-    return new GameMods(join(deps.dir, 'mods', backupFolder(game.id)), game.installPath)
+    return new GameMods(modsFolder(game.id), game.installPath)
   }
 
   // Minecraft's own setup. Kept in a file of its own, by game.
@@ -137,14 +141,56 @@ export function registerMods(deps: ModsDeps): void {
   })
 
   handle('listMods', async (id: string) => (await modsOf(deps.game(id))).list())
-  handle('pickMod', async (id: string) => {
-    if (isMinecraft(deps.game(id))) throw new ModError("Minecraft's mods aren't archives to unpack. Get them from Modrinth here.")
-    const mods = await modsOf(deps.game(id))
-    const file = await deps.pickArchive()
-    if (!file) return null
+  handle('allMods', async (): Promise<GameModList[]> => {
+    const lists: GameModList[] = []
+    const seen = new Set<string>()
+    const minecraft = await readMinecraft()
+    for (const game of deps.games()) {
+      if (!game.installed || !game.installPath) continue
+      const own = isMinecraft(game) ? minecraft[game.id]?.folder : undefined
+      const folder = modsFolder(own === undefined ? game.id : minecraftId(own))
+      // Most games never had a mod, and a folder that isn't there says so at once. Two launchers can share one Minecraft.
+      if (seen.has(folder) || !(await lstat(folder).catch(() => null))?.isDirectory()) continue
+      seen.add(folder)
+      try {
+        const { mods } = await (await modsOf(game)).list()
+        if (mods.length) lists.push({ gameId: game.id, mods })
+      } catch (err) {
+        lists.push({ gameId: game.id, mods: [], problem: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    return lists
+  })
+
+  const needArchive = (file: string): string => {
     if (!/\.zip$/i.test(file)) throw new ModError('Obsidian installs mods from .zip files. Unpack other archives and zip them first.')
     chosen.add(file)
-    return mods.preview(file)
+    return file
+  }
+  const needArchives = (game: Game): void => {
+    if (isMinecraft(game)) throw new ModError("Minecraft's mods aren't archives to unpack. Get them from Modrinth here.")
+  }
+  handle('pickModFile', async () => {
+    const file = await deps.pickArchive()
+    return file ? needArchive(file) : null
+  })
+  handle('dropModFile', async (file: unknown) => {
+    // The path comes from Electron, which knows what was dropped.
+    if (typeof file !== 'string' || !isAbsolute(file) || !(await lstat(file).catch(() => null))?.isFile()) {
+      throw new ModError('Drop a .zip file from a folder on this PC.')
+    }
+    return needArchive(file)
+  })
+  handle('previewMod', async (id: string, file: unknown) => {
+    const game = deps.game(id)
+    needArchives(game)
+    return (await modsOf(game)).preview(needChosen(file))
+  })
+  handle('pickMod', async (id: string) => {
+    needArchives(deps.game(id))
+    const mods = await modsOf(deps.game(id))
+    const file = await deps.pickArchive()
+    return file ? mods.preview(needArchive(file)) : null
   })
   handle('modTarget', async (id: string, file: unknown, folder: unknown) => {
     const game = deps.game(id)
@@ -223,7 +269,7 @@ export function registerMods(deps: ModsDeps): void {
               place: () => [{ entry: version.file.name, path: version.file.name }]
             }))
             // The new one is in place before the old one goes, so a failure leaves the old one.
-            if (before) merge(result, await mods.remove(before.id))
+            if (before) merge(result, await takePlace(mods, before))
           } catch (err) {
             if (!result.installed.length) throw err
             throw new ModError(`${result.installed.join(', ')} was installed, but ${title} wasn't: ${err instanceof Error ? err.message : String(err)}`)
@@ -258,8 +304,7 @@ export function registerMods(deps: ModsDeps): void {
   const needCommunity = async (game: Game): Promise<Community> => {
     const community = await communityOf(game)
     if (!community) throw new ModError(`Thunderstore has no mods for ${game.title}.`)
-    const why = community.unsupported ?? ((await hasProgram(game, community)) ? undefined : 'folder')
-    if (why) throw new ModError(`Obsidian can't install Thunderstore mods for ${game.title}. Use a mod manager made for it.`)
+    if (await whyNot(game, community)) throw new ModError(`Obsidian can't install Thunderstore mods for ${game.title}. Use a mod manager made for it.`)
     return community
   }
   /** Mods go beside the game's program, so that has to be in the folder Obsidian knows. */
@@ -269,6 +314,9 @@ export function registerMods(deps: ModsDeps): void {
     const found = await Promise.all(community.exeNames.map((exe) => lstat(join(game.installPath!, exe)).then((f) => f.isFile(), () => false)))
     return found.includes(true)
   }
+  /** What keeps Obsidian from installing for a game, if anything. */
+  const whyNot = async (game: Game, community: Community): Promise<ThunderstoreGame['unsupported']> =>
+    (community.unsupported as ThunderstoreGame['unsupported']) ?? ((await hasProgram(game, community)) ? undefined : 'folder')
   const installedOf = (mods: InstalledMod[]): Map<string, InstalledMod> =>
     new Map(mods.flatMap((m) => (m.source === 'thunderstore' && m.ref && m.version ? [[m.ref, m] as const] : [])))
   /** What installing a package means for each package it needs, given what is in the game. */
@@ -281,11 +329,24 @@ export function registerMods(deps: ModsDeps): void {
     })
   const shown = (name: string): string => name.replaceAll('_', ' ')
 
+  handle('moddableGames', async (): Promise<ModdableGame[]> => {
+    const found: ModdableGame[] = []
+    const ecosystem = await thunderstore.games()
+    for (const game of deps.games()) {
+      if (!game.installed || !game.installPath) continue
+      if (isMinecraft(game)) found.push({ gameId: game.id, site: 'modrinth' })
+      const community = isMinecraft(game) ? null : communityFor(ecosystem, game)
+      if (!community) continue
+      const unsupported = await whyNot(game, community)
+      found.push({ gameId: game.id, site: 'thunderstore', ...(unsupported && { unsupported }) })
+    }
+    return found
+  })
   handle('thunderstoreGame', async (id: string): Promise<ThunderstoreGame | null> => {
     const game = deps.game(id)
     const community = await communityOf(game)
     if (!community) return null
-    const unsupported = community.unsupported as ThunderstoreGame['unsupported'] ?? ((await hasProgram(game, community)) ? undefined : 'folder')
+    const unsupported = await whyNot(game, community)
     return { community: community.slug, name: community.name, ...(unsupported && { unsupported }) }
   })
   handle('thunderstoreSearch', async (id: string, query: unknown, page: unknown, refresh: unknown): Promise<ModPage> => {
@@ -333,7 +394,7 @@ export function registerMods(deps: ModsDeps): void {
               place: (entries) => (pack ? routeLoader(entries, pack) : route(entries, community, found.id))
             }))
             // The new one is in place before the old one goes, so a failure leaves the old one.
-            if (before) add(await mods.remove(before.id))
+            if (before) add(await takePlace(mods, before))
           } catch (err) {
             if (!result.installed.length) throw err
             throw new ModError(`${result.installed.join(', ')} was installed, but ${name} wasn't: ${err instanceof Error ? err.message : String(err)}`)
@@ -359,6 +420,14 @@ export function registerMods(deps: ModsDeps): void {
       return latest && isNewer(latest.version, mod.version!) ? [[mod.id, latest.version]] : []
     }))
   })
+}
+
+/** Removes the old version of a mod whose new one is in the game now. One that was off is off again after it. */
+async function takePlace(mods: GameMods, old: InstalledMod): Promise<ModReport> {
+  const report = await mods.remove(old.id)
+  const now = old.enabled ? undefined : (await mods.list()).mods.find((m) => m.source === old.source && m.ref === old.ref)
+  if (now) merge(report, await mods.setEnabled(now.id, false))
+  return report
 }
 
 /** Adds what one step did to the game's files to what the steps before it did. */
