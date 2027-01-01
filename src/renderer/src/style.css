@@ -624,3 +624,6 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .storage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .storage-filters label { display: inline-flex; align-items: center; gap: 6px; }
 .storage-filters [role="status"] { font-variant-numeric: tabular-nums; }
+
+.pager { justify-content: center; font-variant-numeric: tabular-nums; }
+.palette #palette-list { max-height: max(112px, calc(88vh - 212px)); overflow-y: auto; }

@@ -4,6 +4,8 @@ import { activity } from './activity'
 import { formatNumber, formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
+import { Pager } from './Pager'
+import { sessionList } from './session-list'
 import './stats.css'
 import { Confirm, useAttempt } from './ui'
 import {
@@ -53,6 +55,9 @@ function RetryHistory({ retry }: { retry: () => void }): ReactNode {
 export function StatsPage({ state, returnTo, onOpen }: { state: AppState; returnTo: Place | null; onOpen: (g: Game) => void }): ReactNode {
   const attempt = useAttempt()
   const [history, reload, failed] = useHistory(state)
+  const [query, setQuery] = useState('')
+  const [longest, setLongest] = useState(false)
+  const [offset, setOffset] = useState(0)
   const [clearing, setClearing] = useState(false)
   useReturnTo(returnTo, !!history)
   const perDay = useMemo(() => history && minutesPerDay(history), [history])
@@ -62,7 +67,9 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
   const byId = new Map(games.map((g) => [g.id, g]))
   const unplayed = neverPlayed(games)
   const top = topGames(games)
-  const recent = history.sessions.filter((s) => !byId.get(s.gameId)?.hidden).slice(-RECENT).reverse()
+  const { list, minutes } = sessionList(history, byId, query, longest)
+  const start = offset < list.length ? offset : 0
+  const recent = list.slice(start, start + RECENT)
   const nothing = !perDay.size
   const name = (g: Game | undefined): ReactNode =>
     g ? <button className="link" data-game={g.id} onClick={() => onOpen(g)}>{g.title}</button> : t('stats.removedGame')
@@ -84,9 +91,21 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
         <Ranking heading={t('stats.byStore')} rows={playtimeByStore(games).map((s) => ({ key: s.name, label: storeName(s.name as StoreId), minutes: s.minutes }))} />
         <Ranking heading={t('stats.byGenre')} rows={playtimeByGenre(games).map((s) => ({ key: s.name, label: s.name, minutes: s.minutes }))} />
       </div>
-      {recent.length > 0 && (
+      {(list.length > 0 || query) && (
         <section className="stats-part">
-          <h2>{t('stats.recent')}</h2>
+          <div className="row wrap">
+            <h2 className="grow">{t('stats.recent')}</h2>
+            <input type="search" aria-label={t('library.search')} placeholder={t('library.searchHint')} value={query}
+              onChange={e => { setQuery(e.target.value); setOffset(0) }} />
+            <label className="check">
+              <input type="checkbox" checked={longest} onChange={e => { setLongest(e.target.checked); setOffset(0) }} />
+              {t('stats.longestFirst')}
+            </label>
+          </div>
+          <div className="row wrap">
+            <span className="grow" role="status">{list.length ? t('stats.matched', { count: list.length, time: formatPlaytime(minutes) }) : t('library.noMatches')}</span>
+            <Pager start={start} size={RECENT} count={list.length} jump={setOffset} />
+          </div>
           <table>
             <tbody>
               {recent.map((s) => (

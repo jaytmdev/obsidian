@@ -55,7 +55,7 @@ function rule(token: string, fold: (s: string) => string): Test | undefined {
 }
 
 /** Compile once per search. Unknown fields and ordinary punctuation stay in the title. */
-export function librarySearch(query: string, fold: (s: string) => string, match: (title: string, q: string) => boolean): Test {
+export function librarySearch(query: string, fold: (s: string) => string, match: (title: string, q: string) => boolean) {
   const tests: Test[] = []
   const words: string[] = []
   for (const token of query.match(/(?:[^"\s]|"[^"]*")+/g) ?? []) {
@@ -65,5 +65,7 @@ export function librarySearch(query: string, fold: (s: string) => string, match:
     else words.push(token)
   }
   const title = fold(words.join(' '))
-  return g => (!title || match(fold(g.title), title)) && tests.every(test => test(g))
+  const accepts = (g: Game, name = title && fold(g.title)): boolean =>
+    (!title || match(name, title)) && tests.every(test => test(g))
+  return { title, accepts }
 }

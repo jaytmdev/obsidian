@@ -104,19 +104,18 @@ export function canQuickLaunch(g: Game, running: Running): boolean {
 }
 
 export function quickResults(games: Game[], query: string, running: Running): Game[] {
-  const q = fold(query)
+  const { title: q, accepts } = librarySearch(query, fold, matchesFolded)
   const ranks = new Map<Game, number>()
   for (const g of games) {
     if (g.hidden) continue
     const title = q && fold(g.title)
-    if (!matchesFolded(title, q)) continue
+    if (!accepts(g, title)) continue
     // Keep exact titles ahead of sequels. Within each tier prefer a playable copy.
     const tier = title === q ? 0 : title.startsWith(q) ? 1 : 2
     ranks.set(g, tier * 3 + (canQuickLaunch(g, running) ? 0 : g.installed ? 1 : 2))
   }
   return sortGames([...ranks.keys()], 'recent')
     .sort((a, b) => ranks.get(a)! - ranks.get(b)!)
-    .slice(0, 8)
 }
 
 /** The other copies of each game that is owned on more than one store, by the game's id. */
@@ -155,7 +154,7 @@ export function oneOfEach(games: Game[], copies: Copies): Game[] {
 
 function meets(f: Criteria, copies: Copies): (g: Game) => boolean {
   const genre = fold(f.genre)
-  const search = librarySearch(f.query, fold, matchesFolded)
+  const { accepts: search } = librarySearch(f.query, fold, matchesFolded)
   return (g) => {
     if (f.store !== 'all' && g.store !== f.store) return false
     if (f.installed !== 'any' && g.installed !== (f.installed === 'yes')) return false

@@ -25,9 +25,10 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 - Filters by store, genre, installed and play status, which can be saved as a shelf that fills itself.
 - Shows which games you own on several stores, and can show each of them once.
 - A random game when you can't decide.
-- Quick launch (`Ctrl K`), which also matches initials. Settings can give it a shortcut that works from any program.
+- Quick launch (`Ctrl K`), with initials, library search rules and Page Up/Page Down to browse every match. Settings can give it a shortcut that works from any program.
 - Closes an open game when you ask, and can end one that won't close.
 - Statistics: what you played by day and month, your most played games, and playtime by store and genre.
+- Search recorded sessions by game or initials, sort by duration and see combined time for all matches. Earlier history retained only as daily totals stays in the charts.
 - Select games in the library to see combined playtime and reported size.
 - Desktop shortcuts for games, and your recent games in the menu of Obsidian's taskbar button.
 

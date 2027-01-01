@@ -1,11 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppState, Game } from '../../shared/types'
 import { storeName, t } from './i18n'
+import { FILTER_TEXT_MAX } from '../../shared/library-view'
+import { Pager } from './Pager'
 import { Art, Dialog, useAttempt } from './ui'
 import { canQuickLaunch, quickResults } from './view'
 
+const SIZE = 8
+
 /** Type a few letters, press Enter, play. */
 export function Palette({ state, onOpen, onClose }: { state: AppState; onOpen: (g: Game) => void; onClose: () => void }): ReactNode {
+  const input = useRef<HTMLInputElement>(null)
   const attempt = useAttempt()
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
@@ -15,6 +20,10 @@ export function Palette({ state, onOpen, onClose }: { state: AppState; onOpen: (
   )
   const active = found[index] ? index : 0
 
+  const start = Math.floor(active / SIZE) * SIZE
+  useLayoutEffect(() => {
+    document.getElementById(`palette-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, query])
   const status = (g: Game): string => {
     if (state.running[g.id] === 'starting') return t('game.starting')
     if (state.running[g.id]) return t('common.playing')
@@ -33,6 +42,8 @@ export function Palette({ state, onOpen, onClose }: { state: AppState; onOpen: (
   return (
     <Dialog title={t('palette.title')} className="palette" onClose={onClose}>
       <input
+        ref={input}
+        maxLength={FILTER_TEXT_MAX}
         type="text"
         autoFocus
         role="combobox"
@@ -52,6 +63,9 @@ export function Palette({ state, onOpen, onClose }: { state: AppState; onOpen: (
             e.preventDefault()
             const step = e.key === 'ArrowDown' ? 1 : -1
             if (found.length) setIndex((active + step + found.length) % found.length)
+          } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+            e.preventDefault()
+            if (found.length) setIndex(Math.max(0, Math.min(found.length - 1, active + (e.key === 'PageDown' ? SIZE : -SIZE))))
           } else if (e.key === 'Enter') {
             e.preventDefault()
             choose(found[active], e.shiftKey)
@@ -59,14 +73,21 @@ export function Palette({ state, onOpen, onClose }: { state: AppState; onOpen: (
         }}
       />
       <ul id="palette-list" role="listbox" aria-label={t('palette.games')}>
-        {found.map((g, i) => (
-          <li key={g.id} id={`palette-${i}`} role="option" aria-selected={i === active} onMouseMove={() => setIndex(i)} onClick={(e) => choose(g, e.shiftKey)}>
+        {found.slice(start, start + SIZE).map((g, offset) => {
+          const i = start + offset
+          return (
+          <li key={g.id} id={`palette-${i}`} role="option" aria-posinset={i + 1} aria-setsize={found.length} aria-selected={i === active} onMouseMove={() => setIndex(i)} onClick={(e) => choose(g, e.shiftKey)}>
             <Art className="thumb" src={g.cover} title="" />
-            <span>{g.title}</span>
+            <span className="clip" title={g.title}>{g.title}</span>
             <small>{status(g)}</small>
           </li>
-        ))}
+          )
+        })}
       </ul>
+      <Pager start={start} size={SIZE} count={found.length} jump={next => {
+        setIndex(next)
+        input.current?.focus()
+      }} />
       <p className="hint">{!found[active] ? t('palette.noMatches') : canQuickLaunch(found[active], state.running)
         ? t('palette.keys') : `Enter · ${t('library.details')}`}</p>
     </Dialog>

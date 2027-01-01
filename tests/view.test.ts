@@ -1,3 +1,4 @@
+import { sessionList } from '../src/renderer/src/session-list'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
 import { SORTS, type Game, type SavedFilter } from '../src/shared/types'
@@ -359,11 +360,11 @@ describe('statistics', () => {
 })
 
 describe('quick launch', () => {
-  it('ranks exact and prefix matches before truncating a crowded list', () => {
+  it('ranks exact and prefix matches without dropping lower-ranked matches', () => {
     const games = Array.from({ length: 10 }, (_, i) => game('Super Racer ' + i, { lastPlayed: i + 1 }))
     games.push(game('Racer II'), game('Rácer', { installed: false }), game('Racer', { hidden: true }))
     const results = quickResults(games, ' RACER ', {})
-    expect(results).toHaveLength(8)
+    expect(results).toHaveLength(12)
     expect(results.slice(0, 3).map(g => g.title)).toEqual(['Rácer', 'Racer II', 'Super Racer 9'])
   })
 
@@ -412,4 +413,31 @@ describe('library search rules', () => {
     expect(filterGames(list, { ...all, query: 'harbor -is:favorite' }, shelf({ query: 'rating:>=4' }))).toEqual([red])
     expect(filterGames(list, { ...all, query: 'is:favorite' }, shelf({ query: 'rating:>=4' }))).toEqual([])
   })
+})
+
+it('ranks filtered quick launch results and never exposes hidden games', () => {
+  const games = [game('Racer II', { rating: 5, favorite: true }), game('Racer', { rating: 4, favorite: true }),
+    game('Racer III', { rating: 5, favorite: true, hidden: true }), game('Racer IV', { rating: 5 })]
+  expect(quickResults(games, 'racer is:favorite rating:>=4', {}).map(g => g.title)).toEqual(['Racer', 'Racer II'])
+  expect(quickResults(games, '-is:favorite', {}).map(g => g.title)).toEqual(['Racer IV'])
+})
+
+it('searches every retained session and excludes hidden games from counts and minutes', () => {
+  const visible = game('Réd Harbor')
+  const hidden = game('Red Hills', { hidden: true })
+  const games = new Map([visible, hidden].map(g => [g.id, g]))
+  const sessions = Array.from({ length: 25 }, (_, i) => ({
+    gameId: visible.id, start: i, end: i + 1, minutes: i === 0 ? 10 : 1
+  }))
+  sessions.push({ gameId: hidden.id, start: 25, end: 26, minutes: 40 }, { gameId: 'removed', start: 26, end: 27, minutes: 6 })
+  const history = { sessions, since: 0, days: [] }
+  const all = sessionList(history, games, '', false)
+  expect(all.list).toHaveLength(26)
+  expect(all.minutes).toBe(40)
+  expect(all.list[0]?.gameId).toBe('removed')
+  const filtered = sessionList(history, games, 'rh', true)
+  expect(filtered.minutes).toBe(34)
+  expect(filtered.list.map(s => s.start).slice(0, 3)).toEqual([0, 24, 23])
+  expect(sessions[0]?.start).toBe(0)
+  expect(sessionList(history, games, 'missing', false).list).toEqual([])
 })
