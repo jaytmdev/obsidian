@@ -5,7 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { applyPlaying, isPlaying } from '../src/renderer/src/appearance'
 import { Detail } from '../src/renderer/src/Detail'
+import { Ghosts } from '../src/renderer/src/LibraryPage'
 import { TaskProgress } from '../src/renderer/src/pages'
+import { artClass, recent, seenArt } from '../src/renderer/src/seen'
+import { Art } from '../src/renderer/src/ui'
 import { THEMES, type AppState, type Task } from '../src/shared/types'
 
 const sheet = (name: string): string => readFileSync(new URL(`../src/renderer/src/${name}.css`, import.meta.url), 'utf8')
@@ -113,8 +116,11 @@ const luminance = (colour: number[]): number => {
 const contrast = (a: number[], b: number[]): number => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
 
 it('keeps text readable over the faint picture behind a game, whatever the picture', () => {
-  const strength = Number(css.match(/^\.backdrop > \* \{[^}]*opacity: ([\d.]+)/m)![1])
-  const onLight = Number(css.match(/^:root:is\(\[data-theme='daylight'\], \[data-theme='frost'\], \[data-theme='parchment'\]\) \.backdrop > \* \{ opacity: ([\d.]+)/m)![1])
+  const strength = Number(css.match(/^\.backdrop \{ --wash: ([\d.]+);/m)![1])
+  const onLight = Number(css.match(/^:root:is\(\[data-theme='daylight'\], \[data-theme='frost'\], \[data-theme='parchment'\]\) \.backdrop \{ --wash: ([\d.]+);/m)![1])
+  // Nothing else decides how strong it is.
+  expect(css.match(/^\.backdrop > \* \{[^}]*\}/m)![0]).toContain('opacity: var(--wash);')
+  expect(css.split('--wash:').length).toBe(3)
   expect(strength).toBeGreaterThan(0)
   expect(onLight).toBeGreaterThan(0)
   for (const theme of THEMES) {
@@ -157,4 +163,44 @@ it('draws the picture behind a game for nobody to read, with the theme standing 
   const behind = (html: string): string => html.match(/<div class="backdrop"[^>]*>.*?<\/div>/)![0]
   expect(behind(page('obsidian-art://x/hero'))).toMatch(/^<div class="backdrop" aria-hidden="true"><img[^>]*src="obsidian-art:\/\/x\/hero"[^>]*alt=""/)
   expect(behind(page())).toMatch(/^<div class="backdrop" aria-hidden="true"><svg class="theme-art" data-theme="ember"/)
+})
+
+it('remembers only the newest of what it was shown, and forgets the oldest first', () => {
+  const kept = recent<string>(3)
+  for (const x of ['a', 'b', 'c']) kept.add(x)
+  kept.add('a') // Shown again, so the newest once more.
+  kept.add('d')
+  expect(['a', 'b', 'c', 'd'].filter((x) => kept.has(x))).toEqual(['a', 'c', 'd'])
+  for (let i = 0; i < 50; i++) kept.add(`n${i}`)
+  expect(['a', 'c', 'd', 'n46'].map((x) => kept.has(x))).toEqual([false, false, false, false])
+  expect(['n47', 'n48', 'n49'].every((x) => kept.has(x))).toBe(true)
+})
+
+it('brings a picture in softly once, and not again when its cover is made anew', () => {
+  const seen = recent<string>(10)
+  expect(artClass('a.jpg', null, seen)).toBe('art-wait')
+  // It arrived while this cover was waiting for it.
+  seen.add('a.jpg')
+  expect(artClass('a.jpg', 'a.jpg', seen)).toBe('art-in')
+  // The same picture in a cover that is new, as after scrolling away and back.
+  expect(artClass('a.jpg', null, seen)).toBe('')
+  // The cover got another picture.
+  expect(artClass('b.jpg', 'a.jpg', seen)).toBe('art-wait')
+})
+
+it('asks for pictures late and off the main thread, and hides one only until it is there', () => {
+  const drawn = (src: string): string => renderToStaticMarkup(createElement(Art, { src, title: 'X', className: 'cover' }))
+  expect(drawn('obsidian-art://new/cover')).toBe('<img class="cover art-wait" src="obsidian-art://new/cover" alt="" loading="lazy" decoding="async" draggable="false"/>')
+  seenArt.add('obsidian-art://old/cover')
+  expect(drawn('obsidian-art://old/cover')).toContain('class="cover"')
+  expect(renderToStaticMarkup(createElement(Art, { title: 'X', className: 'cover' }))).toBe('<span class="cover art-blank">X</span>')
+  expect(css).toMatch(/^img\.art-wait \{ opacity: 0; \}$/m)
+})
+
+it('stands twelve cover shapes in for a library that is still being looked for', () => {
+  const html = renderToStaticMarkup(createElement(Ghosts, { coverSize: 168 }))
+  expect(html).toMatch(/^<div class="grid ghosts" style="--cover:168px">/)
+  expect(html.match(/<span class="ghost" aria-hidden="true"><\/span>/g)).toHaveLength(12)
+  // The sentence is still there for a screen reader, which the shapes tell nothing.
+  expect(html).toContain('<p class="unseen">Looking for games on this PC…</p>')
 })

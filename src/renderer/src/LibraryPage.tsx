@@ -517,8 +517,22 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
   )
 }
 
+/** How many covers stand in for a library that isn't known yet: two rows in a window of the usual size. */
+const GHOSTS = 12
+
+/** The shapes of covers, where the real ones are about to be, while the first scan is still looking. */
+export function Ghosts({ coverSize }: { coverSize: number }): ReactNode {
+  return (
+    <div className="grid ghosts" style={{ '--cover': `${coverSize}px` } as CSSProperties}>
+      {/* The shapes say nothing to a screen reader, so the sentence stays for it. */}
+      <p className="unseen">{t('library.looking')}</p>
+      {Array.from({ length: GHOSTS }, (_, i) => <span key={i} className="ghost" aria-hidden="true" />)}
+    </div>
+  )
+}
+
 function Empty({ state, filter, onAdd, onAccounts, onImport, onClear }: Pick<Props, 'state' | 'filter' | 'onAdd' | 'onAccounts' | 'onImport'> & { onClear: () => void }): ReactNode {
-  if (state.scanning && !state.games.length) return <div className="empty"><p>{t('library.looking')}</p></div>
+  if (state.scanning && !state.games.length) return <Ghosts coverSize={state.settings.coverSize} />
   if (!state.games.length) {
     return (
       <div className="empty">

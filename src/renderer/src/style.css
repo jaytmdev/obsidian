@@ -344,6 +344,15 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 .cover.art-blank { background: url(./brand/no-cover.jpg) center / cover; color: #f1edfb; place-items: start center; padding: 11% 36px 0; }
 .game:hover .cover, .cover-button:focus-visible .cover { translate: 0 -6px; box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 25%, transparent), 0 2px 8px rgb(0 0 0 / 0.3); }
 .away .cover { filter: grayscale(0.85) brightness(0.7); }
+/* A picture comes in softly the first time it is shown. One that was shown before is simply there. */
+img.art-wait { opacity: 0; }
+img.art-in { animation: art-in var(--t-slow) var(--ease); }
+@keyframes art-in { from { opacity: 0; } }
+/* The shapes of covers to come, while the first scan is still looking. */
+.ghost { aspect-ratio: 2 / 3; border-radius: var(--r-m); background: var(--raised); animation: ghost 1.4s ease-in-out infinite alternate; }
+.ghost:nth-child(3n) { animation-delay: -0.5s; }
+.ghost:nth-child(3n + 1) { animation-delay: -1s; }
+@keyframes ghost { to { opacity: 0.45; } }
 .cover-title { margin-top: 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cover-sub { font-size: 12px; color: var(--soft); }
 .star-btn { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.5); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease); cursor: pointer; z-index: 2; }
@@ -479,10 +488,10 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 /* The game's picture once more under the page: large, blurred and very faint, so its colours carry on below where it ends.
    It comes in below the picture itself, which ends in the page's own colour, and is gone again further down.
    How strong it may be is worked out in tests/polish.test.ts, for the brightest picture on a dark theme and the darkest on a light one. */
-.backdrop { display: none; position: absolute; z-index: -1; inset: 340px 0 0; max-height: 760px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, transparent, #000 100px, #000 45%, transparent); }
+.backdrop { --wash: 0.12; display: none; position: absolute; z-index: -1; inset: 340px 0 0; max-height: 760px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to bottom, transparent, #000 100px, #000 45%, transparent); }
 /* Larger than its frame, as a blur fades towards its own edges. */
-.backdrop > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.4; filter: blur(48px) saturate(1.25); opacity: 0.12; }
-:root:is([data-theme='daylight'], [data-theme='frost'], [data-theme='parchment']) .backdrop > * { opacity: 0.08; }
+.backdrop > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.4; filter: blur(48px) saturate(1.25); opacity: var(--wash); }
+:root:is([data-theme='daylight'], [data-theme='frost'], [data-theme='parchment']) .backdrop { --wash: 0.08; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 28px; }
 .detail > .hint, .detail > .task, .detail > .about { margin: 0 28px 14px; }
 .detail > .about { white-space: pre-line; }
@@ -682,7 +691,7 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
   :is(.btn, .chip, .title-btn, .star-btn, .play-btn, .theme, .swatch, .nav):active { filter: none !important; }
   :is(.btn, .chip, .title-btn, .star-btn, .play-btn, .theme, .swatch, .nav):active:not(:disabled, [aria-disabled='true']) { outline: 3px solid Highlight; outline-offset: -3px; }
   :disabled { color: GrayText; opacity: 1; }
-  .cover, .art-blank, .hero-art, .badge, .flag { border: 1px solid CanvasText; }
+  .cover, .art-blank, .hero-art, .badge, .flag, .ghost { border: 1px solid CanvasText; }
   /* A picture stays behind the name, so the name gets a ground of its own from the system. */
   .resume::after, .hero::after { background: none; }
   .resume-text { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
@@ -711,7 +720,7 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 
 /* A game is open, and Obsidian may be in sight on a second screen. Nothing moves by itself and nothing is blurred,
    so every frame is the game's. Everything still answers to the pointer and the keys. */
-:root[data-playing] .spin { animation: none; }
+:root[data-playing] :is(.spin, .ghost) { animation: none; }
 :root[data-playing] progress::-webkit-progress-value, :root[data-playing] progress::-webkit-progress-bar { animation: none; }
 :root[data-playing] :is(.star-btn, .play-btn) { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* A little darker instead, to keep the dialog apart from the page. */
