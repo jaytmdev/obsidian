@@ -60,6 +60,8 @@ export function contrast(a: string, b: string): number {
 
 /** What WCAG asks of ordinary text. */
 export const READABLE = 4.5
+/** Enough for text to still have colours of its own. */
+const ROOMY = 7
 const readable = (ink: string, grounds: readonly string[]): boolean => grounds.every((ground) => contrast(ink, ground) >= READABLE)
 
 const STEPS = 64
@@ -125,7 +127,9 @@ export function deriveTheme(colours: CustomColours): CustomTheme {
   const light = contrast(bg, BLACK) > contrast(bg, WHITE)
   /** The furthest text can go, and the other way. One of the two can always be read on the background. */
   const [end, away] = light ? [BLACK, WHITE] : [WHITE, BLACK]
-  const roomy = (ground: string): string => towards(ground, away, (c) => contrast(c, end) >= READABLE)
+  // One that has to change goes further than it must, or every text on it would end up plain black or white.
+  const roomy = (ground: string): string =>
+    contrast(ground, end) >= READABLE ? ground : towards(ground, away, (c) => contrast(c, end) >= ROOMY)
 
   const side = roomy(mix(bg, BLACK, light ? 0.055 : 0.5))
   // A light surface on a dark page would need dark text there, and there is only one colour for text.

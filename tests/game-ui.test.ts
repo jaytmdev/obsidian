@@ -298,10 +298,12 @@ it('offers in the menu of a game what can be done with it', () => {
 })
 
 it('hints only at gamepad buttons that do something', () => {
-  const buttons = (selecting: boolean): string[] =>
-    [...renderToStaticMarkup(createElement(PadHints, { selecting })).matchAll(/<kbd>([^<]*)</g)].map((m) => m[1]!)
+  const buttons = (selecting: boolean, undo = false): string[] =>
+    [...renderToStaticMarkup(createElement(PadHints, { selecting, undo })).matchAll(/<kbd>([^<]*)</g)].map((m) => m[1]!)
   expect(buttons(false)).toEqual(['A', 'B', 'X', 'Y', 'Start', 'View', 'LB RB'])
   expect(buttons(true)).toEqual(['A', 'B', 'Start', 'View', 'LB RB'])
+  expect(buttons(true, true)).toEqual(['A', 'B', 'X', 'Start', 'View', 'LB RB'])
+  expect(renderToStaticMarkup(createElement(PadHints, { selecting: true, undo: true }))).toContain('<kbd>X</kbd> Undo')
 })
 
 it('turns off what does nothing for the selected games', () => {

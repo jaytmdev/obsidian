@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
 import type { ModBatch, ModList, ModPage, ModPlan, ModPreview } from '../src/shared/mods'
-import type { AppState, SaveBackup, SavedFilter, ScanCandidate, Settings, Task } from '../src/shared/types'
+import type { AppState, BulkResult, SaveBackup, SavedFilter, ScanCandidate, Settings, Task } from '../src/shared/types'
 import { MODRINTH_API } from '../src/main/mods/modrinth'
 import { SCHEMA_URL } from '../src/main/mods/thunderstore'
 import { makeZip } from './make-zip'
@@ -57,7 +57,7 @@ const fake = vi.hoisted(() => {
     getBounds = () => this.bounds
     setBounds(bounds: typeof this.bounds): void { this.bounds = bounds }
     setMinimumSize(...size: number[]): void { this.least = size }
-    constructor() { super(); s.windows.push(this) }
+    constructor(readonly options: { backgroundColor?: string } = {}) { super(); s.windows.push(this) }
     loadURL = async () => { s.loads++ }
     loadFile = async () => {}
     isDestroyed = () => this.destroyed
@@ -692,6 +692,27 @@ describe('the themes', () => {
       const bg = css.split(`[data-theme='${id}'] {`)[1]!.match(/--bg: (#\w+)/)![1]!
       expect(main, id).toContain(`${id}: '${bg === '#000' ? '#000000' : bg}'`)
     }
+  })
+})
+
+describe('the custom theme', () => {
+  const colours = { background: '#123456', surface: '#234567', text: '#ffffff', accent: '#ffcc00' }
+
+  it('is kept, and the window starts in its background', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: { theme: 'custom', customTheme: colours } }))
+    await boot()
+    expect((await state()).settings).toMatchObject({ theme: 'custom', customTheme: colours })
+    expect(s.windows[0].options.backgroundColor).toBe('#123456')
+  })
+
+  it('starts in the first colours when those in the file make no sense', async () => {
+    writeFileSync(file(), JSON.stringify({ settings: { theme: 'custom', customTheme: { ...colours, text: 'red' } } }))
+    await boot()
+    expect((await state()).settings).not.toHaveProperty('customTheme')
+    expect(s.windows[0].options.backgroundColor).toBe('#0d0817')
+    await expect(call('updateSettings', { customTheme: { ...colours, text: 'red' } })).rejects.toThrow(/can't use that setting/)
+    await call('updateSettings', { customTheme: colours })
+    expect(saved().settings.customTheme).toEqual(colours)
   })
 })
 
@@ -1352,6 +1373,27 @@ describe('collections and changes to many games', () => {
     })
     await call('patchGames', ['b'], { status: '', addCollection: 'New' })
     expect(saved().meta.b).toEqual({ favorite: true, collections: ['New'] })
+  })
+
+  it('takes the last change to many games back once, in one go', async () => {
+    await ready()
+    const before = saved().meta
+    expect(await call('patchGames', ['a', 'b'], { hidden: false })).toEqual({ changed: 0, undo: null })
+    const first = await call('patchGames', ['a', 'b'], { addCollection: 'New' }) as BulkResult
+    expect(first.changed).toBe(2)
+    const second = await call('patchGames', ['a', 'b'], { removeCollection: 'One' }) as BulkResult
+    expect(second).toEqual({ changed: 1, undo: first.undo! + 1 })
+    for (const bad of [first.undo, null, undefined, 'x', { undo: second.undo }]) await expect(call('undoGames', bad)).rejects.toThrow(/can't be taken back/)
+    s.sent.length = 0
+    expect(await call('undoGames', second.undo)).toBe(1)
+    expect(pushes()).toBe(1)
+    expect([of('a'), of('b')]).toEqual([['One', 'x: y', 'Two', 'New'], ['Two', 'New']])
+    await expect(call('undoGames', second.undo)).rejects.toThrow(/can't be taken back/)
+    await call('patchGames', ['a', 'b'], { removeCollection: 'New' })
+    const last = await call('patchGames', ['a', 'b'], { hidden: true }) as BulkResult
+    await call('patchGame', 'a', { hidden: false })
+    expect(await call('undoGames', last.undo)).toBe(1)
+    expect(saved().meta.b).toEqual({ ...before.b, favorite: undefined, hidden: false })
   })
 })
 
