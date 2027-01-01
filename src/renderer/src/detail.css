@@ -28,6 +28,7 @@
 .mods .check { flex: 1; min-width: 0; align-items: flex-start; overflow-wrap: anywhere; }
 .mods small { display: block; color: var(--soft); }
 .mods small.warn { color: var(--bad); }
+.managers span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .browse-mods { width: min(760px, 94vw); }
 .packages { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 0 -4px; padding: 4px; list-style: none; }

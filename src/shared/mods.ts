@@ -136,7 +136,30 @@ export interface MinecraftSetup {
   detected: { loader: MinecraftLoader; gameVersion: string } | null
 }
 
+/** What a mod manager is, which the page says in a line. */
+export type ManagerKind = 'many' | 'profiles' | 'single' | 'loader' | 'launcher' | 'workshop' | 'official'
+
+/** A program or site by someone else that is made for a game's mods. */
+export interface ModManager {
+  id: string
+  name: string
+  maker: string
+  kind: ManagerKind
+  openSource?: true
+}
+
+export interface ModManagers {
+  /** The best fit first. */
+  managers: ModManager[]
+  /** The game can be played online, where changed files can break the rules. */
+  offline: boolean
+}
+
 export interface ModsApi {
+  /** The mod managers to recommend for a game. `unsupported` when Thunderstore has mods for it that Obsidian can't install. */
+  modManagers(gameId: string, unsupported: boolean): Promise<ModManagers>
+  /** Opens the page of its makers in the browser. Only for a manager that is recommended for the game. */
+  openModManager(gameId: string, managerId: string): Promise<void>
   /** Null when the game isn't Minecraft. */
   minecraftSetup(gameId: string): Promise<MinecraftSetup | null>
   /** `folder` is the usual one, or one the user picked. */

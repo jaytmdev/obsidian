@@ -95,6 +95,8 @@ const api: ObsidianApi = {
   installMod: call('installMod'),
   enableMod: call('enableMod'),
   removeMod: call('removeMod'),
+  modManagers: call('modManagers'),
+  openModManager: call('openModManager'),
   thunderstoreGame: call('thunderstoreGame'),
   thunderstoreSearch: call('thunderstoreSearch'),
   thunderstorePlan: call('thunderstorePlan'),

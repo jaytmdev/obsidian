@@ -2,12 +2,13 @@
 import { lstat, mkdir, realpath, rm } from 'node:fs/promises'
 import { dirname, join, relative, resolve as fullPath, sep } from 'node:path'
 import type {
-  InstalledMod, MinecraftSetup, ModBatch, ModChoice, ModPackage, ModPage, ModPlan, ModReport, ModsApi, ThunderstoreGame
+  InstalledMod, MinecraftSetup, ModBatch, ModChoice, ModManagers, ModPackage, ModPage, ModPlan, ModReport, ModsApi, ThunderstoreGame
 } from '../../shared/mods'
 import type { Game } from '../../shared/types'
 import { isObject, readWhenFree, replaceFile } from '../data'
 import { backupFolder } from '../saves'
 import { best, detect, GAME_VERSION, isLoader, Modrinth, type Wanted } from './modrinth'
+import { managerPage, managersFor } from './managers'
 import { checkGameFolder, entryPath, inside, ModError } from './paths'
 import { place } from './place'
 import { GameMods } from './store'
@@ -27,6 +28,8 @@ export interface ModsDeps {
   pickArchive(): Promise<string | null>
   /** Whether the user chose this folder in a Windows dialog. */
   isPicked(path: string): boolean
+  /** Opens a page in the user's browser. */
+  openPage(url: string): Promise<void>
   /** Folders that hold more than one game, and those of Windows and Obsidian itself. Asked each time, as settings change. */
   shared(): string[]
   own(): string[]
@@ -280,6 +283,14 @@ export function registerMods(deps: ModsDeps): void {
       return { id: found.id, name: shown(found.name), version: found.version, bytes: found.bytes, action, found }
     })
   const shown = (name: string): string => name.replaceAll('_', ' ')
+
+  handle('modManagers', (id: string, unsupported: unknown): ModManagers => managersFor(deps.game(id), unsupported === true))
+  handle('openModManager', (id: string, managerId: unknown) => {
+    // The page names a manager, never an address.
+    const page = managerPage(deps.game(id), managerId)
+    if (!page) throw new ModError("Obsidian doesn't know that mod manager.")
+    return deps.openPage(page)
+  })
 
   handle('thunderstoreGame', async (id: string): Promise<ThunderstoreGame | null> => {
     const game = deps.game(id)

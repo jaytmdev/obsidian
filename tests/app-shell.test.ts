@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
-import type { ModBatch, ModList, ModPage, ModPlan, ModPreview } from '../src/shared/mods'
+import type { ModBatch, ModList, ModManagers, ModPage, ModPlan, ModPreview } from '../src/shared/mods'
 import type { AppState, BulkResult, SaveBackup, SavedFilter, ScanCandidate, Settings, Task } from '../src/shared/types'
 import { MODRINTH_API } from '../src/main/mods/modrinth'
 import { SCHEMA_URL } from '../src/main/mods/thunderstore'
@@ -2358,6 +2358,23 @@ describe('mods from Thunderstore', () => {
     await expect(call('thunderstoreSearch', 'a', '', 0)).rejects.toThrow(/can't install Thunderstore mods/)
     expect(await call('thunderstoreUpdates', 'a')).toEqual({})
     expect(readdirSync(folder)).toEqual([])
+  })
+
+  it('recommends mod managers, and opens only the page of one that is recommended for the game', async () => {
+    await ready()
+    const names = async (...args: unknown[]): Promise<string[]> => ((await call('modManagers', ...args)) as ModManagers).managers.map((m) => m.id)
+    expect(await names('a', false)).toEqual(['r2modman', 'gale'])
+    expect(await names('b', false)).toEqual([])
+    expect(await names('b', true)).toEqual(['r2modman'])
+    expect(JSON.stringify(await call('modManagers', 'a', false))).not.toContain('http') // The page has no need of addresses.
+    await call('openModManager', 'a', 'gale')
+    expect(s.links).toEqual(['https://github.com/Kesomannen/gale'])
+    for (const id of ['vortex', 'https://example.com', 'constructor', '', undefined, { id: 'gale' }]) {
+      await expect(call('openModManager', 'a', id)).rejects.toThrow(/doesn't know that mod manager/)
+    }
+    await expect(call('openModManager', 'nobody', 'gale')).rejects.toThrow()
+    expect(s.links).toHaveLength(1)
+    expect(web.asked).toEqual([])
   })
 
   it('has nothing to offer without a connection, and asks for no list when no package is installed', async () => {

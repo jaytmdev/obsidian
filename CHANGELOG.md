@@ -15,6 +15,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
   follows, or press Ctrl Z. Games you have changed again since stay as they are.
 - A theme of your own: choose **Custom** under **Settings** and pick four colours. Obsidian works out the rest, keeps
   text readable, and gives you a short code to share the theme with.
+- **Mods** on a game's page recommends mod managers for more than 200 games, says who makes each one, and opens its
+  official page. Obsidian doesn't download or start them.
 
 ## 1.1.5
 

@@ -1153,6 +1153,7 @@ async function start(): Promise<void> {
     game: (id) => library.get(id),
     whileFree: withSaves, // A game's files are as much off limits as its saves while it is open or being worked on.
     isPicked: (path) => picked.has(path),
+    openPage: (url) => shell.openExternal(url),
     pickArchive: async () => {
       const result = await dialog.showOpenDialog(window!, { properties: ['openFile'], filters: [{ name: 'Zip archives', extensions: ['zip'] }] })
       return result.canceled ? null : (result.filePaths[0] ?? null)
