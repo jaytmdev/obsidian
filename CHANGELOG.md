@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.9
+
 - **Mods for 39 more games**, Schedule I, and others that use the newer MelonLoader among them. Obsidian puts each mod where MelonLoader
   looks for it, and brings MelonLoader along when a mod forgets to say that it needs it.
 - Browsing mods shows picture cards, and you can pick a category and put them in order by downloads, date or rating.
