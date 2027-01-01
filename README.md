@@ -21,7 +21,7 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
   size or your rating, either way round.
 - Covers or a list with columns to sort by. The view, the filters and the window are as you left them at the next start.
 - Select several games (`Ctrl` or `Shift` and a click) to hide them, or change their status, favourites or collections.
-- A play status, a rating and notes for each game.
+- A play status, a rating and notes for each game. Notes save after a short pause or with `Ctrl S`, and show when a save needs another try.
 - Filters by store, genre, installed and play status, which can be saved as a shelf that fills itself.
 - Shows which games you own on several stores, and can show each of them once.
 - A random game when you can't decide.
@@ -35,6 +35,7 @@ run it. The installer isn't signed yet, so Windows may warn about an unknown pub
 - Signs in to Epic, GOG and Amazon to list, install, update, repair, move and uninstall games. The queue can be
   paused and put in another order, and survives a restart.
 - Lists the updates your games have. Epic, GOG and Amazon games can be updated all at once, or by themselves.
+- Shows reported download amounts and lets you retry failed installs, updates and repairs together.
 - Can pause downloads while you play, keeps the PC awake while it works, and shows progress on the taskbar.
 - Installs DLC (Epic, GOG), lets you choose a language (GOG), and syncs cloud saves (Epic, GOG).
 - Takes over Epic, GOG and Amazon games that are already on disk, without downloading them again.

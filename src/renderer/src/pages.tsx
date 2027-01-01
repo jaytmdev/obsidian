@@ -8,6 +8,7 @@ import { formatDateTime, formatNumber, formatPercent, rich, storeName, t } from 
 import { ImportLibrary } from './ImportLibrary'
 import type { Place } from './LibraryPage'
 import { LanguageChoice, ThemeChoice } from './Look'
+import { retryableDownloads, runBatch, transferText } from './queue-tools'
 import { QueueOrder } from './QueueOrder'
 import { useReturnTo } from './return-to'
 import { Art, Confirm, useAttempt, useNotice } from './ui'
@@ -23,7 +24,8 @@ const UNPAUSABLE: TaskKind[] = ['setup', 'uninstall', 'import', 'sync']
 export const canPause = ({ status, kind }: Pick<Task, 'status' | 'kind'>): boolean =>
   status === 'queued' || (status === 'running' && !UNPAUSABLE.includes(kind))
 
-function taskText({ kind, status, percent, speedMiB, eta, error, waitingFor }: Task): string {
+function taskText(task: Task): string {
+  const { kind, status, percent, speedMiB, eta, error, waitingFor } = task
   if (status === 'queued' && waitingFor === 'game') return t('task.waitingGame')
   if (status === 'queued') return t(`task.${kind}.waiting`)
   if (status === 'paused') return percent ? t(`task.${kind}.pausedAt`, { percent: formatPercent(percent) }) : t(`task.${kind}.paused`)
@@ -33,6 +35,7 @@ function taskText({ kind, status, percent, speedMiB, eta, error, waitingFor }: T
   return [
     t(`task.${kind}.running`),
     percent !== undefined && formatPercent(percent),
+    transferText(task),
     speedMiB !== undefined && t('task.speed', { n: formatNumber(speedMiB, 1) }),
     eta && t('task.left', { time: eta })
   ].filter(Boolean).join(', ')
@@ -60,17 +63,21 @@ export function TaskProgress({ task, children }: { task: Task; children?: ReactN
 
 export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games: Game[]; running: AppState['running'] }): ReactNode {
   const attempt = useAttempt()
-  const all = (list: Task[], act: (id: string) => Promise<void>): void =>
-    void attempt(async () => {
-      for (const task of list) await act(task.id)
-    })
+  const [batch, setBatch] = useState(false)
+  const all = (list: Task[], act: (id: string) => Promise<void>): void => {
+    if (batch) return
+    setBatch(true)
+    void attempt(() => runBatch(list, act)).finally(() => setBatch(false))
+  }
+  const retry = retryableDownloads(tasks)
+  const covers = new Map(games.map(g => [g.id, g.cover]))
   const group = (heading: string, list: Task[], extra?: ReactNode): ReactNode => list.length > 0 && (
     <section className="queue">
-      <header><h2>{heading}</h2>{extra}</header>
+      <header><h2>{heading} <small>({formatNumber(list.length)})</small></h2>{extra}</header>
       <ul className="list">
         {list.map((task) => (
           <li key={task.id} className="task-row">
-            <Art className="thumb" src={games.find((g) => g.id === task.gameId)?.cover} title="" />
+            <Art className="thumb" src={covers.get(task.gameId)} title="" />
             <div className="grow" role="group" aria-label={task.title}><h3>{task.title}</h3><TaskProgress task={task}>{task.status === 'queued' && <QueueOrder task={task} waiting={waiting} />}</TaskProgress></div>
           </li>
         ))}
@@ -90,12 +97,16 @@ export function DownloadsPage({ tasks, games, running }: { tasks: Task[]; games:
       {group(t('downloads.active'), tasks.filter((x) => x.status === 'running' || x.status === 'queued'), tasks.filter(canPause).length > 1 && (
         <button className="btn small" onClick={() => void attempt(() => window.obsidian.pauseAllTasks())}>{t('downloads.pauseAll')}</button>
       ))}
-      {group(t('downloads.failed'), tasks.filter((x) => x.status === 'failed'))}
+      {group(t('downloads.failed'), tasks.filter((x) => x.status === 'failed'), retry.length > 1 && (
+        <button className="btn small" disabled={batch} onClick={() => all(retry, window.obsidian.resumeTask)}>
+          {t('downloads.retry')} ({formatNumber(retry.length)})
+        </button>
+      ))}
       {group(t('downloads.paused'), paused, <>
         <p className="hint grow">{t('downloads.pausedHint')}</p>
-        {paused.length > 1 && <button className="btn small" onClick={() => all(paused, window.obsidian.resumeTask)}>{t('downloads.resumeAll')}</button>}
+        {paused.length > 1 && <button className="btn small" disabled={batch} onClick={() => all(paused, window.obsidian.resumeTask)}>{t('downloads.resumeAll')}</button>}
       </>)}
-      {group(t('downloads.finished'), done, done.length > 1 && <button className="btn small" onClick={() => all(done, window.obsidian.dismissTask)}>{t('downloads.clearAll')}</button>)}
+      {group(t('downloads.finished'), done, done.length > 1 && <button className="btn small" disabled={batch} onClick={() => all(done, window.obsidian.dismissTask)}>{t('downloads.clearAll')}</button>)}
     </div>
   )
 }
