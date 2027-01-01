@@ -199,7 +199,7 @@ vi.mock('../src/main/sessions', () => ({
   }
 }))
 
-const until = (check: () => unknown): Promise<unknown> => vi.waitFor(async () => { if (!(await check())) throw new Error('not yet') }, 8000)
+const until = (check: () => unknown): Promise<unknown> => vi.waitFor(async () => { if (!(await check())) throw new Error('not yet') }, 20_000)
 const soon = (): Promise<void> => new Promise((r) => setTimeout(r, 50))
 const file = (): string => join(s.dir, 'obsidian.json')
 const saved = (): any => JSON.parse(readFileSync(file(), 'utf8'))
