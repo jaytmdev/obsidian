@@ -49,7 +49,7 @@ export function TaskProgress({ task, children }: { task: Task; children?: ReactN
     <div className="task">
       <p className={status === 'failed' ? 'bad' : ''}>{taskText(task)}</p>
       {(status === 'running' || (status === 'paused' && !!task.percent)) && (
-        <progress max={100} value={task.percent} aria-label={t('task.progress', { title: task.title })} />
+        <progress className={status === 'paused' ? 'paused' : undefined} max={100} value={task.percent} aria-label={t('task.progress', { title: task.title })} />
       )}
       <div className="row wrap">
         {children}
