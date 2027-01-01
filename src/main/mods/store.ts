@@ -31,6 +31,42 @@ export interface NewMod {
   place(files: string[]): Placed[]
   /** Remembered as the folder to offer next time. */
   folder?: string
+  /** The file is the mod itself, such as a .jar, and goes into the game under this name without being unpacked. */
+  whole?: string
+}
+
+/** Obsidian's copy of a mod: an archive of its files, or its one file. */
+interface Pack {
+  files: string[]
+  /** Writes one file to `to`, which must not exist yet, or nowhere when only its checksum is wanted. */
+  unpack(entry: string, to: string | null): Promise<Wanted>
+  close(): Promise<void>
+}
+
+async function zipPack(file: string, limits: ZipLimits): Promise<Pack> {
+  const zip = await Zip.open(file, limits)
+  const byPath = new Map(zip.files.map((e) => [e.path, e]))
+  return {
+    files: [...byPath.keys()],
+    unpack: async (entry, to) => {
+      const found = byPath.get(entry)
+      if (!found) throw new ModError("Obsidian's copy of that mod has changed, so it wasn't used.")
+      return zip.unpack(found, to)
+    },
+    close: () => zip.close()
+  }
+}
+
+function wholePack(file: string, name: string): Pack {
+  return {
+    files: [name],
+    unpack: async (_entry, to) => {
+      if (to !== null) await copyFile(file, to, constants.COPYFILE_EXCL)
+      const at = to ?? file
+      return { size: (await lstat(at)).size, sha256: await sha256Of(at) }
+    },
+    close: async () => {}
+  }
 }
 
 type Wanted = Pick<ModFile, 'size' | 'sha256'>
@@ -90,7 +126,8 @@ export class GameMods {
     return turn
   }
 
-  private archive = (id: string): string => join(this.dir, 'archives', `${id}.zip`)
+  /** A mod's one file keeps another ending, so that it is never taken for an archive. */
+  private archive = (mod: Pick<ModRecord, 'id' | 'whole'>): string => join(this.dir, 'archives', `${mod.id}.${mod.whole ? 'file' : 'zip'}`)
   private kept = (file: string): string => join(this.dir, 'backups', file)
 
   async list(): Promise<ModList> {
@@ -176,28 +213,27 @@ export class GameMods {
       await this.needGame()
       await this.clearLeftovers(manifest)
       const id = randomUUID()
+      const self = { id, ...(details.whole !== undefined && { whole: true as const }) }
       const report = newReport()
       const zips = new Zips(this.archive, this.limits)
       let added: ModRecord | undefined
       try {
-        await mkdir(dirname(this.archive(id)), { recursive: true })
+        await mkdir(dirname(this.archive(self)), { recursive: true })
         await needRoom(this.dir, (await lstat(file)).size)
-        await copyFile(file, this.archive(id), constants.COPYFILE_EXCL)
-        const zip = await zips.open(id)
-        const placed = details.place(zip.files.map((e) => e.path))
-        const byEntry = new Map(zip.files.map((e) => [e.path, e]))
+        await copyFile(file, this.archive(self), constants.COPYFILE_EXCL)
+        const pack = await zips.open({ ...self, files: details.whole === undefined ? [] : [{ entry: details.whole }] })
+        const placed = details.place(pack.files)
         const places = new Set<string>()
         const files: ModFile[] = []
-        // The whole archive is unpacked once to nowhere, so a damaged one is found before the game is touched.
+        // Everything is unpacked once to nowhere, so a damaged archive is found before the game is touched.
         for (const { entry, path, soft } of placed) {
-          const found = byEntry.get(entry)
-          if (!found || entryPath(path) !== path || places.has(pathKey(path))) throw new ModError('Obsidian got the places of that mod wrong, so nothing was installed.')
+          if (!pack.files.includes(entry) || entryPath(path) !== path || places.has(pathKey(path))) throw new ModError('Obsidian got the places of that mod wrong, so nothing was installed.')
           places.add(pathKey(path))
-          files.push({ path, entry, ...(await zip.unpack(found, null)), ...(soft && { soft: true as const }) })
+          files.push({ path, entry, ...(await pack.unpack(entry, null)), ...(soft && { soft: true as const }) })
         }
         await needRoom(this.root, files.reduce((sum, f) => sum + f.size, 0))
         const mod: ModRecord = {
-          id, name: cleanName(details.name), source: details.source, enabled: true, unfinished: true, installedAt: Date.now(), files,
+          ...self, name: cleanName(details.name), source: details.source, enabled: true, unfinished: true, installedAt: Date.now(), files,
           ...(details.version && { version: details.version.slice(0, 100) }), ...(details.ref && { ref: details.ref })
         }
         manifest.mods.push((added = mod))
@@ -212,7 +248,10 @@ export class GameMods {
         return report
       } catch (err) {
         if (added) await this.takeBack(manifest, added, zips, true)
-        else await rm(this.archive(id), { force: true }).catch(() => {})
+        else {
+          await zips.close()
+          await rm(this.archive(self), { force: true }).catch(() => {})
+        }
         throw explain(err, 'Nothing was installed.')
       } finally {
         await zips.close()
@@ -273,7 +312,7 @@ export class GameMods {
         await zips.close()
         manifest.mods = manifest.mods.filter((m) => m !== mod)
         saveManifest(this.dir, manifest)
-        await rm(this.archive(id), { force: true }).catch((err: unknown) => console.error('Could not delete the archive of a removed mod:', err))
+        await rm(this.archive(mod), { force: true }).catch((err: unknown) => console.error('Could not delete the archive of a removed mod:', err))
         return report
       } catch (err) {
         throw explain(err, "The mod isn't fully removed yet. Try again.")
@@ -302,7 +341,7 @@ export class GameMods {
       saveManifest(this.dir, manifest)
       if (forget) {
         await zips.close()
-        await rm(this.archive(mod.id), { force: true })
+        await rm(this.archive(mod), { force: true })
       }
     } catch (err) {
       console.error(`Could not undo the changes of the mod ${mod.name}:`, err)
@@ -334,8 +373,8 @@ export class GameMods {
     }
     for (const { file } of todo) await this.makeFolders(manifest, dirname(file.path))
     saveManifest(this.dir, manifest)
-    const zip = await zips.open(mod.id)
-    for (const { file, full } of todo) await this.write(zip, file, full)
+    const pack = await zips.open(mod)
+    for (const { file, full } of todo) await this.write(pack, file, full)
   }
 
   /** Takes a mod's files out, and brings back what was there before it: another mod's copy, or the game's own file. */
@@ -352,7 +391,7 @@ export class GameMods {
       const untouched = !!seen && (await seen.is(file))
       const changed = (): void => void (file.soft || report.changed.push(file.path))
       if (next) {
-        if (untouched && !(await seen!.is(next.file))) await this.write(await zips.open(next.mod.id), next.file, full!)
+        if (untouched && !(await seen!.is(next.file))) await this.write(await zips.open(next.mod), next.file, full!)
         else if (!seen || !(await seen.is(next.file))) changed()
         continue
       }
@@ -387,12 +426,10 @@ export class GameMods {
   }
 
   /** Unpacks one file beside its place and moves it there in one step, so the game never has half a file. */
-  private async write(zip: Zip, file: ModFile, full: string): Promise<void> {
-    const entry = zip.files.find((e) => e.path === file.entry)
+  private async write(pack: Pack, file: ModFile, full: string): Promise<void> {
     const partial = `${full}.obsidian-mod-${randomUUID().slice(0, 8)}`
     try {
-      if (!entry) throw new ModError("Obsidian's copy of that mod has changed, so it wasn't used.")
-      if ((await zip.unpack(entry, partial)).sha256 !== file.sha256) throw new ModError("Obsidian's copy of that mod has changed, so it wasn't used.")
+      if ((await pack.unpack(file.entry, partial)).sha256 !== file.sha256) throw new ModError("Obsidian's copy of that mod has changed, so it wasn't used.")
       await renameOver(partial, full)
     } catch (err) {
       await rm(partial, { force: true }).catch(() => {})
@@ -472,7 +509,7 @@ export class GameMods {
         if (!wanted(name)) await rm(join(folder, name), { force: true }).catch(() => {})
       }
     }
-    const ids = new Set(manifest.mods.map((m) => `${m.id}.zip`))
+    const ids = new Set(manifest.mods.map((m) => basename(this.archive(m))))
     const kept = new Set(Object.values(manifest.originals).map((o) => o.file))
     await sweep(join(this.dir, 'archives'), (name) => ids.has(name))
     await sweep(join(this.dir, 'backups'), (name) => kept.has(name))
@@ -481,26 +518,31 @@ export class GameMods {
   }
 }
 
-/** Archives that are open for one step. */
+/** Obsidian's copies of mods that are open for one step. */
 class Zips {
-  private readonly open_ = new Map<string, Zip>()
+  private readonly open_ = new Map<string, Pack>()
 
-  constructor(private readonly path: (id: string) => string, private readonly limits: ZipLimits) {}
+  constructor(private readonly path: (mod: Pick<ModRecord, 'id' | 'whole'>) => string, private readonly limits: ZipLimits) {}
 
-  async open(id: string): Promise<Zip> {
-    let zip = this.open_.get(id)
-    if (!zip) {
-      zip = await Zip.open(this.path(id), this.limits).catch((err: unknown) => {
+  async open(mod: Pick<ModRecord, 'id' | 'whole'> & { files: Pick<ModFile, 'entry'>[] }): Promise<Pack> {
+    let pack = this.open_.get(mod.id)
+    if (!pack) {
+      const file = this.path(mod)
+      const missing = (err: unknown): never => {
         if (gone(err)) throw new ModError("Obsidian's copy of that mod is missing, so it can't put its files back. Remove the mod and install it again.")
         throw err
-      })
-      this.open_.set(id, zip)
+      }
+      if (mod.whole) {
+        await lstat(file).catch(missing)
+        pack = wholePack(file, mod.files[0]!.entry)
+      } else pack = await zipPack(file, this.limits).catch(missing)
+      this.open_.set(mod.id, pack)
     }
-    return zip
+    return pack
   }
 
   async close(): Promise<void> {
-    for (const zip of this.open_.values()) await zip.close().catch(() => {})
+    for (const pack of this.open_.values()) await pack.close().catch(() => {})
     this.open_.clear()
   }
 }

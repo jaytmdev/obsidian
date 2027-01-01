@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { isObject } from '../data'
 import { download, fetchChunks, fetchJson, type Fetch, type Source } from './download'
 import { entryPath, ModError, pathKey } from './paths'
-import { THUNDERSTORE_PAGE as PAGE } from '../../shared/mods'
+import { MOD_PAGE as PAGE } from '../../shared/mods'
 import type { Placed } from './place'
 
 export const SCHEMA_URL = 'https://thunderstore.io/api/experimental/schema/dev/latest/'
@@ -365,7 +365,7 @@ export class Thunderstore {
   private readonly source: Source
 
   /** @param dir Where answers are kept between starts, and downloads while they are checked. */
-  constructor(private readonly dir: string, private readonly fetchIt: Fetch, version: string, private readonly now: () => number = Date.now) {
+  constructor(private readonly dir: string, private readonly fetchIt: Fetch, version: string, private readonly now: () => number = () => Date.now()) {
     this.source = thunderstoreSource(version)
   }
 

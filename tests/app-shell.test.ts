@@ -5,10 +5,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
-import type { ModList, ModPreview, ThunderstorePage, ThunderstorePlan, ThunderstoreResult } from '../src/shared/mods'
+import type { ModBatch, ModList, ModPage, ModPlan, ModPreview } from '../src/shared/mods'
 import type { AppState, SaveBackup, SavedFilter, ScanCandidate, Settings, Task } from '../src/shared/types'
+import { MODRINTH_API } from '../src/main/mods/modrinth'
 import { SCHEMA_URL } from '../src/main/mods/thunderstore'
 import { makeZip } from './make-zip'
+import { hit, offerModrinth } from './modrinth-fixtures'
 import { fakeWeb, json, redirect, type FakeWeb } from './mods-online'
 import { listed, schema, version } from './thunderstore-fixtures'
 
@@ -1858,9 +1860,9 @@ describe('mods from Thunderstore', () => {
     await ready()
     expect(await call('thunderstoreGame', 'a')).toEqual({ community: 'lethal-company', name: 'Lethal Company' })
     expect(await call('thunderstoreGame', 'b')).toBeNull()
-    const page = (await call('thunderstoreSearch', 'a', '', 0)) as ThunderstorePage
+    const page = (await call('thunderstoreSearch', 'a', '', 0)) as ModPage
     expect(page.packages.map((p) => [p.id, p.name, p.version, p.installed])).toEqual([['Evaisa-Lib', 'Lib', '1.1.0', undefined], ['Owner-Cool_Mod', 'Cool Mod', '2.0.0', undefined]])
-    expect(((await call('thunderstorePlan', 'a', 'Owner-Cool_Mod')) as ThunderstorePlan).steps.map((p) => [p.name, p.version, p.action])).toEqual([
+    expect(((await call('thunderstorePlan', 'a', 'Owner-Cool_Mod')) as ModPlan).steps.map((p) => [p.name, p.version, p.action])).toEqual([
       ['BepInExPack', '5.4.2100', 'install'], ['Lib', '1.1.0', 'install'], ['Cool Mod', '2.0.0', 'install']
     ])
     expect(readdirSync(folder)).toEqual(['Lethal Company.exe']) // Looking changes nothing.
@@ -1875,7 +1877,7 @@ describe('mods from Thunderstore', () => {
       ['BepInExPack', '5.4.2100', 'thunderstore', 'BepInEx-BepInExPack'], ['Lib', '1.1.0', 'thunderstore', 'Evaisa-Lib'], ['Cool Mod', '2.0.0', 'thunderstore', 'Owner-Cool_Mod']
     ])
     expect(readdirSync(join(s.dir, 'mods', 'thunderstore', 'downloads'))).toEqual([]) // Obsidian's own copies are with the game's mods.
-    expect(((await call('thunderstoreSearch', 'a', 'cool', 0)) as ThunderstorePage).packages[0]).toMatchObject({ installed: '2.0.0' })
+    expect(((await call('thunderstoreSearch', 'a', 'cool', 0)) as ModPage).packages[0]).toMatchObject({ installed: '2.0.0' })
     // Each one is a mod like any other.
     for (const mod of (await mods()).reverse()) await call('removeMod', 'a', mod.id)
     expect(readdirSync(folder)).toEqual(['Lethal Company.exe'])
@@ -1891,9 +1893,9 @@ describe('mods from Thunderstore', () => {
     await call('thunderstoreSearch', 'a', '', 0, true)
     const [, libMod, coolMod] = await mods()
     expect(await call('thunderstoreUpdates', 'a')).toEqual({ [libMod!.id]: '1.2.0', [coolMod!.id]: '2.1.0' })
-    expect(((await call('thunderstorePlan', 'a', 'Owner-Cool_Mod')) as ThunderstorePlan).steps.map((p) => [p.name, p.action])).toEqual([['Lib', 'keep'], ['Cool Mod', 'update']])
+    expect(((await call('thunderstorePlan', 'a', 'Owner-Cool_Mod')) as ModPlan).steps.map((p) => [p.name, p.action])).toEqual([['Lib', 'keep'], ['Cool Mod', 'update']])
     const before = downloads()
-    const result = (await call('thunderstoreInstall', 'a', 'Owner-Cool_Mod')) as ThunderstoreResult
+    const result = (await call('thunderstoreInstall', 'a', 'Owner-Cool_Mod')) as ModBatch
     expect(result.installed).toEqual(['Cool Mod'])
     expect(downloads() - before).toBe(1)
     expect(inGame('BepInEx/plugins/Owner-Cool_Mod/Cool.dll')).toBe('cool 2.1')
@@ -1955,5 +1957,110 @@ describe('mods from Thunderstore', () => {
     vi.stubGlobal('fetch', web.fetch)
     expect(await call('thunderstoreUpdates', 'a')).toEqual({})
     expect(web.asked).toEqual([])
+  })
+})
+
+describe('mods for Minecraft from Modrinth', () => {
+  let minecraft: string
+  let folder: string
+  let web: FakeWeb
+  const jars = (): string[] => readdirSync(folder).sort()
+  const mods = async (): Promise<ModList['mods']> => ((await call('listMods', 'a')) as ModList).mods
+  const ready = async (setUp = true): Promise<void> => {
+    s.store = { a: { title: 'Minecraft Launcher', installPath: join(s.home, 'Games', 'Minecraft Launcher') } }
+    await boot()
+    if (setUp) await call('setMinecraft', 'a', { folder, loader: 'fabric', gameVersion: '1.20.1' })
+  }
+  beforeEach(() => {
+    minecraft = join(`${s.home}\\appData`, '.minecraft')
+    folder = join(minecraft, 'mods')
+    mkdirSync(join(minecraft, 'versions', 'fabric-loader-0.15.7-1.20.1'), { recursive: true })
+    mkdirSync(join(s.home, 'Games', 'Minecraft Launcher'), { recursive: true })
+    web = fakeWeb()
+    offerModrinth(web, [
+      { id: 'Cool', title: 'Cool Mod', versions: [{ id: 'coolV1', number: '1.0.0', needs: [{ project_id: 'Lib' }] }] },
+      { id: 'Lib', title: 'Fabric Lib', versions: [{ id: 'libV1', number: '0.9.0' }] }
+    ])
+    vi.stubGlobal('fetch', web.fetch)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks where the mods go and what they have to fit, and only for Minecraft', async () => {
+    await ready(false)
+    expect(await call('minecraftSetup', 'b')).toBeNull()
+    expect(await call('minecraftSetup', 'a')).toEqual({ folder: null, usualFolder: folder, loader: null, gameVersion: null, detected: { loader: 'fabric', gameVersion: '1.20.1' } })
+    await expect(call('listMods', 'a')).rejects.toThrow(/Choose Minecraft's mods folder/)
+    await expect(call('modrinthSearch', 'a', '', 0)).rejects.toThrow(/Choose Minecraft's mods folder/)
+    const other = join(s.home, 'Games', 'Prism', 'instance', 'mods')
+    mkdirSync(other, { recursive: true })
+    const choice = { folder: other, loader: 'fabric', gameVersion: '1.20.1' }
+    await expect(call('setMinecraft', 'a', choice)).rejects.toThrow(/button next to it/)
+    await expect(call('setMinecraft', 'a', { ...choice, folder, loader: 'rift' })).rejects.toThrow(/mod loader/)
+    await expect(call('setMinecraft', 'a', { ...choice, folder, gameVersion: 'latest' })).rejects.toThrow(/such as 1\.20\.1/)
+    await expect(call('setMinecraft', 'b', { ...choice, folder })).rejects.toThrow(/isn't Minecraft/)
+    s.picks = [s.home]
+    await call('pick', 'folder')
+    await expect(call('setMinecraft', 'a', { ...choice, folder: s.home })).rejects.toThrow(/holds more than this game/)
+    s.picks = [other]
+    await call('pick', 'folder')
+    expect(await call('setMinecraft', 'a', choice)).toMatchObject({ folder: other, loader: 'fabric', gameVersion: '1.20.1' })
+    expect(existsSync(folder)).toBe(false)
+    expect(await call('setMinecraft', 'a', { folder, loader: 'quilt', gameVersion: '1.21' })).toMatchObject({ folder, loader: 'quilt', gameVersion: '1.21' })
+    expect(existsSync(folder)).toBe(true) // Made, as the launcher only does that once a loader has run.
+    expect(await mods()).toEqual([])
+    await expect(call('pickMod', 'a')).rejects.toThrow(/Get them from Modrinth/)
+  })
+
+  it('installs a mod with what it needs into the mods folder, and treats each as a mod like any other', async () => {
+    await ready()
+    writeFileSync(join(folder, 'my-own.jar'), 'put here by hand')
+    const facets = new URLSearchParams({ facets: '[["project_type:mod"],["categories:fabric"],["versions:1.20.1"]]' }).toString()
+    web.pages.set(`${MODRINTH_API}/search?query=&${facets}&index=downloads&limit=30&offset=0`, json({ hits: [hit('Cool', 'Cool Mod'), hit('Lib', 'Fabric Lib')], total_hits: 2 }))
+    expect(((await call('modrinthSearch', 'a', '', 0)) as ModPage).packages.map((p) => [p.id, p.name, p.installed])).toEqual([['Cool', 'Cool Mod', undefined], ['Lib', 'Fabric Lib', undefined]])
+    expect(((await call('modrinthPlan', 'a', 'Cool')) as ModPlan).steps).toEqual([
+      { id: 'Lib', name: 'Fabric Lib', version: '0.9.0', bytes: 9, action: 'install' }, { id: 'Cool', name: 'Cool Mod', version: '1.0.0', bytes: 11, action: 'install' }
+    ])
+    expect(await call('modrinthInstall', 'a', 'Cool')).toEqual({ backedUp: 0, changed: [], kept: null, installed: ['Fabric Lib', 'Cool Mod'] })
+    expect(jars()).toEqual(['Cool-coolV1.jar', 'Lib-libV1.jar', 'my-own.jar'])
+    expect(readFileSync(join(folder, 'Cool-coolV1.jar'), 'utf8')).toBe('Cool coolV1')
+    expect((await mods()).map((m) => [m.name, m.version, m.source, m.ref, m.files])).toEqual([['Fabric Lib', '0.9.0', 'modrinth', 'Lib', 1], ['Cool Mod', '1.0.0', 'modrinth', 'Cool', 1]])
+    expect(((await call('modrinthSearch', 'a', '', 0)) as ModPage).packages[0]).toMatchObject({ installed: '1.0.0' })
+    const [lib, cool] = await mods()
+    await call('enableMod', 'a', cool!.id, false)
+    expect(jars()).toEqual(['Lib-libV1.jar', 'my-own.jar'])
+    await call('enableMod', 'a', cool!.id, true)
+    await call('removeMod', 'a', lib!.id)
+    await call('removeMod', 'a', cool!.id)
+    expect(jars()).toEqual(['my-own.jar'])
+    expect(readdirSync(join(s.dir, 'mods', 'modrinth', 'downloads'))).toEqual([])
+  })
+
+  it('offers a newer version once there is one, and puts it in the place of the old', async () => {
+    await ready()
+    await call('modrinthInstall', 'a', 'Cool')
+    expect(await call('modrinthUpdates', 'a')).toEqual({})
+    offerModrinth(web, [{ id: 'Cool', title: 'Cool Mod', versions: [{ id: 'coolV2', number: '1.1.0', day: 9, needs: [{ project_id: 'Lib' }] }, { id: 'coolV1', number: '1.0.0', day: 1 }] }])
+    const real = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => real + 11 * 60_000) // What Modrinth said is remembered for ten minutes.
+    const cool = (await mods())[1]!
+    expect(await call('modrinthUpdates', 'a')).toEqual({ [cool.id]: '1.1.0' })
+    expect(((await call('modrinthPlan', 'a', 'Cool')) as ModPlan).steps.map((p) => [p.name, p.action])).toEqual([['Fabric Lib', 'keep'], ['Cool Mod', 'update']])
+    expect(((await call('modrinthInstall', 'a', 'Cool')) as ModBatch).installed).toEqual(['Cool Mod'])
+    expect(jars()).toEqual(['Cool-coolV2.jar', 'Lib-libV1.jar'])
+    expect((await mods()).map((m) => [m.name, m.version])).toEqual([['Fabric Lib', '0.9.0'], ['Cool Mod', '1.1.0']])
+    expect(await call('modrinthUpdates', 'a')).toEqual({})
+  })
+
+  it('installs nothing when a file is not the one Modrinth described, or Minecraft is open', async () => {
+    await ready()
+    web.pages.set('https://cdn.modrinth.com/data/Cool/versions/coolV1/Cool-coolV1.jar', { body: 'Cool coolVX' })
+    await expect(call('modrinthInstall', 'a', 'Cool')).rejects.toThrow(/didn't match what Modrinth said/)
+    expect(jars()).toEqual([])
+    expect(await mods()).toEqual([])
+    expect(readdirSync(join(s.dir, 'mods', 'modrinth', 'downloads'))).toEqual([])
+    const before = web.asked.length
+    await call('launch', 'a')
+    await expect(call('modrinthInstall', 'a', 'Lib')).rejects.toThrow(/Close Minecraft Launcher first/)
+    expect(web.asked.length).toBe(before)
   })
 })

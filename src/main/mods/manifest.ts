@@ -8,7 +8,7 @@ import type { ModSource } from '../../shared/mods'
 import { isObject, readWhenFree, replaceFile } from '../data'
 import { entryPath, ModError, pathKey } from './paths'
 
-export const MOD_SOURCES: ModSource[] = ['file', 'thunderstore']
+export const MOD_SOURCES: ModSource[] = ['file', 'thunderstore', 'modrinth']
 
 /** One file a mod wrote. */
 export interface ModFile {
@@ -32,6 +32,8 @@ export interface ModRecord {
   enabled: boolean
   /** Work on its files has begun and not ended. */
   unfinished?: true
+  /** Obsidian's copy is the mod's one file itself, such as a .jar, and not an archive of its files. */
+  whole?: true
   installedAt: number
   files: ModFile[]
 }
@@ -80,14 +82,15 @@ function readFile(value: unknown): ModFile | null {
 
 function readMod(value: unknown): ModRecord | null {
   if (!isObject(value)) return null
-  const { id, name, version, source, ref, enabled, unfinished, installedAt, files } = value
+  const { id, name, version, source, ref, enabled, unfinished, whole, installedAt, files } = value
   if (typeof id !== 'string' || !ID.test(id) || !isName(name) || !MOD_SOURCES.includes(source as ModSource)) return null
   if (typeof enabled !== 'boolean' || !isSize(installedAt) || !Array.isArray(files)) return null
   const read = files.map(readFile)
   if (read.includes(null)) return null
   return {
     id, name, source: source as ModSource, enabled, installedAt, files: read as ModFile[],
-    ...(isName(version, 100) && { version }), ...(isName(ref, 300) && { ref }), ...(unfinished === true && { unfinished })
+    ...(isName(version, 100) && { version }), ...(isName(ref, 300) && { ref }), ...(unfinished === true && { unfinished }),
+    ...(whole === true && read.length === 1 && { whole })
   }
 }
 

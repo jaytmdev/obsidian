@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { InstalledMod, ModPreview, ModReport, ThunderstoreGame } from '../../shared/mods'
+import type { InstalledMod, MinecraftSetup, ModPreview, ModReport, ThunderstoreGame } from '../../shared/mods'
 import type { Game } from '../../shared/types'
+import { BrowseMods, type ModSite } from './BrowseMods'
 import { t } from './i18n'
+import { MinecraftSetupForm } from './MinecraftSetup'
 import { ModInstallDialog } from './ModInstallDialog'
-import { modFacts, needsReading, reportText } from './mods-view'
-import { ThunderstoreDialog } from './ThunderstoreDialog'
+import { LOADER_NAMES, modFacts, needsReading, reportText } from './mods-view'
 import { Confirm, errorText, useAttempt, useNotice } from './ui'
 
 /** One installed mod: a tick box that turns it on and off, what is known about it, and a way to remove it. */
@@ -32,8 +33,8 @@ export function ModRow(props: {
       </label>
       {mod.unfinished && <button className="btn small" disabled={disabled} onClick={() => onToggle(mod.enabled)}>{t('common.tryAgain')}</button>}
       {update && !mod.unfinished && (
-        <button className="btn small" disabled={disabled} aria-label={`${t('mods.thunderstore.update', { version: update })}: ${mod.name}`} onClick={onUpdate}>
-          {t('mods.thunderstore.update', { version: update })}
+        <button className="btn small" disabled={disabled} aria-label={`${t('mods.update', { version: update })}: ${mod.name}`} onClick={onUpdate}>
+          {t('mods.update', { version: update })}
         </button>
       )}
       <button className="btn small" disabled={disabled} aria-label={t('mods.removeNamed', { name: mod.name })} onClick={onRemove}>{t('mods.remove')}</button>
@@ -60,10 +61,24 @@ export function Mods({ game, locked }: Props): ReactNode {
   const [adding, setAdding] = useState<ModPreview | null>(null)
   const [removing, setRemoving] = useState<InstalledMod | null>(null)
   const [thunderstore, setThunderstore] = useState<ThunderstoreGame | null>(null)
+  /** Undefined until it is known whether this is Minecraft, and null when it isn't. */
+  const [minecraft, setMinecraft] = useState<MinecraftSetup | null>()
+  const [settingUp, setSettingUp] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [updates, setUpdates] = useState<Record<string, string>>({})
+  const ready = minecraft === null || (!!minecraft?.folder && !!minecraft.loader && !!minecraft.gameVersion)
 
   useEffect(() => {
+    let current = true
+    setMinecraft(undefined)
+    setThunderstore(null)
+    window.obsidian.minecraftSetup(game.id).then((found) => current && setMinecraft(found), () => current && setMinecraft(null))
+    // Without a connection there is simply nothing to offer.
+    window.obsidian.thunderstoreGame(game.id).then((found) => current && setThunderstore(found), () => {})
+    return () => { current = false }
+  }, [game.id, game.installPath])
+  useEffect(() => {
+    if (minecraft === undefined || !ready) return
     let current = true
     // Shown here rather than as a message, as nobody asked for anything yet.
     window.obsidian.listMods(game.id).then(
@@ -74,15 +89,10 @@ export function Mods({ game, locked }: Props): ReactNode {
       },
       (err) => current && setProblem(errorText(err))
     )
-    // Without a connection there is simply nothing newer to offer.
-    window.obsidian.thunderstoreUpdates(game.id).then((found) => current && setUpdates(found), () => current && setUpdates({}))
+    const newer = minecraft ? window.obsidian.modrinthUpdates(game.id) : window.obsidian.thunderstoreUpdates(game.id)
+    newer.then((found) => current && setUpdates(found), () => current && setUpdates({}))
     return () => { current = false }
-  }, [game.id, game.installPath, round])
-  useEffect(() => {
-    let current = true
-    window.obsidian.thunderstoreGame(game.id).then((found) => current && setThunderstore(found), () => current && setThunderstore(null))
-    return () => { current = false }
-  }, [game.id, game.installPath])
+  }, [game.id, game.installPath, round, minecraft, ready])
 
   const done = (text: string, report: ModReport): void => {
     const more = reportText(report)
@@ -105,18 +115,65 @@ export function Mods({ game, locked }: Props): ReactNode {
     work(async () => done(t(enabled ? 'mods.turnedOn' : 'mods.turnedOff', { name: mod.name }), await window.obsidian.enableMod(game.id, mod.id, enabled)))
   const update = (mod: InstalledMod): Promise<void> =>
     work(async () => {
-      const { installed, ...report } = await window.obsidian.thunderstoreInstall(game.id, mod.ref ?? '')
+      const install = mod.source === 'modrinth' ? window.obsidian.modrinthInstall : window.obsidian.thunderstoreInstall
+      const { installed, ...report } = await install(game.id, mod.ref ?? '')
       done(t('mods.installed', { name: installed.join(', ') }), report)
     })
   const remove = (mod: InstalledMod): Promise<void> =>
     work(async () => done(t('mods.removed', { name: mod.name }), await window.obsidian.removeMod(game.id, mod.id)))
 
+  const site: ModSite | null = minecraft
+    ? {
+      title: t('mods.modrinth.title', { loader: minecraft.loader ? LOADER_NAMES[minecraft.loader] : '', version: minecraft.gameVersion ?? '' }),
+      loading: t('mods.modrinth.loading'),
+      planBody: t('mods.modrinth.planBody'),
+      search: (query, page) => window.obsidian.modrinthSearch(game.id, query, page),
+      plan: (id) => window.obsidian.modrinthPlan(game.id, id),
+      install: (id) => window.obsidian.modrinthInstall(game.id, id)
+    }
+    : thunderstore && !thunderstore.unsupported
+      ? {
+        title: t('mods.thunderstore.title', { name: thunderstore.name }),
+        loading: t('mods.thunderstore.loading'),
+        planBody: t('mods.thunderstore.planBody'),
+        search: (query, page, refresh) => window.obsidian.thunderstoreSearch(game.id, query, page, refresh),
+        plan: (id) => window.obsidian.thunderstorePlan(game.id, id),
+        install: (id) => window.obsidian.thunderstoreInstall(game.id, id)
+      }
+      : null
+
+  if (minecraft && (!ready || settingUp)) {
+    return (
+      <section>
+        <h2>{t('mods.title')}</h2>
+        <MinecraftSetupForm
+          gameId={game.id}
+          setup={minecraft}
+          disabled={locked}
+          onSaved={(setup) => {
+            setMinecraft(setup)
+            setSettingUp(false)
+          }}
+        />
+        {ready && <button className="btn small" onClick={() => setSettingUp(false)}>{t('common.cancel')}</button>}
+      </section>
+    )
+  }
   return (
     <section>
       <h2>{t('mods.title')}</h2>
+      {minecraft?.loader && (
+        <div className="field" role="group" aria-label={t('mods.minecraft.folder')}>
+          {t('mods.minecraft.using', { loader: LOADER_NAMES[minecraft.loader], version: minecraft.gameVersion ?? '' })}
+          <span className="save-path">{minecraft.folder}</span>
+          <div className="row wrap">
+            <button className="btn small" disabled={busy} onClick={() => setSettingUp(true)}>{t('mods.minecraft.change')}</button>
+          </div>
+        </div>
+      )}
       {problem
         ? <p className="warn">{problem}</p>
-        : mods?.length === 0 && <p className="hint">{t('mods.none')}</p>}
+        : mods?.length === 0 && <p className="hint">{t(minecraft ? 'mods.minecraft.none' : 'mods.none')}</p>}
       {!!mods?.length && (
         <ul className="mods">
           {mods.map((mod) => (
@@ -135,12 +192,14 @@ export function Mods({ game, locked }: Props): ReactNode {
       {told && <p className="warn" role="status">{told}</p>}
       {locked && !!mods?.length && <p className="hint">{t('mods.locked')}</p>}
       <div className="row wrap">
-        <button className="btn" disabled={busy || locked || !!problem} onClick={() => void add()}>{t('mods.addFile')}</button>
-        {thunderstore && !thunderstore.unsupported && (
-          <button className="btn" disabled={busy || !!problem} onClick={() => setBrowsing(true)}>{t('mods.thunderstore.browse')}</button>
+        {minecraft === null && (
+          <button className="btn" disabled={busy || locked || !!problem} onClick={() => void add()}>{t('mods.addFile')}</button>
+        )}
+        {site && (
+          <button className="btn" disabled={busy || !!problem} onClick={() => setBrowsing(true)}>{t(minecraft ? 'mods.modrinth.browse' : 'mods.thunderstore.browse')}</button>
         )}
       </div>
-      {thunderstore?.unsupported && <p className="hint">{t('mods.thunderstore.unsupported', { name: thunderstore.name })}</p>}
+      {!minecraft && thunderstore?.unsupported && <p className="hint">{t('mods.thunderstore.unsupported', { name: thunderstore.name })}</p>}
       <p className="hint">{t('mods.risk')}</p>
       {adding && (
         <ModInstallDialog
@@ -154,10 +213,9 @@ export function Mods({ game, locked }: Props): ReactNode {
           onClose={() => setAdding(null)}
         />
       )}
-      {browsing && thunderstore && (
-        <ThunderstoreDialog
-          game={game}
-          info={thunderstore}
+      {browsing && site && (
+        <BrowseMods
+          site={site}
           locked={locked}
           onInstalled={(names, report) => {
             done(t('mods.installed', { name: names.join(', ') }), report)

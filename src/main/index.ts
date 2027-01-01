@@ -1055,7 +1055,8 @@ async function start(): Promise<void> {
     ].filter((folder): folder is string => !!folder),
     own: () => [process.env['SystemRoot'] ?? 'C:\\Windows', store.dir],
     fetch: (...args) => fetch(...args),
-    version: app.getVersion()
+    version: app.getVersion(),
+    minecraft: join(places.roaming, '.minecraft')
   })
 
   const openOwnFolder = async (path: string): Promise<void> => {

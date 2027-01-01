@@ -92,7 +92,13 @@ const api: ObsidianApi = {
   thunderstoreSearch: call('thunderstoreSearch'),
   thunderstorePlan: call('thunderstorePlan'),
   thunderstoreInstall: call('thunderstoreInstall'),
-  thunderstoreUpdates: call('thunderstoreUpdates')
+  thunderstoreUpdates: call('thunderstoreUpdates'),
+  minecraftSetup: call('minecraftSetup'),
+  setMinecraft: call('setMinecraft'),
+  modrinthSearch: call('modrinthSearch'),
+  modrinthPlan: call('modrinthPlan'),
+  modrinthInstall: call('modrinthInstall'),
+  modrinthUpdates: call('modrinthUpdates')
 }
 
 contextBridge.exposeInMainWorld('obsidian', api)

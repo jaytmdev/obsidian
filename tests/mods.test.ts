@@ -397,6 +397,53 @@ describe('settings that a mod brings', () => {
   })
 })
 
+describe('a mod that is one file', () => {
+  const jar = (text: string | Buffer): string => {
+    const file = join(root, `download-${zips++}.jar`)
+    writeFileSync(file, text)
+    return file
+  }
+  const whole = (name: string, fileName: string): NewMod => ({ name, source: 'modrinth', ref: name, whole: fileName, place: () => [{ entry: fileName, path: fileName }] })
+
+  it('goes in as it is, without being unpacked, and comes back from Obsidian\'s copy after being turned off', async () => {
+    const bytes = makeZip([{ name: 'fabric.mod.json', data: '{}' }, { name: '../../not-unpacked.txt', data: 'x' }])
+    const there = (): Buffer | null => (existsSync(join(game, 'sodium-0.5.8.jar')) ? readFileSync(join(game, 'sodium-0.5.8.jar')) : null)
+    expect(await mods.install(jar(bytes), whole('Sodium', 'sodium-0.5.8.jar'))).toEqual({ backedUp: 0, changed: [], kept: null })
+    expect(there()).toEqual(bytes)
+    expect(await list()).toMatchObject([{ name: 'Sodium', source: 'modrinth', ref: 'Sodium', files: 1, bytes: bytes.length }])
+    expect(readdirSync(join(data, 'archives'))).toEqual([expect.stringMatching(/\.file$/)])
+    const id = (await list())[0]!['id'] as string
+    await mods.setEnabled(id, false)
+    expect(there()).toBeNull()
+    await mods.setEnabled(id, true)
+    expect(there()).toEqual(bytes)
+    put(join(data, 'archives', 'left-over.file'), 'x')
+    await mods.remove(id)
+    expect(tree(game)).toEqual(['Data/sound.pak', 'Data/textures.pak', 'game.exe'])
+    expect(held()).toEqual({ archives: 0, backups: 0 })
+  })
+
+  it('keeps a file of the same name that was there, and is only used while it is what was installed', async () => {
+    put(join(game, 'lithium.jar'), 'put here by hand')
+    expect((await mods.install(jar('from Modrinth'), whole('Lithium', 'lithium.jar'))).backedUp).toBe(1)
+    const id = (await list())[0]!['id'] as string
+    await mods.setEnabled(id, false)
+    expect(inGame('lithium.jar')).toBe('put here by hand')
+    writeFileSync(join(data, 'archives', `${id}.file`), 'something else')
+    await expect(mods.setEnabled(id, true)).rejects.toThrow(/copy of that mod has changed/)
+    expect(inGame('lithium.jar')).toBe('put here by hand')
+    rmSync(join(data, 'archives', `${id}.file`))
+    await expect(mods.setEnabled(id, true)).rejects.toThrow(/copy of that mod is missing/)
+  })
+
+  it('is refused under a name that leads elsewhere', async () => {
+    await expect(mods.install(jar('x'), whole('Bad', '../bad.jar'))).rejects.toThrow(/Nothing was installed/)
+    await expect(mods.install(jar('x'), { ...whole('Bad', 'ok.jar'), place: () => [{ entry: 'other.jar', path: 'ok.jar' }] })).rejects.toThrow(/places of that mod wrong/)
+    expect(tree(game)).toEqual(['Data/sound.pak', 'Data/textures.pak', 'game.exe'])
+    expect(held()).toEqual({ archives: 0, backups: 0 })
+  })
+})
+
 describe('a step that was cut off', () => {
   it('leaves the mod in the list as unfinished, and doing it again finishes it', async () => {
     const id = await add('HD', { 'Data/textures.pak': 'HD textures', 'Data/sound.pak': 'HD sound', 'Mods/hd.dll': 'x' })

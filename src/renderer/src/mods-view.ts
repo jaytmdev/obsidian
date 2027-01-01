@@ -1,5 +1,5 @@
 /** How mods are put into words. Nothing here needs a page to be drawn. */
-import type { InstalledMod, ModReport, ModTarget, ThunderstorePackage, ThunderstorePlan } from '../../shared/mods'
+import type { InstalledMod, MinecraftLoader, ModPackage, ModPlan, ModReport, ModTarget } from '../../shared/mods'
 import { t } from './i18n'
 import { formatSmallSize } from './view'
 
@@ -41,22 +41,25 @@ export function targetNotes(target: ModTarget): string[] {
   ].filter((note): note is string => !!note)
 }
 
-export function packageFacts(found: Pick<ThunderstorePackage, 'owner' | 'version' | 'downloads' | 'bytes'>): string {
+export function packageFacts(found: Pick<ModPackage, 'owner' | 'version' | 'downloads' | 'bytes'>): string {
   return [
-    t('mods.thunderstore.by', { owner: found.owner }), found.version, t('mods.thunderstore.downloads', { count: found.downloads }),
-    formatSmallSize(found.bytes)
-  ].join(SEPARATOR)
+    t('mods.browse.by', { owner: found.owner }), found.version, t('mods.browse.downloads', { count: found.downloads }),
+    found.bytes !== undefined && formatSmallSize(found.bytes)
+  ].filter(Boolean).join(SEPARATOR)
 }
 
-/** What the button beside a package does, or null when there is nothing to do. */
-export function packageAction(found: Pick<ThunderstorePackage, 'version' | 'installed'>): 'install' | 'update' | null {
+/** What the button beside a package does, or null when there is nothing to do. Not every site's list says which version is newest. */
+export function packageAction(found: Pick<ModPackage, 'version' | 'installed'>): 'install' | 'update' | null {
   if (found.installed === undefined) return 'install'
-  return found.installed === found.version ? null : 'update'
+  return found.version === undefined || found.installed === found.version ? null : 'update'
 }
+
+/** The names of Minecraft's mod loaders, which are the same in every language. */
+export const LOADER_NAMES: Record<MinecraftLoader, string> = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' }
 
 /** One line for each package a plan brings, with what is left as it is said so. */
-export function planLines(plan: ThunderstorePlan): string[] {
+export function planLines(plan: ModPlan): string[] {
   return plan.steps.map((step) => [
-    `${step.name} ${step.version}`, step.action === 'keep' ? t('mods.thunderstore.keep') : formatSmallSize(step.bytes)
+    `${step.name} ${step.version}`, step.action === 'keep' ? t('mods.browse.keep') : formatSmallSize(step.bytes)
   ].join(SEPARATOR))
 }

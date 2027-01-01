@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { THUNDERSTORE_PAGE, type ModReport, type ThunderstoreGame, type ThunderstorePackage, type ThunderstorePage, type ThunderstorePlan } from '../../shared/mods'
-import type { Game } from '../../shared/types'
+import { MOD_PAGE, type ModBatch, type ModPackage, type ModPage, type ModPlan, type ModReport } from '../../shared/mods'
 import { formatDateTime, t } from './i18n'
 import { packageAction, packageFacts, planLines } from './mods-view'
 import { Pager } from './Pager'
@@ -9,11 +8,24 @@ import { Dialog, errorText } from './ui'
 /** Long enough that a word being typed isn't searched for letter by letter. */
 const TYPING_MS = 300
 
-/** One package of a community, with the button that installs or updates it. */
-export function PackageRow(props: { found: ThunderstorePackage; disabled: boolean; onInstall: () => void }): ReactNode {
+/** A site that mods can be looked for on and installed from. */
+export interface ModSite {
+  title: string
+  /** Shown while the site is being asked. */
+  loading: string
+  /** What installing from it does, for the user to agree to. */
+  planBody: string
+  search(query: string, page: number, refresh: boolean): Promise<ModPage>
+  plan(id: string): Promise<ModPlan>
+  install(id: string): Promise<ModBatch>
+}
+
+/** One thing a site offers, with the button that installs or updates it. */
+export function PackageRow(props: { found: ModPackage; disabled: boolean; onInstall: () => void }): ReactNode {
   const { found, disabled, onInstall } = props
   const action = packageAction(found)
   const [broken, setBroken] = useState(false)
+  const label = action === 'update' ? t('mods.update', { version: found.version ?? '' }) : action ? t('mods.install') : t('mods.browse.installed')
   return (
     <li>
       {found.icon && !broken
@@ -21,20 +33,17 @@ export function PackageRow(props: { found: ThunderstorePackage; disabled: boolea
         : <span className="package-icon" aria-hidden="true" />}
       <span className="grow">
         {found.name}
-        {found.deprecated && <b>{t('mods.thunderstore.deprecated')}</b>}
+        {found.deprecated && <b>{t('mods.browse.deprecated')}</b>}
         <small>{packageFacts(found)}</small>
         <small>{found.description}</small>
       </span>
-      <button className="btn small" disabled={disabled || !action} aria-label={`${action === 'update' ? t('mods.thunderstore.update', { version: found.version }) : t('mods.install')}: ${found.name}`} onClick={onInstall}>
-        {action === 'update' ? t('mods.thunderstore.update', { version: found.version }) : action ? t('mods.install') : t('mods.thunderstore.installed')}
-      </button>
+      <button className="btn small" disabled={disabled || !action} aria-label={`${label}: ${found.name}`} onClick={onInstall}>{label}</button>
     </li>
   )
 }
 
 interface Props {
-  game: Game
-  info: ThunderstoreGame
+  site: ModSite
   /** The game is open, or something is working on it. */
   locked: boolean
   /** Something was installed, so the list of mods has changed. */
@@ -42,16 +51,16 @@ interface Props {
   onClose: () => void
 }
 
-/** Lets the user look through a game's packages on Thunderstore and install one with what it needs. */
-export function ThunderstoreDialog({ game, info, locked, onInstalled, onClose }: Props): ReactNode {
+/** Lets the user look through what a site has for a game, and install something with what it needs. */
+export function BrowseMods({ site, locked, onInstalled, onClose }: Props): ReactNode {
   const [query, setQuery] = useState('')
   const [asked, setAsked] = useState({ query: '', page: 0, round: 0, refresh: false })
-  const [result, setResult] = useState<ThunderstorePage | null>(null)
+  const [result, setResult] = useState<ModPage | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   // Errors are shown here because a message on the page would be behind this dialog.
   const [error, setError] = useState('')
-  const [plan, setPlan] = useState<{ found: ThunderstorePackage; plan: ThunderstorePlan } | null>(null)
+  const [plan, setPlan] = useState<{ found: ModPackage; plan: ModPlan } | null>(null)
 
   useEffect(() => {
     if (query === asked.query) return
@@ -61,7 +70,7 @@ export function ThunderstoreDialog({ game, info, locked, onInstalled, onClose }:
   useEffect(() => {
     let current = true
     setLoading(true)
-    window.obsidian.thunderstoreSearch(game.id, asked.query, asked.page, asked.refresh).then(
+    site.search(asked.query, asked.page, asked.refresh).then(
       (page) => {
         if (!current) return
         setResult(page)
@@ -75,7 +84,7 @@ export function ThunderstoreDialog({ game, info, locked, onInstalled, onClose }:
       }
     )
     return () => { current = false }
-  }, [game.id, asked])
+  }, [asked]) // Not the site, which is the same for as long as this dialog is open.
 
   const again = (refresh = false): void => setAsked((a) => ({ ...a, round: a.round + 1, refresh }))
   const work = async (action: () => Promise<void>): Promise<void> => {
@@ -88,34 +97,34 @@ export function ThunderstoreDialog({ game, info, locked, onInstalled, onClose }:
     }
     setBusy(false)
   }
-  const choose = (found: ThunderstorePackage): Promise<void> =>
-    work(async () => setPlan({ found, plan: await window.obsidian.thunderstorePlan(game.id, found.id) }))
-  const install = (found: ThunderstorePackage): Promise<void> =>
+  const choose = (found: ModPackage): Promise<void> => work(async () => setPlan({ found, plan: await site.plan(found.id) }))
+  const install = (found: ModPackage): Promise<void> =>
     work(async () => {
       try {
-        const { installed, ...report } = await window.obsidian.thunderstoreInstall(game.id, found.id)
+        const { installed, ...report } = await site.install(found.id)
         onInstalled(installed, report)
       } finally {
         again() // Part of it may be in the game even when the rest failed.
       }
     })
 
-  const title = t('mods.thunderstore.title', { name: info.name })
   return (
-    <Dialog title={title} className="thunderstore" onClose={() => !busy && onClose()}>
-      <h2>{title}</h2>
+    <Dialog title={site.title} className="browse-mods" onClose={() => !busy && onClose()}>
+      <h2>{site.title}</h2>
       <div className="row wrap">
         <input
           type="search" className="grow" autoFocus maxLength={200} spellCheck={false} value={query}
-          aria-label={t('mods.thunderstore.search')} placeholder={t('mods.thunderstore.searchHint')}
+          aria-label={t('mods.browse.search')} placeholder={t('mods.browse.searchHint')}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button className="btn" disabled={busy || loading} onClick={() => again(true)}>{t('mods.thunderstore.refresh')}</button>
+        <button className="btn" disabled={busy || loading} onClick={() => again(true)}>{t('mods.browse.refresh')}</button>
       </div>
       <p className="hint" role="status">
-        {busy ? t('mods.thunderstore.working')
-          : loading ? t('mods.thunderstore.loading')
-          : result && `${t('mods.thunderstore.count', { count: result.total })} · ${t('mods.thunderstore.asOf', { when: formatDateTime(result.at) })}`}
+        {busy ? t('mods.browse.working')
+          : loading ? site.loading
+          : result && [
+            t('mods.browse.count', { count: result.total }), result.at !== undefined && t('mods.browse.asOf', { when: formatDateTime(result.at) })
+          ].filter(Boolean).join(' · ')}
       </p>
       {error && <p className="notice" role="alert">{error}</p>}
       {result && result.packages.length > 0 && (
@@ -125,19 +134,19 @@ export function ThunderstoreDialog({ game, info, locked, onInstalled, onClose }:
           ))}
         </ul>
       )}
-      {result && !loading && !result.total && <p className="hint">{t('mods.thunderstore.none')}</p>}
+      {result && !loading && !result.total && <p className="hint">{t('mods.browse.none')}</p>}
       {result && (
-        <Pager start={asked.page * THUNDERSTORE_PAGE} size={THUNDERSTORE_PAGE} count={result.total}
-          jump={(start) => setAsked((a) => ({ ...a, page: Math.floor(start / THUNDERSTORE_PAGE), refresh: false }))} />
+        <Pager start={asked.page * MOD_PAGE} size={MOD_PAGE} count={result.total}
+          jump={(start) => setAsked((a) => ({ ...a, page: Math.floor(start / MOD_PAGE), refresh: false }))} />
       )}
       <p className="hint">{t('mods.risk')}</p>
       <div className="row end">
         <button className="btn" disabled={busy} onClick={onClose}>{t('common.close')}</button>
       </div>
       {plan && (
-        <Dialog title={t('mods.thunderstore.planTitle', { name: plan.found.name })} onClose={() => setPlan(null)}>
-          <h2>{t('mods.thunderstore.planTitle', { name: plan.found.name })}</h2>
-          <p>{t('mods.thunderstore.planBody')}</p>
+        <Dialog title={t('mods.browse.planTitle', { name: plan.found.name })} onClose={() => setPlan(null)}>
+          <h2>{t('mods.browse.planTitle', { name: plan.found.name })}</h2>
+          <p>{site.planBody}</p>
           <ul className="plan">{planLines(plan.plan).map((line) => <li key={line}>{line}</li>)}</ul>
           <p className="hint">{t('mods.risk')}</p>
           <div className="row end">

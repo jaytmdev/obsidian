@@ -16,10 +16,12 @@
 .mods small { display: block; color: var(--soft); }
 .mods small.warn { color: var(--bad); }
 
-.thunderstore { width: min(760px, 94vw); }
+.browse-mods { width: min(760px, 94vw); }
 .packages { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 0 -4px; padding: 4px; list-style: none; }
 .packages li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 .packages img, .package-icon { flex: none; width: 48px; height: 48px; border-radius: 6px; background: var(--raised); object-fit: cover; }
 .packages small { display: block; color: var(--soft); }
 .packages b { margin-left: 10px; color: var(--bad); font-weight: 400; font-size: 13px; }
 .plan { display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.minecraft-setup { display: grid; gap: 10px; width: 100%; }
+.minecraft-setup select, .minecraft-setup input { width: 100%; }

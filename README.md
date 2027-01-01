@@ -125,6 +125,13 @@ what they do, and you install them at your own risk.** Obsidian itself only copi
   for games whose loader lives there (BepInEx and MelonLoader). Thunderstore gives a size for each package but no
   checksum, so that and the archive's own checksums are what is verified. Obsidian asks Thunderstore for its list of
   games once a day, and for a game's packages when you browse or have some installed.
+- **Minecraft, from Modrinth**: a game named Minecraft, Minecraft Launcher or Minecraft: Java Edition gets a Mods section
+  of its own. You say where its mods folder is (usually `%APPDATA%\.minecraft\mods`), and which mod loader (Fabric,
+  Forge, NeoForge or Quilt) and release of Minecraft you play. Obsidian suggests what the launcher's own files say was
+  played last. "Browse Modrinth" then lists mods that fit. Obsidian takes the newest full release of a mod for that
+  loader and version, installs the mods it requires too, and keeps a file only when it has the size and SHA-512 Modrinth
+  gives. It doesn't install the mod loader itself, and snapshots of Minecraft aren't offered. `.jar` files you put into
+  the folder yourself stay as they are.
 - A file of the game that a mod replaces is copied away first, and comes back when the mod is turned off or removed.
   Where two mods have the same file, the one installed later is used, and the other's returns when it goes.
 - A file that something else changed after a mod wrote it, such as settings you edited or a file the game updated, is

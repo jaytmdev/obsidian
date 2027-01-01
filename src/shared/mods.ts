@@ -1,7 +1,7 @@
 /** What the page and the main process say to each other about mods. */
 
 /** Where a mod came from. */
-export type ModSource = 'file' | 'thunderstore'
+export type ModSource = 'file' | 'thunderstore' | 'modrinth'
 
 export interface InstalledMod {
   id: string
@@ -82,50 +82,77 @@ export interface ThunderstoreGame {
   unsupported?: 'loader' | 'rules' | 'folder'
 }
 
-export interface ThunderstorePackage {
-  /** Owner-Name */
+/** Something a mod site offers. */
+export interface ModPackage {
+  /** What the site calls it. */
   id: string
   owner: string
   name: string
-  version: string
+  /** The newest version, where the site says so in its list. */
+  version?: string
   description: string
   /** An https address, or '' for none. */
   icon: string
   downloads: number
-  bytes: number
-  deprecated: boolean
+  bytes?: number
+  deprecated?: boolean
   /** The version in the game now, if any. */
   installed?: string
 }
 
 /** How many packages a page of results has. */
-export const THUNDERSTORE_PAGE = 30
+export const MOD_PAGE = 30
 
-export interface ThunderstorePage {
+export interface ModPage {
   total: number
-  packages: ThunderstorePackage[]
-  /** When Thunderstore was asked. */
-  at: number
+  packages: ModPackage[]
+  /** When the site was asked, where the answer is kept for a while. */
+  at?: number
 }
 
-/** What installing a package would bring: itself last, after what it needs. */
-export interface ThunderstorePlan {
+/** What installing something would bring: itself last, after what it needs. */
+export interface ModPlan {
   steps: { id: string; name: string; version: string; bytes: number; action: 'install' | 'update' | 'keep' }[]
 }
 
-export interface ThunderstoreResult extends ModReport {
-  /** Names of the packages that were installed or updated. */
+export interface ModBatch extends ModReport {
+  /** Names of what was installed or updated. */
   installed: string[]
 }
 
+export const MINECRAFT_LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'] as const
+export type MinecraftLoader = (typeof MINECRAFT_LOADERS)[number]
+
+/** Where Minecraft's mods go and which ones fit. Only for a game that is Minecraft. */
+export interface MinecraftSetup {
+  /** The mods folder in use, or null while none is chosen. */
+  folder: string | null
+  /** Where Minecraft's own launcher keeps mods. */
+  usualFolder: string
+  loader: MinecraftLoader | null
+  /** Such as 1.20.1. */
+  gameVersion: string | null
+  /** What the launcher's own files say was played last. Only a suggestion. */
+  detected: { loader: MinecraftLoader; gameVersion: string } | null
+}
+
 export interface ModsApi {
+  /** Null when the game isn't Minecraft. */
+  minecraftSetup(gameId: string): Promise<MinecraftSetup | null>
+  /** `folder` is the usual one, or one the user picked. */
+  setMinecraft(gameId: string, choice: { folder: string; loader: MinecraftLoader; gameVersion: string }): Promise<MinecraftSetup>
+  /** Mods on Modrinth that fit the chosen loader and version. */
+  modrinthSearch(gameId: string, query: string, page: number): Promise<ModPage>
+  modrinthPlan(gameId: string, projectId: string): Promise<ModPlan>
+  modrinthInstall(gameId: string, projectId: string): Promise<ModBatch>
+  modrinthUpdates(gameId: string): Promise<Record<string, string>>
   /** Null when Thunderstore has nothing for this game. */
   thunderstoreGame(gameId: string): Promise<ThunderstoreGame | null>
   /** One page of packages, the most downloaded first. `refresh` asks Thunderstore anew. */
-  thunderstoreSearch(gameId: string, query: string, page: number, refresh?: boolean): Promise<ThunderstorePage>
-  thunderstorePlan(gameId: string, packageId: string): Promise<ThunderstorePlan>
+  thunderstoreSearch(gameId: string, query: string, page: number, refresh?: boolean): Promise<ModPage>
+  thunderstorePlan(gameId: string, packageId: string): Promise<ModPlan>
   /** Installs a package with everything it needs, or updates it. */
-  thunderstoreInstall(gameId: string, packageId: string): Promise<ThunderstoreResult>
+  thunderstoreInstall(gameId: string, packageId: string): Promise<ModBatch>
   /** Newer versions of installed packages, by the id of the mod. */
   thunderstoreUpdates(gameId: string): Promise<Record<string, string>>
   listMods(gameId: string): Promise<ModList>

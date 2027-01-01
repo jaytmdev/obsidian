@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { DEFAULT_VIEW } from '../src/shared/library-view'
-import type { InstalledMod, ModTarget, ThunderstorePackage } from '../src/shared/mods'
+import type { InstalledMod, ModTarget, ModPackage } from '../src/shared/mods'
 import type { AppState, Game, SaveBackup, Task } from '../src/shared/types'
 import { ContextMenu } from '../src/renderer/src/ContextMenu'
 import { Grid, ListHead } from '../src/renderer/src/LibraryPage'
@@ -10,8 +10,9 @@ import { menuPlace, nextItem } from '../src/renderer/src/Menu'
 import { PadHints } from '../src/renderer/src/PadHints'
 import { SelectBar } from '../src/renderer/src/SelectBar'
 import { formatReleased, primaryAction, primaryLocked, savesConflict, uninstallLabel, type PrimaryAction } from '../src/renderer/src/Detail'
+import { PackageRow } from '../src/renderer/src/BrowseMods'
 import { changedDetails, dayText, draftOf, readDay } from '../src/renderer/src/EditDetails'
-import { PackageRow } from '../src/renderer/src/ThunderstoreDialog'
+import { isGameVersion } from '../src/renderer/src/MinecraftSetup'
 import { TargetList } from '../src/renderer/src/ModInstallDialog'
 import { ModRow } from '../src/renderer/src/Mods'
 import { modFacts, needsReading, packageAction, packageFacts, planLines, reportText, targetLabel, targetNotes } from '../src/renderer/src/mods-view'
@@ -374,13 +375,13 @@ it('describes each place a mod can go', () => {
   expect(list.indexOf('checked')).toBeGreaterThan(list.indexOf('Replaces 2'))
 })
 
-const found = (extra: Partial<ThunderstorePackage> = {}): ThunderstorePackage => ({
+const found = (extra: Partial<ModPackage> = {}): ModPackage => ({
   id: 'Owner-Cool_Mod', owner: 'Owner', name: 'Cool Mod', version: '2.0.0', description: 'Does <i>cool</i> things', icon: 'https://gcdn.thunderstore.io/i.png',
   downloads: 1234, bytes: 3 * 1024 ** 2, deprecated: false, ...extra
 })
 
 it('lists a Thunderstore package with what the button beside it does', () => {
-  const row = (p: ThunderstorePackage, disabled = false): string =>
+  const row = (p: ModPackage, disabled = false): string =>
     renderToStaticMarkup(createElement(PackageRow, { found: p, disabled, onInstall: () => {} }))
   expect(packageFacts(found())).toBe('by Owner · 2.0.0 · 1,234 downloads · 3 MB')
   expect(packageAction(found())).toBe('install')
@@ -409,4 +410,16 @@ it('offers an update beside a mod that has one', () => {
   const row = renderToStaticMarkup(createElement(ModRow, { mod: mod({ source: 'thunderstore', ref: 'Owner-Cool_Mod', version: '2.0.0' }), disabled: false, update: '2.1.0', onUpdate: () => {}, onToggle: () => {}, onRemove: () => {} }))
   expect(row).toContain('2.0.0 · Thunderstore · 3 files')
   expect(row).toContain('aria-label="Update to 2.1.0: Cool Mod"')
+})
+
+it('copes with a site whose list says less about each mod', () => {
+  const hit = found({ version: undefined, bytes: undefined })
+  expect(packageFacts(hit)).toBe('by Owner · 1,234 downloads')
+  expect(packageAction({ ...hit, installed: '1.0.0' })).toBeNull() // Whether it is the newest isn't known here.
+  expect(modFacts(mod({ source: 'modrinth', version: '0.5.8+mc1.20.1', files: 1 }))).toBe('0.5.8+mc1.20.1 · Modrinth · 1 file · 2 kB')
+})
+
+it('takes a version of Minecraft only as Minecraft writes it', () => {
+  for (const good of ['1.21', '1.20.1', ' 1.8.9 ']) expect(isGameVersion(good)).toBe(true)
+  for (const bad of ['', '1', '1.20.x', '24w14a', 'latest', '1.20.1-pre1']) expect(isGameVersion(bad)).toBe(false)
 })
