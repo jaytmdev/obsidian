@@ -24,3 +24,7 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
   puts them back. Mods are other people's work, installed at your own risk.
 - A calmer look: pictures come in softly, artwork runs into the page, progress bars say what they mean, and
   Obsidian stands still while a game is open.
+- Changing many games at once, or resetting the appearance, can be taken back: choose **Undo** in the message that
+  follows, or press Ctrl Z. Games you have changed again since stay as they are.
+- A theme of your own: choose **Custom** under **Settings** and pick four colours. Obsidian works out the rest, keeps
+  text readable, and gives you a short code to share the theme with.
