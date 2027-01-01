@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppState, Game, History, StoreId } from '../../shared/types'
-import { formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
+import { activity } from './activity'
+import { formatNumber, formatDateTime, formatPercent, perLanguage, storeName, t } from './i18n'
 import type { Place } from './LibraryPage'
 import { useReturnTo } from './return-to'
 import './stats.css'
@@ -17,29 +18,45 @@ const monthLabel = perLanguage((tag) => new Intl.DateTimeFormat(tag, { month: 's
 const fullDate = perLanguage((tag) => new Intl.DateTimeFormat(tag, { dateStyle: 'long' }))
 
 /** The play history, read again each time a game opens or closes. */
-function useHistory(state: AppState, gameId?: string): [History | null, () => void] {
+function useHistory(state: AppState, gameId?: string): [History | null, () => void, boolean] {
+  const [failed, setFailed] = useState(false)
   const [history, setHistory] = useState<History | null>(null)
   const [round, setRound] = useState(0)
   const open = Object.keys(state.running).sort().join('\n')
   useEffect(() => {
     let current = true
+    setFailed(false)
     // Not through useAttempt, which would take away the message of a start that has just failed.
     window.obsidian.getHistory(gameId).then(
       (next) => current && setHistory(next),
-      (err: unknown) => console.error('The play history could not be read:', err)
+      (error: unknown) => {
+        if (!current) return
+        console.error("Could not load play history", error)
+        setHistory(null)
+        setFailed(true)
+      }
     )
     return () => { current = false }
   }, [open, gameId, round])
-  return [history, () => setRound((n) => n + 1)]
+  return [history, () => setRound((n) => n + 1), failed]
+}
+
+function RetryHistory({ retry }: { retry: () => void }): ReactNode {
+  return (
+    <div className="row">
+      <span role="alert">{t('stats.readFailed')}</span>
+      <button className="btn" onClick={retry}>{t('common.tryAgain')}</button>
+    </div>
+  )
 }
 
 export function StatsPage({ state, returnTo, onOpen }: { state: AppState; returnTo: Place | null; onOpen: (g: Game) => void }): ReactNode {
   const attempt = useAttempt()
-  const [history, reload] = useHistory(state)
+  const [history, reload, failed] = useHistory(state)
   const [clearing, setClearing] = useState(false)
   useReturnTo(returnTo, !!history)
   const perDay = useMemo(() => history && minutesPerDay(history), [history])
-  if (!history || !perDay) return <div className="page"><h1>{t('stats.title')}</h1></div>
+  if (!history || !perDay) return <div className="page"><h1>{t('stats.title')}</h1>{failed && <RetryHistory retry={reload} />}</div>
 
   const { games } = state
   const byId = new Map(games.map((g) => [g.id, g]))
@@ -100,7 +117,9 @@ export function StatsPage({ state, returnTo, onOpen }: { state: AppState; return
 function PlayChart({ perDay }: { perDay: Map<string, number> }): ReactNode {
   const [by, setBy] = useState<'days' | 'months'>('days')
   const [pointed, setPointed] = useState<{ time: number; x: number } | null>(null)
-  const bars: PlayBar[] = by === 'days' ? lastDays(perDay) : lastMonths(perDay)
+  const now = Date.now()
+  const bars: PlayBar[] = by === 'days' ? lastDays(perDay, now) : lastMonths(perDay, now)
+  const summary = activity(perDay, bars[0]!.time, now)
   const label = (time: number): string => (by === 'days' ? dayLabel() : monthLabel()).format(time)
   const most = Math.max(...bars.map((b) => b.minutes))
   const under = pointed && bars.find((b) => b.time === pointed.time)
@@ -110,6 +129,12 @@ function PlayChart({ perDay }: { perDay: Map<string, number> }): ReactNode {
         <button className="chip" aria-pressed={by === 'days'} onClick={() => setBy('days')}>{t('stats.days')}</button>
         <button className="chip" aria-pressed={by === 'months'} onClick={() => setBy('months')}>{t('stats.months')}</button>
       </div>
+      <dl className="facts" aria-live="polite">
+        <div><dt>{t('column.playtime')}</dt><dd>{formatPlaytime(summary.total)}</dd></div>
+        <div><dt>{t('stats.active')}</dt><dd>{formatNumber(summary.active)}</dd></div>
+        <div><dt>{t('stats.average')}</dt><dd>{summary.active ? formatPlaytime(summary.average) : '–'}</dd></div>
+        <div><dt>{t('stats.longest')}</dt><dd>{formatNumber(summary.longest)}</dd></div>
+      </dl>
       {/* For the eye only. The table after it says the same. */}
       <div className="play-chart" aria-hidden="true">
         <small>{most > 0 ? formatPlaytime(most) : ''}</small>
@@ -158,7 +183,8 @@ function Ranking({ heading, rows }: { heading: string; rows: { key: string; labe
 
 /** The last few times a game was open, for its own page. */
 export function GameSessions({ game, state }: { game: Game; state: AppState }): ReactNode {
-  const [history] = useHistory(state, game.id)
+  const [history, reload, failed] = useHistory(state, game.id)
+  if (failed) return <RetryHistory retry={reload} />
   if (!history?.sessions.length) return null
   return (
     <section>
