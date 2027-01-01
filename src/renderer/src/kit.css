@@ -28,20 +28,24 @@
 
 /* A layer of its own, which is painted once. */
 .atmosphere { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; will-change: transform; }
-.atmosphere svg { display: none; width: 100%; height: min(560px, 78%); mask-image: linear-gradient(to bottom, #000 6%, rgb(0 0 0 / 0.62) 24%, rgb(0 0 0 / 0.3) 41%, rgb(0 0 0 / 0.14) 66%, transparent 96%), linear-gradient(to right, rgb(0 0 0 / 0.3) 46%, #000 74%); mask-composite: intersect; }
+.atmosphere svg { display: none; width: 100%; height: min(560px, 78%); }
 /* Strong where only a page's name is, and weak below, where small text may stand on it. A very light accent is held back. */
 .glow-1 { stop-color: oklch(from var(--accent) min(l, 0.64) c h); }
 .glow-2 { stop-color: oklch(from var(--accent-2) min(l, 0.64) c h); }
 .edges { fill: none; stroke: color-mix(in srgb, var(--accent) 40%, #fff); stroke-width: 0.8; opacity: 0.22; vector-effect: non-scaling-stroke; }
 @media (forced-colors: none) {
   :root[data-ambient='true'] .atmosphere svg { display: block; }
-  :root[data-ambient='true'] .atmosphere {
+  /* It fades towards the page's colour by what lies over it. A mask would do the same and take longer to paint. */
+  :root[data-ambient='true'] .atmosphere::after {
+    content: ''; position: absolute; inset: 0;
     background:
       radial-gradient(ellipse 60% 55% at 0% 105%, color-mix(in srgb, var(--accent) 17%, transparent), transparent),
-      radial-gradient(ellipse 55% 50% at 102% 104%, color-mix(in srgb, var(--accent-2) 15%, transparent), transparent);
+      radial-gradient(ellipse 55% 50% at 102% 104%, color-mix(in srgb, var(--accent-2) 15%, transparent), transparent),
+      linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent) 6%, color-mix(in srgb, var(--bg) 38%, transparent) 24%, color-mix(in srgb, var(--bg) 70%, transparent) 41%, color-mix(in srgb, var(--bg) 86%, transparent) 66%, var(--bg) 96%) 0 0 / 100% min(560px, 78%) no-repeat,
+      linear-gradient(to right, color-mix(in srgb, var(--bg) 70%, transparent) 46%, transparent 74%) 0 0 / 100% min(560px, 78%) no-repeat;
   }
   /* Black stays black: only the edges of the stone are seen, and a trace of light on them. */
-  :root[data-ambient='true'][data-theme='blackout'] .atmosphere { background: none; }
+  :root[data-ambient='true'][data-theme='blackout'] .atmosphere::after { --accent: transparent; --accent-2: transparent; }
   [data-theme='blackout'] .faces { opacity: 0.2; }
   [data-theme='blackout'] .edges { opacity: 0.34; }
 }
@@ -92,7 +96,7 @@
 .tab .count { padding: 1px 8px; border-radius: 10px; background: var(--quiet); opacity: 1; }
 .tab[aria-selected='true'] .count { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 /* What the focus moves to must not end up under that bar. */
-main:has(.tabs) { scroll-padding: 64px 0 20px; }
+main.with-tabs { scroll-padding: 64px 0 20px; }
 .part[hidden] { display: none; }
 
 .empty-state { display: grid; justify-items: center; gap: 12px; width: 100%; padding: 18px 12px; text-align: center; color: var(--soft); }

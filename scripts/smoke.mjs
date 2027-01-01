@@ -783,7 +783,7 @@ try {
   await nav('All games')
   await openCover(page.locator('.cover-button', { hasText: 'Alpha' }))
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.getByRole('button', { name: 'Playing' }).waitFor({ timeout: 25_000 })
+  await page.locator('main').getByRole('group', { name: 'Playing' }).waitFor({ timeout: 25_000 })
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await dialog.getByText(/may be lost/).waitFor()
   await shot('stop')
@@ -891,14 +891,14 @@ try {
     globalShortcut.unregister = (keys) => { delete globalThis.keys[keys] }
   })
   await nav('Settings')
-  await page.getByRole('button', { name: 'Choose keys' }).click()
+  await page.locator('[data-setting="globalKey"]').getByRole('button', { name: 'Choose keys' }).click()
   await page.keyboard.press('Control+Alt+o')
   await page.getByText('Ctrl Alt O').waitFor()
   await app.evaluate(() => globalThis.keys['Ctrl+Alt+O']())
   await page.getByLabel('Find a game').waitFor()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Clear', exact: true }).click()
-  await page.getByRole('button', { name: 'Clear', exact: true }).waitFor({ state: 'detached' })
+  await page.locator('[data-setting="globalKey"]').getByRole('button', { name: 'Clear', exact: true }).click()
+  await page.locator('[data-setting="globalKey"]').getByRole('button', { name: 'Clear', exact: true }).waitFor({ state: 'detached' })
   assert.deepEqual(await app.evaluate(() => Object.keys(globalThis.keys)), [])
 
   // Large text in the smallest window: nothing may be pushed out sideways. Playwright's own picture would be cut short.

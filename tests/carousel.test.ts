@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { chance, firstSlide, isNear, MAX_SLIDES, pickSlides, stepTo, swipe, type Facts } from '../src/renderer/src/carousel'
+import { chance, firstSlide, isNear, MAX_SLIDES, pickSlides, stepTo, swipe, type Facts } from '../src/renderer/src/carousel-picks'
 import type { Game } from '../src/shared/types'
 
 const DAY = 86_400_000

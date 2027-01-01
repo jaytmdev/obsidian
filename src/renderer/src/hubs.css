@@ -18,9 +18,11 @@
 /* A count, not a job under way, so it stands still. */
 .hub progress { width: 100%; }
 .hub progress::-webkit-progress-value { background: var(--blend); animation: none; }
+/* Six of them, so never in rows of four or five. */
+.hub .trophies { grid-template-columns: repeat(auto-fill, minmax(max(30%, min(300px, 100%)), 1fr)); }
 .trophies .link, .trophy-near .link { max-width: 100%; }
 .trophy > .link { justify-self: start; margin-top: 3px; font-size: 13px; }
-.trophy-near { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
+.trophy-near { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; }
 .trophy-near .card { gap: 10px; padding: 16px 18px; }
 .trophy-near .link { font-weight: 600; }
 .trophy-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 10px; }

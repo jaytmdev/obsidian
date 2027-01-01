@@ -434,6 +434,8 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
     restore.current = button || !scrolling ? 'done' : 'focus'
   })
 
+  /** It has a button for that on its cover. */
+  const canPlay = (g: Game): boolean => !selection && g.installed && !g.setupPending && !state.running[g.id]
   const { first, end, before, after } = gridWindow(games.length, metrics)
   return (
     <ul
@@ -446,7 +448,7 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
       style={{ '--cover': `${state.settings.coverSize}px`, '--before': `${before}px`, '--after': `${after}px` } as CSSProperties}
     >
       {games.slice(first, end).map((g, i) => (
-        <li key={g.id} className={state.running[g.id] ? 'game playing' : 'game'} aria-setsize={games.length} aria-posinset={first + i + 1} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
+        <li key={g.id} className={`game ${state.running[g.id] ? 'playing' : canPlay(g) ? 'ready' : ''}`} aria-setsize={games.length} aria-posinset={first + i + 1} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
           <button
             className={`cover-button ${g.installed ? '' : 'away'}`}
             data-game={g.id}
@@ -484,7 +486,7 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
               <Icon name="favorite" />
             </button>
           )}
-          {!selection && g.installed && !g.setupPending && !state.running[g.id] && (
+          {canPlay(g) && (
             <button tabIndex={-1} className="play-btn" aria-label={t('game.play')} onClick={() => void attempt(() => window.obsidian.launch(g.id))}>
               <Icon name="play" /><span>{t('game.play')}</span>
             </button>

@@ -226,6 +226,9 @@ button:disabled { cursor: default; opacity: 0.55; }
 .recents .nav.on { color: var(--accent); }
 .recents > :nth-child(n + 4) { display: none; }
 @media (min-height: 1060px) { .side .recents > :nth-child(n + 4) { display: flex; } }
+/* An open game has a place of its own at the foot, which takes some of that room. */
+.side:has(.in-side) .recents > :nth-child(n + 4) { display: none; }
+@media (max-height: 1019px) { .side:has(.in-side) :is(.recents, .nav-label:has(+ .recents)) { display: none; } }
 @media (max-height: 959px) { .side .recents, .nav-label:has(+ .recents) { display: none; } }
 /* What is done to the whole library stays at the bottom. */
 .side-end { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -391,7 +394,7 @@ kbd { white-space: nowrap; font: 12px var(--display); border: 1px solid var(--li
 /* The name goes above the symbol in the picture. */
 .cover.art-blank { background: url(./brand/no-cover.jpg) center / cover; color: #f1edfb; place-items: start center; padding: 11% 36px 0; }
 .grid:not(.list) .game:is(:hover, :focus-within) .cover { box-shadow: 0 0 0 2px var(--accent), 0 10px 28px color-mix(in srgb, var(--accent) 34%, transparent); }
-.grid:not(.list) .game:is(:hover, :focus-within):has(.play-btn) .cover-button::after { opacity: 1; }
+.grid:not(.list) .game.ready:is(:hover, :focus-within) .cover-button::after { opacity: 1; }
 .away .cover { filter: grayscale(0.8) brightness(0.72); }
 .game:is(:hover, :focus-within) .away .cover { filter: grayscale(0.25) brightness(0.9); }
 /* A picture comes in softly the first time it is shown. One that was shown before is simply there. */
@@ -716,6 +719,8 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 /* Little room, as with large text in a small window. Things move below each other rather than getting smaller. */
 @media (max-width: 760px) {
   .shell:not([data-big]) { grid-template-columns: 184px minmax(0, 1fr); }
+  /* No wider than what the scrollbar leaves. */
+  .side .brand { max-width: 100%; height: 28px; margin-inline: 0; }
   .shell:has(.shop) .toasts { left: 204px; }
   .shell:not([data-big]) :is(.pages, .side-end) .nav > span:not(.icon-art) { white-space: normal; }
   .bar { flex-wrap: wrap; padding: 16px 18px 0; }

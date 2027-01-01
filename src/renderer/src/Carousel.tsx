@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { AppState, Game } from '../../shared/types'
-import { isNear, pickSlides, stepTo, swipe, type Reason, type Slide } from './carousel'
+import { isNear, pickSlides, stepTo, swipe, type Reason, type Slide } from './carousel-picks'
 import './carousel.css'
 import { Icon, type IconName } from './Icon'
 import { t } from './i18n'
@@ -89,9 +89,12 @@ export function Carousel({ state, onOpen }: Props): ReactNode {
     return () => document.removeEventListener('visibilitychange', look)
   }, [])
   // A game that is opened comes to the front.
+  /** The game that was open until now. Its button takes the place of Stop, and the focus that was on that. */
+  const closed = useRef('')
   const openId = slides[0]?.reason === 'playing' ? slides[0].id : ''
   useEffect(() => {
     if (!openId) return
+    closed.current = openId
     last = openId
     setCurrent(openId)
   }, [openId])
@@ -148,7 +151,7 @@ export function Carousel({ state, onOpen }: Props): ReactNode {
               <p>{lastPlayedText(game)}</p>
               <div className="row">
                 {ready && (
-                  <button ref={slide.reason === 'continue' ? focusWhenLost : undefined} className="btn primary play" onClick={() => void attempt(() => window.obsidian.launch(game.id))}>
+                  <button ref={closed.current === game.id ? focusWhenLost : undefined} className="btn primary play" onClick={() => void attempt(() => window.obsidian.launch(game.id))}>
                     <Icon name="play" />{slide.reason === 'continue' ? t('library.resume') : t('game.play')}
                   </button>
                 )}

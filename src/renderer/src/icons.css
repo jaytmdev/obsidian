@@ -18,7 +18,7 @@
 
 /* A star that isn't given is hollow, so that it isn't the colour alone that tells. */
 .icon-art .hollow { display: none; fill: var(--icon-mid); }
-:is([aria-pressed='false'] > .icon-art, .star-btn:not(.starred) > .icon-art, .icon-art.off):has(.hollow) path:not(.hollow) { display: none; }
+:is([aria-pressed='false'] > .icon-art, .star-btn:not(.starred) > .icon-art, .icon-art.off).icon-favorite path:not(.hollow) { display: none; }
 :is([aria-pressed='false'] > .icon-art, .star-btn:not(.starred) > .icon-art, .icon-art.off) .hollow { display: inline; }
 
 /* Where you are, and what is pointed at, catch more light. */

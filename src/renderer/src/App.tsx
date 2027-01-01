@@ -108,7 +108,9 @@ export function App(): ReactNode {
   useEffect(() => {
     // The language is set before React draws the state it came with, so a change shows at once.
     const show = (next: AppState): void => {
-      document.documentElement.lang = setLanguage(next.settings.language, next.systemLanguage)
+      const lang = setLanguage(next.settings.language, next.systemLanguage)
+      // Setting even the same one makes the browser look over the style of the whole page.
+      if (document.documentElement.lang !== lang) document.documentElement.lang = lang
       if (!seeded.current) {
         seeded.current = true
         const seed = seedFilter(next.settings.library, null, next.settings.savedFilters)
@@ -502,7 +504,7 @@ export function App(): ReactNode {
             onLater={() => setLater(offered)}
           />
         )}
-        <main ref={main} key={open ? `game-${open.id}` : consoleView === 'open' ? 'console' : page} onClickCapture={dropDoubleClick}>
+        <main ref={main} className={open ? 'with-tabs' : undefined} key={open ? `game-${open.id}` : consoleView === 'open' ? 'console' : page} onClickCapture={dropDoubleClick}>
           {open ? (
             <Detail game={open} state={state} task={tasks.find((t) => t.gameId === open.id)} collections={collections} copies={copies} onOpen={openGame} onBack={() => setOpenId(null)} onSettings={() => go('settings')} />
           ) : page === 'library' ? (

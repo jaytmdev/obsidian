@@ -40,10 +40,17 @@
 
 .session-facts { display: block; }
 
+/* The picture at the top has no room for them, and the game's page has them all. */
+@media (max-width: 760px), (max-height: 760px) { .on-banner .playing-readings { display: none; } }
+/* Nor has the side bar. Its name and the dot are enough there. */
+@media (max-height: 780px) {
+  .in-side { padding: 2px 4px; }
+  .playing-game small { display: none; }
+  .playing-game { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 9px; }
+  .playing-game::before { content: ''; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+}
 @media (max-width: 760px) {
   .on-page { margin-inline: 18px; }
-  /* The picture at the top has no room for them, and the game's page has them all. */
-  .on-banner .playing-readings { display: none; }
 }
 @media (forced-colors: active) {
   .playing-dot[data-on], .playing-readings div > i > i { forced-color-adjust: none; background: Highlight; }
