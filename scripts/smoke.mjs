@@ -531,6 +531,21 @@ try {
   await dialog.last().getByRole('button', { name: 'Restore', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   assert.equal(readFileSync(join(saveFolder, 'slot.sav'), 'utf8'), 'FIRST')
+  // A different file now occupies the configured location. Don't report a usable empty
+  // folder or offer to overwrite it. Retain both it and the backups until the user acts.
+  const restoredFixture = join(out, 'restored save folder fixture')
+  renameSync(saveFolder, restoredFixture)
+  writeFileSync(saveFolder, 'occupied path fixture')
+  await openSmokeGame()
+  await part('Saves')
+  await page.getByRole('alert').filter({ hasText: 'not a folder' }).waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Back up saves' }).isDisabled())
+  assert.ok(await page.getByRole('button', { name: 'Restore saves' }).isDisabled())
+  assert.equal(readFileSync(saveFolder, 'utf8'), 'occupied path fixture')
+  renameSync(saveFolder, join(out, 'displaced file fixture'))
+  renameSync(restoredFixture, saveFolder)
+  await page.getByRole('button', { name: 'Check again' }).click()
+  await page.getByRole('button', { name: 'Restore saves' }).and(page.locator(':enabled')).waitFor()
   assert.deepEqual(readdirSync(out).filter((name) => name.includes('.obsidian-')), [])
 
   // What the user says about a game: status, rating, details, art and notes.

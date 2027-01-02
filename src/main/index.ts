@@ -1261,11 +1261,15 @@ async function start(): Promise<void> {
     const path = folder || game.savePath || null
     const detected = path ? null : await findSaveFolder(game)
     const at = path ?? detected
-    const missing = !!at && !(await stat(at).catch(() => null))?.isDirectory()
-    const size = at && !missing
-      ? await measureFolder(at).catch((err: unknown) => console.error('Could not measure a save folder:', err))
-      : undefined
-    return { path, detected, missing, ...(size ?? { bytes: 0, files: 0, tooBig: false }) }
+    // A deleted directory is recoverable from backup. A denied, blocked or unmeasurable
+    // target is not "missing" or an empty verified folder: let the Saves page show the error.
+    const item = at ? await stat(at).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    }) : null
+    if (item && !item.isDirectory()) throw new Error(`The save location is not a folder: ${at}`)
+    const size = at && item ? await measureFolder(at) : { bytes: 0, files: 0, tooBig: false }
+    return { path, detected, missing: !!at && !item, ...size }
   })
 
   registerMods({

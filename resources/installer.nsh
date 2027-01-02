@@ -28,6 +28,43 @@
 ; Uninstalling would otherwise leave the "start with Windows" entry behind.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
+    ; A scanner or the shell can still have the upgraded EXE open. The default
+    ; uninstaller attempts removal once, then unregisters even on a sharing error.
+    ; Check only the launcher executable in the registered installation directory.
+    Push $R0
+    Push $R1
+    ReadRegStr $R1 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $R1 != ""
+    ${AndIf} $R1 == $INSTDIR
+    ${AndIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      DetailPrint "Removing the Obsidian executable..."
+      SetFileAttributes "$INSTDIR\${APP_EXECUTABLE_FILENAME}" NORMAL
+      StrCpy $R0 0
+      ${Do}
+        ClearErrors
+        Delete "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ${IfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+          ${Break}
+        ${EndIf}
+        IntOp $R0 $R0 + 1
+        ${If} $R0 >= 20
+          ${Break}
+        ${EndIf}
+        Sleep 300
+      ${Loop}
+      ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        DetailPrint "Windows is still using the Obsidian executable. Uninstall has stopped."
+        ${IfNot} ${Silent}
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Windows is still using Obsidian. Close the launcher and try uninstalling again."
+        ${EndIf}
+        ; Keep the installation and its registration so uninstall remains retryable.
+        SetErrorLevel 1
+        Abort
+      ${EndIf}
+      ClearErrors
+    ${EndIf}
+    Pop $R1
+    Pop $R0
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "app.obsidian.launcher"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "app.obsidian.launcher"
   ${endIf}

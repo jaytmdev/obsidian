@@ -1193,6 +1193,18 @@ describe('save backups', () => {
     await expect(call('patchGame', 'a', { savePath: s.home })).rejects.toThrow(/more than one game's saves/)
   })
 
+  it('distinguishes a lost save folder from a file occupying its path', async () => {
+    await boot()
+    await choose(live)
+    expect(await call('saveFolderInfo', 'a', live)).toMatchObject({ path: live, files: 1, missing: false })
+    // All files in this test belong to the mock profile.
+    rmSync(live, { recursive: true })
+    expect(await call('saveFolderInfo', 'a', live)).toMatchObject({ path: live, missing: true })
+    writeFileSync(live, 'not a save folder')
+    await expect(call('saveFolderInfo', 'a', live)).rejects.toThrow(/not a folder/)
+    expect(readFileSync(live, 'utf8')).toBe('not a save folder')
+  })
+
   it('refuses a backup folder inside a save folder, or around one', async () => {
     await ready()
     mkdirSync(join(live, 'in'))
