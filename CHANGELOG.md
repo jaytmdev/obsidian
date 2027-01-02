@@ -8,6 +8,11 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- Mod browsing only shows packages for the current search and offers a retry if it fails.
+- Closing the mod file chooser cancels the pending preview, so an installer no longer opens after Cancel.
+- Stop confirmations close when a game exits and do not return when the game is opened again.
+- Positive status labels, such as those in PC check-up, are easier to read on custom themes.
+
 ## 1.1.10
 
 - Game pages show the name alongside custom logos, with larger Play and Stop buttons on wide screens and icons for stats and tabs.

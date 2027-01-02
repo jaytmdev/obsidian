@@ -30,7 +30,6 @@
 .browse-mods { width: min(1280px, 94vw); }
 .packages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr)); gap: 14px; list-style: none; transition: opacity var(--t-fast) var(--ease); }
 /* The answer to what was asked before. */
-.packages[data-old] { opacity: 0.5; }
 .packages li { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; padding: 0 14px 14px; border: 1px solid var(--hair); border-radius: var(--r-l); background: color-mix(in srgb, var(--raised) 56%, transparent); overflow-wrap: anywhere; transition: border-color var(--t-fast) var(--ease); }
 .packages li:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .package-art { position: relative; display: grid; place-items: center; overflow: hidden; height: 128px; margin: 0 -14px; background: color-mix(in srgb, var(--accent) 16%, var(--side)); }

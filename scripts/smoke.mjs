@@ -769,11 +769,92 @@ try {
   await page.getByRole('button', { name: 'Locate program' }).click()
   await page.getByRole('button', { name: 'Locate program' }).waitFor({ state: 'detached' })
 
+  // Real Mods dialogs, with deterministic responses in place of an archive reader and the online site.
+  const modSmokeId = (await state()).games.find((game) => game.title === 'Smoke Game').id
+  const testChannels = ['pickModFile', 'previewMod', 'moddableGames', 'thunderstoreGame', 'thunderstoreSearch']
+  await app.evaluate(({ BrowserWindow }, [id, file]) => {
+    const { ipc } = BrowserWindow.getAllWindows()[0].webContents
+    ipc.handle('pickModFile', () => file)
+    ipc.handle('previewMod', () => new Promise((resolve) => {
+      globalThis.finishSmokePreview = () => resolve({ file, name: 'Smoke Mod', files: 1, bytes: 8, targets: [] })
+    }))
+    ipc.handle('moddableGames', () => [{ gameId: id, site: 'thunderstore' }])
+    ipc.handle('thunderstoreGame', () => ({ community: 'smoke', name: 'Smoke Game' }))
+    let failed = false
+    const found = (name) => ({ id: name, owner: 'Smoke', name, description: 'Test package', icon: '', downloads: 10 })
+    ipc.handle('thunderstoreSearch', async (_event, _id, query) => {
+      if (!query) return { packages: [found('Old result')], total: 31, categories: ['Other'] }
+      await new Promise((done) => setTimeout(done, 650))
+      if (!failed) {
+        failed = true
+        throw new Error('Smoke search temporarily unavailable')
+      }
+      return { packages: [found('New result')], total: 1, categories: ['Other'] }
+    })
+  }, [modSmokeId, join(out, 'smoke-mod.zip')])
+  try {
+    await nav('Mods')
+    await page.getByRole('button', { name: 'Add mod…' }).click()
+    const chooser = page.getByRole('dialog', { name: 'Which game is this mod for?' })
+    await chooser.getByRole('button', { name: 'Smoke Game' }).click()
+    await chooser.getByRole('button', { name: 'Cancel' }).click()
+    await app.evaluate(async () => {
+      const deadline = Date.now() + 5000
+      while (!globalThis.finishSmokePreview && Date.now() < deadline) await new Promise((done) => setTimeout(done, 10))
+      if (!globalThis.finishSmokePreview) throw new Error('The archive preview did not start')
+      globalThis.finishSmokePreview()
+      delete globalThis.finishSmokePreview
+    })
+    await page.getByRole('button', { name: 'Browse', exact: true }).click()
+    await page.getByRole('button', { name: 'Browse mods…: Smoke Game' }).click()
+    const modBrowser = page.getByRole('dialog', { name: 'Thunderstore mods for Smoke Game' })
+    const oldPackage = modBrowser.getByRole('button', { name: 'Install: Old result' })
+    await oldPackage.waitFor()
+    assert.ok(await modBrowser.getByRole('button', { name: 'Next page' }).isEnabled())
+    await modBrowser.getByRole('searchbox', { name: 'Search packages' }).fill('new')
+    await oldPackage.waitFor({ state: 'detached' })
+    await modBrowser.getByRole('alert').getByText(/Smoke search temporarily unavailable/).waitFor()
+    assert.equal(await oldPackage.count(), 0)
+    assert.equal(await modBrowser.getByRole('button', { name: 'Next page' }).count(), 0)
+    await modBrowser.getByRole('button', { name: 'Try again' }).click()
+    await modBrowser.getByRole('button', { name: 'Install: New result' }).waitFor()
+    await modBrowser.getByRole('button', { name: 'Close', exact: true }).click()
+  } finally {
+    await app.evaluate(({ BrowserWindow }, names) => {
+      const { ipc } = BrowserWindow.getAllWindows()[0].webContents
+      for (const name of names) ipc.removeHandler(name)
+    }, testChannels)
+  }
+  await nav('All games')
+  await openCover(page.locator('.cover-button', { hasText: 'Beta' }))
+
   // A development copy, and one with its data elsewhere, must leave the desktop alone.
   await page.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Create desktop shortcut' }).click()
   await page.getByRole('alert').getByText(/can't make shortcuts/).waitFor()
   await page.getByRole('alert').getByRole('button', { name: 'Dismiss' }).click()
+
+  // The same game coming back is a different session; a confirmation for the one that closed is gone.
+  const stoppedState = await state()
+  const betaId = stoppedState.games.find((game) => game.title === 'Beta').id
+  const sendState = (snapshot) => app.evaluate(({ BrowserWindow }, next) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('state', next)
+  }, snapshot)
+  const pretendOpen = (opened) => sendState({
+    ...stoppedState, running: { ...stoppedState.running, [betaId]: 'running' },
+    opened: { ...stoppedState.opened, [betaId]: opened }
+  })
+  const firstStart = Date.now()
+  await pretendOpen(firstStart)
+  await page.locator('main').getByRole('button', { name: 'Stop', exact: true }).click()
+  const stopBeta = page.getByRole('dialog', { name: 'Stop Beta?' })
+  await stopBeta.waitFor()
+  await sendState(stoppedState)
+  await stopBeta.waitFor({ state: 'detached' })
+  await pretendOpen(firstStart + 1000)
+  await page.locator('main').getByRole('button', { name: 'Stop', exact: true }).waitFor()
+  assert.equal(await stopBeta.count(), 0)
+  await sendState(stoppedState)
 
   // Stopping a game that won't close when asked: Obsidian offers to end it. The game is a copy of ping.
   await page.evaluate(async () => {
@@ -979,14 +1060,23 @@ try {
   await page.getByRole('button', { name: 'Leave full screen' }).waitFor()
   await page.evaluate(() => {
     globalThis.pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
-    navigator.getGamepads = () => [globalThis.pad]
+    globalThis.padPolls = 0
+    navigator.getGamepads = () => {
+      globalThis.padPolls++
+      return [globalThis.pad]
+    }
     window.dispatchEvent(new Event('gamepadconnected'))
   })
   const padPress = async (button) => {
-    await page.evaluate((b) => { globalThis.pad.buttons[b].pressed = true }, button)
-    await page.waitForTimeout(80)
-    await page.evaluate((b) => { globalThis.pad.buttons[b].pressed = false }, button)
-    await page.waitForTimeout(80)
+    // See the neutral state before pressing, especially when focus has just returned from a game.
+    // A fixed delay can be shorter than one of the Windows runner's frames.
+    for (const pressed of [false, true, false]) {
+      const before = await page.evaluate(([b, down]) => {
+        globalThis.pad.buttons[b].pressed = down
+        return globalThis.padPolls
+      }, [button, pressed])
+      await page.waitForFunction((n) => globalThis.padPolls >= n + 2, before, { timeout: 5000 })
+    }
   }
   await smokeCover.focus()
   const favorite = (await smokeGame()).favorite

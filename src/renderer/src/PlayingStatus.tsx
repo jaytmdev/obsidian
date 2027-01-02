@@ -38,7 +38,7 @@ const ON_BANNER: ReadingId[] = ['fps', 'gpu', 'cpu', 'ram']
 const ON_PAGE: ReadingId[] = ['fps', 'low', 'frame', 'gpu', 'vram', 'temperature', 'cpu', 'gameCpu', 'ram']
 
 export function PlayingStatus({ game, state, variant, stopInHero, onOpen, children }: Props): ReactNode {
-  const stopper = useStopGame(state.running)
+  const stopper = useStopGame(state)
   const running = state.running[game.id] === 'running'
   const since = state.opened?.[game.id]
   const measured = variant !== 'sidebar' && running && state.settings.liveReadings !== false && openGames(state)[0]?.id === game.id

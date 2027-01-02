@@ -61,12 +61,28 @@ interface Props {
   onClose: () => void
 }
 
+interface SearchRequest {
+  query: string
+  page: number
+  round: number
+  refresh: boolean
+  sort: ModSort
+  category: string
+}
+
+type SearchReply = { asked: SearchRequest } & ({ result: ModPage } | { error: string })
+
 /** Lets the user look through what a site has for a game, and install something with what it needs. */
 export function BrowseMods({ site, locked, onInstalled, onClose }: Props): ReactNode {
   const [query, setQuery] = useState('')
-  const [asked, setAsked] = useState({ query: '', page: 0, round: 0, refresh: false, sort: 'downloads' as ModSort, category: '' })
-  const [result, setResult] = useState<ModPage | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [asked, setAsked] = useState<SearchRequest>({ query: '', page: 0, round: 0, refresh: false, sort: 'downloads', category: '' })
+  const [reply, setReply] = useState<SearchReply | null>(null)
+  const [categories, setCategories] = useState<string[]>([])
+  // The previous page is not an answer to the filters on screen, even during the typing delay.
+  const shown = reply?.asked === asked && query === asked.query ? reply : null
+  const result = shown && 'result' in shown ? shown.result : null
+  const searchError = shown && 'error' in shown ? shown.error : null
+  const loading = !shown
   const [busy, setBusy] = useState(false)
   // Errors are shown here because a message on the page would be behind this dialog.
   const [error, setError] = useState('')
@@ -79,18 +95,20 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
   }, [query, asked.query])
   useEffect(() => {
     let current = true
-    setLoading(true)
     site.search(asked).then(
       (page) => {
         if (!current) return
-        setResult(page)
-        setError('')
-        setLoading(false)
+        setCategories(page.categories ?? [])
+        // A refresh can leave us past the last page when results have been removed.
+        const last = Math.max(0, Math.ceil(page.total / MOD_PAGE) - 1)
+        if (asked.page > last) {
+          setAsked((a) => a === asked ? { ...a, page: last, refresh: false } : a)
+          return
+        }
+        setReply({ asked, result: page })
       },
       (err) => {
-        if (!current) return
-        setError(errorText(err))
-        setLoading(false)
+        if (current) setReply({ asked, error: errorText(err) })
       }
     )
     return () => { current = false }
@@ -123,14 +141,14 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
       <h2>{site.title}</h2>
       <div className="row wrap">
         <input
-          type="search" className="grow" autoFocus maxLength={200} spellCheck={false} value={query}
+          type="search" className="grow" autoFocus maxLength={200} spellCheck={false} value={query} disabled={busy}
           aria-label={t('mods.browse.search')} placeholder={t('mods.browse.searchHint')}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {!!result?.categories?.length && (
+        {!!categories.length && (
           <select aria-label={t('mods.browse.category')} value={asked.category} disabled={busy} onChange={(e) => setAsked((a) => ({ ...a, category: e.target.value, page: 0, refresh: false }))}>
             <option value="">{t('mods.browse.allCategories')}</option>
-            {result.categories.map((c) => <option key={c}>{c}</option>)}
+            {categories.map((c) => <option key={c}>{c}</option>)}
           </select>
         )}
         <select aria-label={t('library.sortBy')} value={asked.sort} disabled={busy} onChange={(e) => setAsked((a) => ({ ...a, sort: e.target.value as ModSort, page: 0, refresh: false }))}>
@@ -146,8 +164,14 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
           ].filter(Boolean).join(' · ')}
       </p>
       {error && <p className="notice" role="alert">{error}</p>}
+      {searchError !== null && (
+        <div className="row wrap">
+          <p className="notice" role="alert">{searchError}</p>
+          <button className="btn small" disabled={busy} onClick={() => again(asked.refresh)}>{t('common.tryAgain')}</button>
+        </div>
+      )}
       {result && result.packages.length > 0 && (
-        <ul className="packages" data-old={loading || undefined}>
+        <ul className="packages">
           {result.packages.map((found) => (
             <PackageRow key={found.id} found={found} disabled={busy || locked} onInstall={() => void choose(found)} />
           ))}
@@ -155,7 +179,7 @@ export function BrowseMods({ site, locked, onInstalled, onClose }: Props): React
       )}
       {!result && loading && <Waiting className="packages" count={8} />}
       {result && !loading && !result.total && <p className="hint">{t('mods.browse.none')}</p>}
-      {result && (
+      {result && !busy && (
         <Pager start={asked.page * MOD_PAGE} size={MOD_PAGE} count={result.total}
           jump={(start) => setAsked((a) => ({ ...a, page: Math.floor(start / MOD_PAGE), refresh: false }))} />
       )}

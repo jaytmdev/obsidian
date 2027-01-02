@@ -57,7 +57,7 @@ export function LibraryPage({
   onSurprise, onSaveShelf
 }: Props): ReactNode {
   const attempt = useAttempt()
-  const stopper = useStopGame(state.running)
+  const stopper = useStopGame(state)
   const search = useRef<HTMLInputElement>(null)
   const set = (patch: Partial<Filter>): void => setFilter((f) => ({ ...f, ...patch }))
   const clear = (): void => {

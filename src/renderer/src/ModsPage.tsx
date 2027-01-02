@@ -34,18 +34,33 @@ export function ChooseGame({ file, games, onChosen, onClose }: {
   // Shown here because a message on the page would be behind this dialog.
   const [error, setError] = useState('')
   const shown = gamesForFile(games, query)
+  const pending = useRef<symbol | null>(null)
+  useEffect(() => () => { pending.current = null }, [])
+  const close = (): void => {
+    pending.current = null
+    onClose()
+  }
   const choose = async (game: Game): Promise<void> => {
+    if (pending.current) return
+    const request = Symbol()
+    pending.current = request
     setBusy(true)
     setError('')
     try {
-      onChosen(game, await window.obsidian.previewMod(game.id, file))
+      const preview = await window.obsidian.previewMod(game.id, file)
+      // Closing this chooser does not stop the archive read, but it must stop the next dialog.
+      if (pending.current === request) onChosen(game, preview)
     } catch (err) {
-      setError(errorText(err))
-      setBusy(false)
+      if (pending.current === request) setError(errorText(err))
+    } finally {
+      if (pending.current === request) {
+        pending.current = null
+        setBusy(false)
+      }
     }
   }
   return (
-    <Dialog title={t('modHub.whichGame')} onClose={onClose}>
+    <Dialog title={t('modHub.whichGame')} onClose={close}>
       <h2>{t('modHub.whichGame')}</h2>
       <p className="hint save-path">{file.split(/[\\/]/).at(-1)}</p>
       <input
@@ -64,7 +79,7 @@ export function ChooseGame({ file, games, onChosen, onClose }: {
         )
         : <p className="hint" role="status">{t('library.noMatches')}</p>}
       {error && <p className="notice" role="alert">{error}</p>}
-      <div className="row end"><button className="btn" onClick={onClose}>{t('common.cancel')}</button></div>
+      <div className="row end"><button className="btn" onClick={close}>{t('common.cancel')}</button></div>
     </Dialog>
   )
 }
@@ -343,7 +358,7 @@ export function ModsPage({ state, tasks, returnTo, onOpen }: Props): ReactNode {
       )}
       {file && (
         <ChooseGame
-          file={file} games={state.games} onClose={() => setFile(null)}
+          key={file} file={file} games={state.games} onClose={() => setFile(null)}
           onChosen={(game, preview) => {
             setFile(null)
             setAdding({ game, preview })

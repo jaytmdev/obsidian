@@ -146,6 +146,10 @@ export function deriveTheme(colours: CustomColours): CustomTheme {
   const text = ink(colours.text, tinted)
   const soft = ink(mix(text, bg, 0.28), tinted)
   const bad = ink(light ? '#a92a17' : '#ff8f7d', tinted)
+  // Status pills use the well on top of a card; contrast needs to hold over that tint too.
+  const card = mix(raised, accent, 0.09)
+  const goodGrounds = [...tinted, card, mix(card, side, 0.78)].filter((ground) => readable(end, [ground]))
+  const good = ink(light ? '#0b6b4d' : '#5fe0b4', goodGrounds)
   const onAccent = [light ? WHITE : '#10121a', light ? '#10121a' : WHITE, BLACK].find((c) => readable(c, [accent])) ?? WHITE
 
   let cut: number = light ? ICON_CUT.light : ICON_CUT.dark
@@ -155,10 +159,10 @@ export function deriveTheme(colours: CustomColours): CustomTheme {
   return {
     tokens: {
       '--bg': bg, '--side': side, '--raised': raised, '--line': mix(raised, text, 0.18), '--text': text, '--soft': soft,
-      '--accent': accent, '--on-accent': onAccent, '--bad': bad, '--icon-cut': `${cut}%`
+      '--accent': accent, '--on-accent': onAccent, '--bad': bad, '--icon-cut': `${cut}%`, '--good': good
     },
     light,
-    glow: [text, soft, bad].every((c) => readable(c, [washed, glowing])) && readable(accent, [washed]),
+    glow: [text, soft, bad, good].every((c) => readable(c, [washed, glowing])) && readable(accent, [washed]),
     changed: COLOUR_KEYS.filter((key) => shown[key] !== colours[key].toLowerCase())
   }
 }
