@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.11
+
 - Mod browsing only shows packages for the current search and offers a retry if it fails.
 - Closing the mod file chooser cancels the pending preview, so an installer no longer opens after Cancel.
 - Stop confirmations close when a game exits and do not return when the game is opened again.
