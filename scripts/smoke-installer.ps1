@@ -76,6 +76,8 @@ function Installed-Processes {
 function Read-OptionalRegistryValue([string] $Path, [string] $Name) {
     if (-not (Test-Path -LiteralPath $Path -ErrorAction Stop)) { return $null }
     $properties = Get-ItemProperty -LiteralPath $Path -ErrorAction Stop
+    # RegistryProvider emits no object for a present key with zero values.
+    if ($null -eq $properties) { return $null }
     $entry = $properties.PSObject.Properties[$Name]
     if ($null -eq $entry) { return $null }
     return $entry.Value
@@ -199,8 +201,11 @@ try {
     if (Test-Path -LiteralPath $uninstaller) {
         try { Remove-Installed } catch { Write-Warning "Cleanup failed: $_" }
     }
-    Remove-ItemProperty -LiteralPath $runKey -Name $appId -ErrorAction SilentlyContinue
-    Remove-ItemProperty -LiteralPath $approvalKey -Name $appId -ErrorAction SilentlyContinue
+    foreach ($keyPath in @($runKey, $approvalKey)) {
+        if ($null -ne (Get-StartupEntry $keyPath)) {
+            Remove-ItemProperty -LiteralPath $keyPath -Name $appId -ErrorAction Stop
+        }
+    }
     if (Test-Path -LiteralPath $appData) { Remove-Item -LiteralPath $appData -Recurse -Force }
     if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }
 }
