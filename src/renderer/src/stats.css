@@ -31,3 +31,26 @@
 /* A game by its cover and its name. */
 .named { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .named .thumb { padding: 0; }
+
+/* Statistics has its own grid so the chart and ranking reflow with the page, not the screen. */
+.stats-activity { container-type: inline-size; }
+.stats-activity > .segmented { justify-self: start; }
+.stats-activity-layout { width: 100%; display: grid; gap: 20px; align-items: start; }
+.stats-activity-chart, .stats-leaders { min-width: 0; display: grid; gap: 12px; }
+.stats-leaders { padding: 14px; border: 1px solid var(--hair); border-radius: var(--r-m); background: var(--well); }
+.stats-leaders h3 { margin: 0; }
+.stats-activity-chart > .hint, .stats-leaders > .hint { margin: 0; }
+.stats-activity-chart .facts > div { min-width: 0; }
+.stats-activity-chart .facts dt { overflow-wrap: anywhere; }
+@container (min-width: 760px) {
+  .stats-activity-layout { grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); }
+}
+.stats-filters { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.stats-filters input[type='search'] { flex: 1 1 200px; min-width: 0; }
+.stats-part .stats-filters select { width: auto; max-width: 100%; }
+.session-table { table-layout: fixed; }
+.session-table th, .session-table td { overflow-wrap: anywhere; }
+.session-table th:first-child { width: 46%; }
+.session-table th:last-child { width: 22%; }
+.session-table .link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.session-store { display: block; color: var(--soft); }

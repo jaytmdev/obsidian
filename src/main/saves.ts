@@ -1,7 +1,7 @@
 /** Backs up and restores save files for games without cloud saves. Never follows links out of a save folder. */
 import { createHash, randomBytes } from 'node:crypto'
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { copyFile, lstat, mkdir, readdir, realpath, rename, rm, stat, utimes } from 'node:fs/promises'
+import { constants, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import type { SaveBackup } from '../shared/types'
@@ -16,6 +16,16 @@ const MOST_BYTES = 5 * 1024 ** 3
 
 const VERSION = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(-before-restore)?$/
 const UNFINISHED = '.saving-'
+const LAST_STAMP = Date.parse('9999-12-31T23:59:59.999Z')
+
+/** Reject impossible dates too: Date.parse alone silently normalizes e.g. February 31. */
+function versionTime(id: string): number {
+  if (!VERSION.test(id)) return NaN
+  const iso = id.replace(VERSION, '$1T$2:$3:$4.$5Z')
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : NaN
+}
+
 
 /** An error whose text is already fit to show. */
 class Explained extends Error {}
@@ -123,8 +133,9 @@ function titleVariations(title: string): string[] {
 async function foldersIn(parent: string, names?: string[]): Promise<string[]> {
   const entries = await readdir(parent).catch(() => [])
   const paths = entries.filter((e) => !names || names.includes(e.toLowerCase())).map((e) => join(parent, e))
-  const found = await Promise.all(paths.map(isFolder))
-  return paths.filter((_, i) => found[i])
+  const found = new Set<string>()
+  await bounded(paths, 8, async path => { if (await isFolder(path)) found.add(path) })
+  return paths.filter(path => found.has(path))
 }
 
 /** The first folder named like the game that `usable` accepts. It is a guess, so the user has to agree to it. */
@@ -153,35 +164,53 @@ export async function detectSavePath(
 
 interface Tree {
   folders: string[]
-  files: Map<string, { size: number; date: number }>
+  files: Map<string, { size: number; date: number; change: number; ino: number; dev: number }>
   /** Links and junctions. They are only counted, never opened. */
   links: number
   bytes: number
   tooBig: boolean
 }
 
+/** Drive-friendly work queue. If one job fails, drain every in-flight job before cleaning up staging. */
+async function bounded<T>(items: T[], width: number, act: (item: T) => Promise<void>): Promise<void> {
+  let next = 0, failed = false, error: unknown
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => {
+    while (!failed && next < items.length) {
+      const item = items[next++]!
+      try { await act(item) } catch (err) { failed = true; error = err }
+    }
+  }))
+  if (failed) throw error
+}
+
+async function plainFolder(path: string): Promise<void> {
+  const info = await lstat(path)
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Explained(`Cannot safely read ${path}: it isn't a regular folder.`)
+}
+
 async function readTree(root: string, limited = false): Promise<Tree> {
+  await plainFolder(root)
+  const base = await realpath(root)
   const tree: Tree = { folders: [], files: new Map(), links: 0, bytes: 0, tooBig: false }
   const waiting = ['']
   while (waiting.length && !tree.tooBig) {
     const at = waiting.pop()!
-    for (const name of await readdir(join(root, at))) {
+    const dir = join(base, at)
+    if (at && relative(dir, await realpath(dir)) !== '') throw new Explained('A save folder changed while it was being read. Try again.')
+    const names = await readdir(dir)
+    await bounded(names, 8, async name => {
+      if (tree.tooBig) return
       const path = join(at, name)
-      // Not from readdir's own answer, which takes files that OneDrive looks after for links.
-      const info = await lstat(join(root, path))
+      // lstat, rather than Dirent, distinguishes real links from OneDrive-managed files.
+      const info = await lstat(join(base, path))
       if (info.isSymbolicLink()) tree.links++
-      else if (info.isDirectory()) {
-        tree.folders.push(path)
-        waiting.push(path)
-      } else if (info.isFile()) {
-        tree.files.set(path, { size: info.size, date: info.mtimeMs })
+      else if (info.isDirectory()) { tree.folders.push(path); waiting.push(path) }
+      else if (info.isFile()) {
+        tree.files.set(path, { size: info.size, date: info.mtimeMs, change: info.ctimeMs, ino: info.ino, dev: info.dev })
         tree.bytes += info.size
-        if (limited && (tree.files.size > MOST_FILES || tree.bytes > MOST_BYTES)) {
-          tree.tooBig = true
-          break
-        }
-      }
-    }
+        if (limited && (tree.files.size > MOST_FILES || tree.bytes > MOST_BYTES)) tree.tooBig = true
+      } else tree.links++ // A device, pipe or other non-file cannot be backed up safely.
+    })
   }
   return tree
 }
@@ -191,21 +220,125 @@ export async function measureFolder(path: string): Promise<{ files: number; byte
   return { files: files.size, bytes, tooBig }
 }
 
-const sameFiles = (a: Tree, b: Tree): boolean =>
-  a.files.size === b.files.size &&
+const sameFolders = (a: Tree, b: Tree): boolean => {
+  if (a.folders.length !== b.folders.length) return false
+  const seen = new Set(b.folders)
+  return a.folders.every(path => seen.has(path))
+}
+
+const sameFiles = (a: Tree, b: Tree, strict = false): boolean =>
+  a.links === b.links && a.files.size === b.files.size && sameFolders(a, b) &&
   [...a.files].every(([path, one]) => {
     const other = b.files.get(path)
-    return !!other && other.size === one.size && Math.abs(other.date - one.date) <= SAME_DATE_MS
+    return !!other && other.size === one.size && (strict
+      ? other.date === one.date && other.change === one.change && other.ino === one.ino && other.dev === one.dev
+      : Math.abs(other.date - one.date) <= SAME_DATE_MS)
   })
 
-async function copyTree(from: string, tree: Tree, to: string): Promise<void> {
+const changed = (): Explained => new Explained('The save files changed while Obsidian was working. Close the game or sync program and try again.')
+async function stillSame(root: string, baseline: Tree): Promise<void> {
+  if (!sameFiles(baseline, await readTree(root), true)) throw changed()
+}
+
+/** A deterministic whole-tree checksum including empty directories, file names, sizes and bytes.
+ * No paths read from a manifest are ever used on the filesystem. Memory is bounded per file.
+ */
+async function fingerprint(root: string, tree: Tree): Promise<string> {
+  await plainFolder(root)
+  const base = await realpath(root)
+  const files = [...tree.files.keys()].sort()
+  const hashes = new Map<string, string>()
+  await bounded(files, 4, async rel => {
+    const path = join(base, rel)
+    if (relative(path, await realpath(path)) !== '') throw changed()
+    const file = await open(path, 'r')
+    try {
+      const expected = tree.files.get(rel)!
+      const matches = async (): Promise<boolean> => {
+        const f = await file.stat()
+        return f.isFile() && f.ino === expected.ino && f.dev === expected.dev && f.size === expected.size &&
+          f.ctimeMs === expected.change && f.mtimeMs === expected.date
+      }
+      if (!(await matches())) throw changed()
+      const h = createHash('sha256')
+      const buf = Buffer.allocUnsafe(Math.min(Math.max(expected.size, 1), 64 * 1024))
+      let offset = 0
+      while (offset < expected.size) {
+        const { bytesRead } = await file.read(buf, 0, Math.min(buf.length, expected.size - offset), offset)
+        if (!bytesRead) throw changed()
+        h.update(buf.subarray(0, bytesRead))
+        offset += bytesRead
+      }
+      if (!(await matches())) throw changed()
+      hashes.set(rel, h.digest('hex'))
+    } finally { await file.close() }
+  })
+  const portable = (name: string): string => name.split(sep).join('/')
+  // Sort the portable names, so the same folder on another OS has the same signature.
+  const rows = [
+    ...tree.folders.map(path => JSON.stringify(['d', portable(path)])),
+    ...files.map(path => JSON.stringify(['f', portable(path), tree.files.get(path)!.size, hashes.get(path)!]))
+  ].sort()
+  const result = createHash('sha256')
+  for (const row of rows) result.update(row).update('\n')
+  return result.digest('hex')
+}
+
+interface Summary { format: 2; files: number; bytes: number; digest: string }
+const invalidCopy = (): Explained => new Explained('This save backup is incomplete or damaged. Choose a different version. Your current saves were not replaced.')
+const sidecar = (folder: string, id: string): string => join(folder, `.${id}.manifest.json`)
+async function summaryOf(folder: string, id: string): Promise<Summary | null> {
+  const path = sidecar(folder, id)
+  const meta = await lstat(path).catch((err: unknown) => {
+    if (codeOf(err) === 'ENOENT') return null // Pre-checksum version, or a manually removed sidecar.
+    throw err
+  })
+  if (!meta) return null
+  if (!meta.isFile() || meta.isSymbolicLink() || meta.size > 1024 || meta.size === 0) throw invalidCopy()
+  const f = await open(path, 'r')
   try {
-    await mkdir(to, { recursive: true })
-    for (const folder of tree.folders) await mkdir(join(to, folder), { recursive: true })
-    for (const [path, { date }] of tree.files) {
-      await copyFile(join(from, path), join(to, path))
-      await utimes(join(to, path), date / 1000, date / 1000)
+    const stat = await f.stat()
+    if (!stat.isFile() || stat.ino !== meta.ino || stat.dev !== meta.dev || stat.size !== meta.size) throw invalidCopy()
+    const buf = Buffer.alloc(meta.size)
+    for (let offset = 0; offset < buf.length;) {
+      const read = await f.read(buf, offset, buf.length - offset, offset)
+      if (!read.bytesRead) throw invalidCopy()
+      offset += read.bytesRead
     }
+    let m: Summary & { version: string }
+    try { m = JSON.parse(buf.toString('utf8')) } catch { throw invalidCopy() }
+    if (!m || m.version !== id || m.format !== 2 || !Number.isSafeInteger(m.files) || m.files < 1 || !Number.isSafeInteger(m.bytes) || m.bytes < 0 ||
+      typeof m.digest !== 'string' || !/^[a-f0-9]{64}$/.test(m.digest)) throw invalidCopy()
+    return m
+  } finally { await f.close() }
+}
+
+async function copyTree(from: string, tree: Tree, to: string): Promise<Summary> {
+  if (tree.links) throw new Explained(`${from} has links to other folders or unsupported entries. Choose a save folder that contains regular files only.`)
+  try {
+    const base = await realpath(from)
+    await plainFolder(to) // The caller exclusively reserved this new staging directory.
+    const target = await realpath(to)
+    await bounded(tree.folders, 4, async folder => { await mkdir(join(to, folder), { recursive: true }) })
+    await bounded([...tree.files], 4, async ([path, { date }]) => {
+      const source = join(base, path)
+      if (relative(source, await realpath(source)) !== '') throw changed()
+      const destination = join(target, path)
+      if (relative(dirname(destination), await realpath(dirname(destination))) !== '') throw changed()
+      await copyFile(source, destination, constants.COPYFILE_EXCL)
+      if (relative(destination, await realpath(destination)) !== '') throw changed()
+      await utimes(destination, date / 1000, date / 1000)
+    })
+    const staged = await readTree(to)
+    // Clock resolution differs between disks. Verify content and names, not destination timestamps.
+    if (staged.links || staged.files.size !== tree.files.size || staged.bytes !== tree.bytes || !sameFolders(tree, staged)) {
+      await stillSame(base, tree) // Identify a changing source separately from a failed copy.
+      throw invalidCopy()
+    }
+    const digest = await fingerprint(to, staged)
+    if (digest !== await fingerprint(base, tree)) throw changed()
+    await stillSame(base, tree) // Also catches a new/deleted file or late edit after its copy finished.
+    return { format: 2, files: staged.files.size, bytes: staged.bytes, digest }
   } catch (err) {
     if (codeOf(err) === 'ENOSPC') {
       throw new Explained(`There isn't enough free space on ${parse(to).root}. Free some up and try again.`)
@@ -258,11 +391,22 @@ const isBeforeRestore = (version: string): boolean => version.endsWith('-before-
 
 /** Names of the versions there are, newest first. */
 async function versions(folder: string): Promise<string[]> {
-  const names = await readdir(folder).catch((err: unknown) => {
+  try {
+    await plainFolder(folder)
+    const versions: string[] = []
+    await bounded((await readdir(folder)).filter(name => Number.isFinite(versionTime(name))), 8, async name => {
+      // Use lstat (including for cloud-managed directories) rather than following a version link.
+      const info = await lstat(join(folder, name)).catch((err: unknown) => {
+        if (codeOf(err) === 'ENOENT') return null
+        throw err
+      })
+      if (info?.isDirectory() && !info.isSymbolicLink()) versions.push(name)
+    })
+    return versions.sort().reverse()
+  } catch (err) {
     if (codeOf(err) === 'ENOENT') return []
     throw err
-  })
-  return names.filter((name) => VERSION.test(name)).sort().reverse()
+  }
 }
 
 /** Whether a game has any backup, without looking into it. */
@@ -278,28 +422,51 @@ export async function listSaveBackups(backupDir: string, gameId: string): Promis
   const folder = join(backupDir, backupFolder(gameId))
   const list: SaveBackup[] = []
   for (const id of await versions(folder)) {
-    const tree = await readTree(join(folder, id)).catch(() => null)
-    if (!tree) continue // Deleted or unreadable since.
-    const at = Date.parse(id.replace(VERSION, '$1T$2:$3:$4.$5Z'))
-    list.push({ id, at, files: tree.files.size, bytes: tree.bytes, beforeRestore: isBeforeRestore(id) })
+    let summary: { files: number; bytes: number } | null
+    try {
+      summary = await summaryOf(folder, id)
+      if (!summary) {
+        const tree = await readTree(join(folder, id))
+        summary = { files: tree.files.size, bytes: tree.bytes }
+      }
+    } catch { continue } // Deleted or unreadable since.
+    const at = versionTime(id)
+    list.push({ id, at, files: summary.files, bytes: summary.bytes, beforeRestore: isBeforeRestore(id) })
   }
   return list
 }
 
 /** Copies the saves to a version of their own. */
-async function addVersion(saveFolder: string, tree: Tree, folder: string, ending: '' | '-before-restore'): Promise<string> {
+async function addVersion(saveFolder: string, tree: Tree, folder: string, ending: '' | '-before-restore'): Promise<{ id: string; digest: string }> {
   const temp = join(folder, `${UNFINISHED}${randomBytes(4).toString('hex')}`)
+  const note = `${temp}.json`
+  let publishedNote = ''
+  await mkdir(temp, { mode: 0o700 }) // Reserve it before entering cleanup; never remove a pre-existing path.
   try {
-    await copyTree(saveFolder, tree, temp)
-    const taken = await versions(folder)
+    const summary = await copyTree(saveFolder, tree, temp)
+    const taken = new Set(await readdir(folder))
     let name: string
-    let at = Date.now()
-    do name = new Date(at++).toISOString().replace(/[:.]/g, '-') + ending
-    while (taken.includes(name))
+    // IDs also order the list and its retention policy. A backward clock step must not
+    // make a brand-new version older than an existing ordinary or before-restore copy.
+    const [latest] = await versions(folder)
+    let at = Math.max(Date.now(), latest ? versionTime(latest) + 1 : 0)
+    do {
+      if (!Number.isSafeInteger(at) || at > LAST_STAMP) {
+        throw new Explained('No valid timestamp is available for the next backup. Your existing saves and backups were not changed.')
+      }
+      name = new Date(at++).toISOString().replace(/[:.]/g, '-') + ending
+    } while (taken.has(name) || taken.has(basename(sidecar(folder, name))))
+    // Publish the tiny metadata first; a crash here leaves an invisible orphan, never a partial version.
+    // The raw version directory remains completely compatible with older Obsidian installers.
+    await writeFile(note, JSON.stringify({ ...summary, version: name }), { flag: 'wx', flush: true })
+    await renameWhenFree(note, sidecar(folder, name))
+    publishedNote = sidecar(folder, name)
     await renameWhenFree(temp, join(folder, name))
-    return name
+    return { id: name, digest: summary.digest }
   } catch (err) {
     await tidy(temp)
+    await tidy(note)
+    if (publishedNote) await tidy(publishedNote)
     throw err
   }
 }
@@ -310,7 +477,10 @@ async function pruneVersions(folder: string, made: string): Promise<void> {
   const before = all.filter(isBeforeRestore)
   const ordinary = all.filter((name) => !isBeforeRestore(name))
   for (const name of [...ordinary.slice(KEPT), ...before.slice(KEPT_BEFORE_RESTORE)]) {
-    if (name !== made) await tidy(join(folder, name))
+    if (name !== made) {
+      try { await remove(join(folder, name)); await rm(sidecar(folder, name), { force: true }) }
+      catch (err) { console.error('Could not prune save backup:', err) }
+    }
   }
 }
 
@@ -319,14 +489,34 @@ export async function backupSaves(saveFolder: string, backupDir: string, gameId:
   try {
     if (!(await isFolder(saveFolder))) throw noSaveFolder(saveFolder)
     await needBackupDrive(backupDir)
+    if (await overlaps(saveFolder, backupDir)) throw new Explained('Save folders and backup folders must not overlap. Choose a different backup folder.')
     const tree = await readTree(saveFolder)
+    if (tree.links) throw new Explained(`${saveFolder} has links to other folders or unsupported entries; a complete backup cannot be made. No previous backup was changed.`)
     if (!tree.files.size) return 'empty'
     const folder = join(backupDir, backupFolder(gameId))
     await mkdir(folder, { recursive: true })
-    for (const name of await readdir(folder)) if (name.startsWith(UNFINISHED)) await tidy(join(folder, name))
+    await plainFolder(folder)
+    for (const name of await readdir(folder)) {
+      // A crash can leave the staging tree or its temporary note. Don't touch unrecognised names.
+      if (/^\.saving-[0-9a-f]{8}(?:\.json)?$/.test(name)) await tidy(join(folder, name))
+    }
     const newest = (await versions(folder)).find((name) => !isBeforeRestore(name))
-    if (newest && sameFiles(tree, await readTree(join(folder, newest)))) return 'unchanged'
-    await pruneVersions(folder, await addVersion(saveFolder, tree, folder, ''))
+    if (newest) {
+      const prev = join(folder, newest)
+      const summary = await summaryOf(folder, newest).catch(() => false as const)
+      // A missing or corrupt modern snapshot must never prevent creation of a fresh one.
+      if (summary !== false && (!summary || (summary.files === tree.files.size && summary.bytes === tree.bytes))) {
+        const old = await readTree(prev).catch(() => null)
+        if (old && sameFiles(tree, old)) {
+          const stored = await fingerprint(prev, old).catch(() => null)
+          if (stored && (!summary || summary.digest === stored) && stored === await fingerprint(saveFolder, tree)) {
+            await stillSame(saveFolder, tree)
+            return 'unchanged'
+          }
+        }
+      }
+    }
+    await pruneVersions(folder, (await addVersion(saveFolder, tree, folder, '')).id)
     return 'made'
   } catch (err) {
     throw await explain(err, 'back up', saveFolder, backupDir)
@@ -416,21 +606,38 @@ export async function restoreSaves(saveFolder: string, backupDir: string, gameId
   const swap: Swap = { live: saveFolder, old: `${saveFolder}.obsidian-old-${tag}`, fresh: `${saveFolder}.obsidian-new-${tag}` }
   try {
     await needBackupDrive(backupDir)
+    if (await overlaps(saveFolder, backupDir)) throw new Explained('Save folders and backup folders must not overlap. Choose a different backup folder.')
     if (!(await versions(folder)).includes(version)) throw new Explained('That backup is no longer there. Choose another one.')
     if (!(await isFolder(parse(saveFolder).root))) throw noSaveFolder(saveFolder)
     // After Windows was set up again there is no folder yet, and that is when a backup matters most.
-    const there = await isFolder(saveFolder)
+    const there = await lstat(saveFolder).then(() => true, (err: unknown) => {
+      if (codeOf(err) === 'ENOENT') return false
+      throw err
+    })
+    const source = join(folder, version)
+    const expected = await summaryOf(folder, version).catch(() => { throw invalidCopy() })
+    const snapshot = await readTree(source)
+    if (!snapshot.files.size || snapshot.links || (expected && (expected.files !== snapshot.files.size || expected.bytes !== snapshot.bytes))) throw invalidCopy()
     const live = there ? await readTree(saveFolder) : null
     if (live?.links) {
       throw new Explained(`${saveFolder} has links to other folders in it, which a restore would lose. Nothing was changed. Copy the files back by hand from ${join(folder, version)}.`)
     }
-    const kept = live?.files.size ? await addVersion(saveFolder, live, folder, '-before-restore') : null
+    let kept: Awaited<ReturnType<typeof addVersion>> | null = null
+    await mkdir(dirname(saveFolder), { recursive: true })
+    await mkdir(swap.fresh, { mode: 0o700 })
     try {
-      await mkdir(dirname(saveFolder), { recursive: true })
       writeJournal(dataDir, [...readJournal(dataDir), swap]) // Before the copy, or one cut off would stay beside the saves.
-      await copyTree(join(folder, version), await readTree(join(folder, version)), swap.fresh)
-      if (there) await swapFolders(swap, dataDir)
+      const verified = await copyTree(source, snapshot, swap.fresh)
+      if (expected && verified.digest !== expected.digest) throw invalidCopy()
+      // A damaged candidate must not create or prune even a single version of the user's live saves.
+      if (live?.files.size) kept = await addVersion(saveFolder, live, folder, '-before-restore')
+      if (there && live) await swapFolders(swap, dataDir, live, kept?.digest)
       else {
+        const appeared = await lstat(saveFolder).then(() => true, (err: unknown) => {
+          if (codeOf(err) === 'ENOENT') return false
+          throw err
+        })
+        if (appeared) throw changed()
         await renameWhenFree(swap.fresh, swap.live)
         forgetSwap(dataDir, swap)
       }
@@ -440,16 +647,26 @@ export async function restoreSaves(saveFolder: string, backupDir: string, gameId
       if ((!there || (await isFolder(swap.live))) && !(await isFolder(swap.fresh))) forgetSwap(dataDir, swap)
       throw err
     }
-    if (kept) await pruneVersions(folder, kept)
+    if (kept) await pruneVersions(folder, kept.id)
   } catch (err) {
     throw await explain(err, 'restore', saveFolder, backupDir)
   }
 }
 
-async function swapFolders(swap: Swap, dataDir: string): Promise<void> {
+async function swapFolders(swap: Swap, dataDir: string, baseline: Tree, safetyDigest?: string): Promise<void> {
   const { live, old, fresh } = swap
+  await stillSame(live, baseline)
+  const reserved = await lstat(old).then(() => true, (err: unknown) => {
+    if (codeOf(err) === 'ENOENT') return false
+    throw err
+  })
+  if (reserved) throw changed()
   await renameWhenFree(live, old)
   try {
+    await stillSame(old, baseline) // A sync client could have written between the earlier check and rename.
+    // Coarse filesystem timestamps can hide same-size edits. Only replace the old folder if
+    // its actual bytes still match the pre-restore safety copy we preserved.
+    if (safetyDigest && await fingerprint(old, baseline) !== safetyDigest) throw changed()
     await renameWhenFree(fresh, live)
   } catch (err) {
     await renameWhenFree(old, live).catch((again: unknown) => {

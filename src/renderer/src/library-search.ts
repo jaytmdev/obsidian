@@ -20,7 +20,31 @@ const numbers: Record<string, (g: Game) => number | undefined> = {
     ? new Date(g.releasedAt!).getUTCFullYear() : undefined
 }
 
-function rule(token: string, fold: (s: string) => string): Test | undefined {
+// A positive window spans calendar dates, including today. ">Nd" requires an actual
+// date more than N calendar boundaries ago; unknown dates aren't "a very long time ago".
+const relative = /^(played|added):(>?)([1-9]\d{0,3})d$/
+const tokens = (query: string): string[] => query.match(/(?:[^"\s]|"[^"]*")+/g) ?? []
+
+export function hasRelativeDate(query: string): boolean {
+  return /(?:added|played):/i.test(query) && tokens(query).some(t => relative.test(t.replace(/^-/, '').toLowerCase()))
+}
+
+function rule(token: string, fold: (s: string) => string, now: number): Test | undefined {
+  const date = relative.exec(token)
+  if (date) {
+    const older = date[2] === '>'
+    const cutoff = new Date(now)
+    cutoff.setHours(0, 0, 0, 0)
+    // Change the local calendar date (not multiples of 24h), including across DST.
+    cutoff.setDate(cutoff.getDate() - Number(date[3]) + (older ? 0 : 1))
+    const since = cutoff.getTime()
+    const key = date[1] === 'played' ? 'lastPlayed' : 'firstSeen'
+    return g => {
+      const at = g[key]
+      return at > 0 && at <= now && (older ? at < since : at >= since)
+    }
+  }
+
   const flag = /^is:([a-z]+)$/.exec(token)?.[1]
   if (flag && Object.hasOwn(flags, flag)) return flags[flag]
 
@@ -55,12 +79,12 @@ function rule(token: string, fold: (s: string) => string): Test | undefined {
 }
 
 /** Compile once per search. Unknown fields and ordinary punctuation stay in the title. */
-export function librarySearch(query: string, fold: (s: string) => string, match: (title: string, q: string) => boolean) {
+export function librarySearch(query: string, fold: (s: string) => string, match: (title: string, q: string) => boolean, now = Date.now()) {
   const tests: Test[] = []
   const words: string[] = []
-  for (const token of query.match(/(?:[^"\s]|"[^"]*")+/g) ?? []) {
+  for (const token of tokens(query)) {
     const negative = token.startsWith('-')
-    const test = rule((negative ? token.slice(1) : token).toLowerCase(), fold)
+    const test = rule((negative ? token.slice(1) : token).toLowerCase(), fold, now)
     if (test) tests.push(negative ? g => !test(g) : test)
     else words.push(token)
   }

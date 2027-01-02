@@ -447,8 +447,8 @@ describe('the cache', () => {
     const cache = new AchievementCache(dir)
     for (const id of ids) cache.write(summarise(id, list))
     const files = readdirSync(join(dir, 'achievements'))
-    expect(files).toHaveLength(ids.length)
-    for (const name of files) expect(name).toMatch(/^[\w.-]{1,90}\.json$/)
+    expect(files).toHaveLength(ids.length * 2)
+    for (const name of files) expect(name).toMatch(/^[\w.-]{1,90}\.json(?:\.bak)?$/)
     // Another start of Obsidian reads them from the files.
     const later = new AchievementCache(dir)
     for (const id of ids) expect(await later.read(id)).toEqual({ gameId: id, total: 2, unlocked: 1, achievements: list })
@@ -462,6 +462,18 @@ describe('the cache', () => {
     // Beside it is only its spare copy, and no half-written file.
     expect(readdirSync(join(dir, 'achievements')).map((name) => name.replace(/^.*?\./, '.')).sort()).toEqual(['.json', '.json.bak'])
     expect((await new AchievementCache(dir).read('steam:480'))!.achievements).toEqual([ach('a')])
+  })
+
+  it('keeps both good copies when a replacement is too large to read', async () => {
+    const cache = new AchievementCache(dir)
+    cache.write(summarise('a', list))
+    const file = cache.file('a')
+    const good = readFileSync(file, 'utf8')
+    const tooLarge = Array.from({ length: 4500 }, (_, i) => ach(String(i), { description: 'x'.repeat(2000) }))
+    cache.write(summarise('a', tooLarge))
+    expect(readFileSync(file, 'utf8')).toBe(good)
+    expect(readFileSync(`${file}.bak`, 'utf8')).toBe(good)
+    expect(await new AchievementCache(dir).read('a')).toMatchObject({ total: 2, unlocked: 1 })
   })
 
   it('goes on from memory when the file can not be written', async () => {
@@ -485,6 +497,7 @@ describe('the cache', () => {
       return JSON.stringify(data)
     }
     expect(readEntry(good, 'steam:480')).toEqual(summarise('steam:480', list))
+    rmSync(`${file}.bak`) // With neither readable copy, a store fetch is needed.
     const damaged = [
       '', 'not json', good.slice(0, good.length / 2), '[]', 'null', '{}',
       changed((d) => { d.version = 2 }),
@@ -588,10 +601,11 @@ describe('keeping up with the games', () => {
     expect((await new AchievementCache(dir).all()).map((e) => e.gameId).sort()).toEqual(['x', 'y'])
     writeFileSync(cache.file('x'), '{"vers')
     const again = new AchievementCache(dir)
-    expect(await again.read('x')).toMatchObject({ total: 1, unlocked: 1 })
+    expect(await again.read('x')).toMatchObject({ total: 2, unlocked: 1 })
     again.write(summarise('x', [ach('a', { unlocked: true }), ach('b', { unlocked: true })]))
-    writeFileSync(cache.file('x'), 'damaged again') // The damaged one didn't take the copy's place.
-    expect(await new AchievementCache(dir).read('x')).toMatchObject({ unlocked: 1 })
+    writeFileSync(cache.file('x'), 'damaged again') // The latest committed progress is still in the other copy.
+    expect(await new AchievementCache(dir).read('x')).toMatchObject({ unlocked: 2 })
+    expect((await new AchievementCache(dir).all()).map((e) => e.gameId).sort()).toEqual(['x', 'y'])
   })
 
   it('waits for the first read of a game, and after that shows what it has at once', async () => {

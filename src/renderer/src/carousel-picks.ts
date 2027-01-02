@@ -36,19 +36,38 @@ const ready = (g: Game): boolean => g.installed && !g.setupPending
 
 /** The game everything begins with: the one that is open, or else the one played last. */
 export function firstSlide(games: Game[], running: Facts['running']): Slide | null {
-  const latest = (list: Game[]): Game | undefined => list.reduce<Game | undefined>((best, g) => (!best || g.lastPlayed > best.lastPlayed ? g : best), undefined)
-  const open = latest(games.filter((g) => running[g.id] && !g.hidden))
+  let open: Game | undefined
+  let last: Game | undefined
+  for (const g of games) {
+    if (g.hidden) continue
+    if (running[g.id] && (!open || g.lastPlayed > open.lastPlayed)) open = g
+    if (!g.missing && ready(g) && g.lastPlayed > 0 && (!last || g.lastPlayed > last.lastPlayed)) last = g
+  }
   if (open) return { id: open.id, reason: 'playing' }
-  const last = latest(games.filter((g) => allowed(g) && ready(g) && g.lastPlayed > 0))
   return last ? { id: last.id, reason: 'continue' } : null
+}
+
+/** Scores once per candidate. Only the leading few can be shown; ties keep their library order. */
+function leaders(games: Iterable<Game>, scoreOf: (g: Game) => number | null, count: number): { g: Game; score: number }[] {
+  const best: { g: Game; score: number }[] = []
+  for (const g of games) {
+    const score = scoreOf(g)
+    if (score === null || (best.length === count && score <= best[count - 1]!.score)) continue
+    const i = best.findIndex((entry) => score > entry.score)
+    if (i < 0) best.push({ g, score })
+    else best.splice(i, 0, { g, score })
+    if (best.length > count) best.pop()
+  }
+  return best
 }
 
 /** For each reason whether it holds for a game, and how well: the higher, the better. Null when it doesn't. */
 function judges(games: Game[], { achievements, now }: Facts): Record<Exclude<Reason, 'playing' | 'continue'>, (g: Game) => number | null> {
   const away = (g: Game): number => (now - g.lastPlayed) / DAY
   // On the first day every game is new. Later only those that came after the rest are.
-  const since = Math.min(...games.map((g) => g.firstSeen).filter((at) => at > 0))
-  const most = games.filter((g) => allowed(g) && g.playtimeMin >= 60).sort((a, b) => b.playtimeMin - a.playtimeMin)[TOP - 1]?.playtimeMin ?? 60
+  let since = Infinity
+  for (const g of games) if (g.firstSeen > 0 && g.firstSeen < since) since = g.firstSeen
+  const most = leaders(games, (g) => allowed(g) && g.playtimeMin >= 60 ? g.playtimeMin : null, TOP)[TOP - 1]?.score ?? 60
   return {
     update: (g) => (g.installed && g.updateAvailable ? g.lastPlayed : null),
     back: (g) => (ready(g) && g.playtimeMin >= 300 && g.lastPlayed > 0 && away(g) >= 21 ? g.playtimeMin : null),
@@ -72,7 +91,8 @@ const REASONS = ['back', 'unplayed', 'favorite', 'added', 'almost', 'top', 'upda
  */
 export function pickSlides(games: Game[], facts: Facts, before: Slide[] = []): Slide[] {
   const first = firstSlide(games, facts.running)
-  const byId = new Map(games.filter(allowed).map((g) => [g.id, g]))
+  const byId = new Map<string, Game>()
+  for (const g of games) if (allowed(g)) byId.set(g.id, g)
   const judge = judges(games, facts)
   const slides: Slide[] = first ? [first] : []
   const has = (id: string): boolean => slides.some((s) => s.id === id)
@@ -80,14 +100,17 @@ export function pickSlides(games: Game[], facts: Facts, before: Slide[] = []): S
     const g = byId.get(id)
     if (g && !has(id) && reason !== 'playing' && reason !== 'continue' && judge[reason](g) !== null) slides.push({ id, reason })
   }
+  // There is nothing to fill when the visible slides still qualify.
+  if (slides.length >= MAX_SLIDES) return slides.slice(0, MAX_SLIDES)
   // Another order each day, so that with many games it isn't always the same reasons that find a place.
   const order = [...REASONS].sort((a, b) => chance(`${facts.seed} ${a}`) - chance(`${facts.seed} ${b}`))
   const fill = (fits: (g: Game) => boolean, upTo: number): void => {
+    const candidates = [...byId.values()].filter(fits)
     const pools = order.map((reason) => ({
       reason,
-      list: [...byId.values()].filter((g) => fits(g) && judge[reason](g) !== null)
-        .sort((a, b) => judge[reason](b)! - judge[reason](a)!).slice(0, CHOICE)
-        .sort((a, b) => chance(facts.seed + a.id) - chance(facts.seed + b.id))
+      list: leaders(candidates, judge[reason], CHOICE)
+        .map(({ g }) => ({ g, order: chance(facts.seed + g.id) }))
+        .sort((a, b) => a.order - b.order).map(({ g }) => g)
     }))
     // One for each reason, then one more for each. Those already shown for a reason count.
     for (let round = 1; round <= upTo; round++) {

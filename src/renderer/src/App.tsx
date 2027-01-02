@@ -16,7 +16,7 @@ import { CustomColoursContext } from './CustomTheme'
 import { Detail } from './Detail'
 import { CrashScreen } from './ErrorBoundary'
 import { pressOnCover } from './focused'
-import { setLanguage, t } from './i18n'
+import { formatTag, setLanguage, t } from './i18n'
 import { KeysDialog } from './KeysDialog'
 import { NameShelf } from './LibraryDialogs'
 import { LibraryPage, type Place } from './LibraryPage'
@@ -42,6 +42,7 @@ import { UpdateBanner } from './UpdateBanner'
 import { bannerVersion, restartBlock, versionNews } from './update-notice'
 import { Art, AttemptContext, Confirm, errorText, Notice, NoticeContext, UndoContext, type Attempt, type UndoOffer } from './ui'
 import { useKeptView } from './kept-view'
+import { captureReturnPlace } from './return-to'
 import { copiesOf, knownShelf, NO_FILTERS, pickRandom, seedFilter, sortGames, type Filter } from './view'
 import { Welcome } from './Welcome'
 
@@ -278,10 +279,25 @@ export function App(): ReactNode {
 
   const copies = useMemo(() => copiesOf(state?.games ?? []), [state?.games])
 
+  const locale = formatTag()
+  const recents = useMemo(
+    () => sortGames(state?.games.filter((g) => !g.hidden && g.lastPlayed > 0) ?? [], 'recent').slice(0, RECENTS),
+    [state?.games, locale]
+  )
+
+  const open = openId == null ? undefined : state?.games.find((g) => g.id === openId)
+  const gameOpen = open !== undefined
+  const openGame = useCallback((g: Game): void => {
+    setOverlay(null)
+    openedAt.current = performance.now()
+    if (!gameOpen) returnTo.current = captureReturnPlace(main.current, g.id)
+    setOpenId(g.id)
+    setConsoleView((view) => (view === 'left' ? 'closed' : view)) // Coming back from the game is not coming back from the console.
+  }, [gameOpen])
+
   if (!state) return broken
     ? <CrashScreen error={broken.error} />
     : <div className="launch-screen" role="status" aria-busy="true"><Logo label={t('checkup.name.app')} /></div>
-  const open = state.games.find((g) => g.id === openId)
   const go = (p: Page): void => {
     returnTo.current = null
     setPage(p)
@@ -304,13 +320,6 @@ export function App(): ReactNode {
   const leaveWelcome = (): void => {
     setOverlay(null)
     if (!state.settings.welcomed) void attempt(() => window.obsidian.updateSettings({ welcomed: true }))
-  }
-  const openGame = (g: Game): void => {
-    setOverlay(null)
-    openedAt.current = performance.now()
-    if (!open) returnTo.current = { scrollTop: main.current?.scrollTop ?? 0, gameId: g.id }
-    setOpenId(g.id)
-    setConsoleView((view) => (view === 'left' ? 'closed' : view)) // Coming back from the game is not coming back from the console.
   }
   /** Follows the collection that is showing when it changes its name, or is gone. */
   const followShelf = (from: string, to: string): void => {
@@ -407,7 +416,6 @@ export function App(): ReactNode {
   const tool = (icon: ReactNode, label: string, act: () => void, off = false): ReactNode => (
     <button className="nav" disabled={off} {...(big ? {} : { 'aria-label': label, title: label })} onClick={act}>{icon}{big && <span>{label}</span>}</button>
   )
-  const recents = sortGames(state.games.filter((g) => !g.hidden && g.lastPlayed > 0), 'recent').slice(0, RECENTS)
   const shelf = (id: string, icon: ReactNode, label: string): ReactNode => (
     <button key={id} className="nav" data-shelf={id} aria-current={page === 'library' && filter.shelf === id ? 'page' : undefined} onClick={() => showShelf(id)}>
       {icon}<span>{label}</span>

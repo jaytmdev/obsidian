@@ -8,6 +8,16 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- Library details and settings, play history, managed artwork, achievements and the unfinished download queue now have stronger on-device recovery. A missing or damaged library or history can recover from its last good mirror or one of up to seven dated copies. Recovered queue items stay paused for you to review. Keep an independent copy on another drive for protection against disk loss.
+- The Saves tab now tells you separately when a source or backup folder cannot be checked, and reuses a single backup list for the page and restore dialog. When a configured local save folder is missing but its backups are available, you can restore it.
+- New save backups are verified against the actual file contents, including changes that keep the same size and timestamp. Changes during a backup or a damaged modern restore candidate do not silently replace the current saves. A compact index makes listing new backups cheaper; older snapshot folders still work.
+- The featured-games row has a dedicated strip for navigation and a clearer current position. Change slides with the keyboard or pointer; automatic movement stays off while a game is running or when Windows requests reduced motion. Theme previews now show how each palette looks on actual launcher controls.
+- In Statistics, choose 7, 30 or 90 days or 12 months to see tracked playtime and the games you played most. Compare with an earlier period when enough history exists. Search recent sessions and filter by store and date. Returning from a game puts the focus back on the session you opened.
+- On the Trophies page, narrow the game list by store or sort unfinished games by the fewest achievements remaining.
+- Windows setup and uninstall have refreshed artwork and clearer guidance about your data. Keep personal files, games and save backups outside the launcher installation folder: setup can replace that folder and uninstall removes it. Obsidian's separate user profile is kept.
+- Large libraries do less work while you search, scroll and select games. The library keeps its sort order between searches, the featured row no longer ranks every candidate repeatedly, and looking up a single game no longer rebuilds the whole library.
+- Make a shelf that keeps itself current: use `played:7d` for games played in the last seven calendar days, `added:30d` for recent additions, or `played:>90d` for games you haven't played in more than 90 days. These filters are also in **More filters**; save one as a shelf to come back to it.
+
 ## 1.1.11
 
 - Mod browsing only shows packages for the current search and offers a retry if it fails.

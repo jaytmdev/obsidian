@@ -36,7 +36,7 @@ import { Checkup, drivesNow, isReachable, missingGames, WINDOWS_ADDRESSES } from
 import { askWindows } from './checkup/windows-facts'
 import { Covers, IMAGE_TYPES } from './covers'
 import {
-  applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, playedSeconds, playtimeOf, readWhenFree, SavedFile
+  applyPatch, ART, checkBulk, checkMeta, checkSettings, collectionName, DataStore, LocalCopies, playedSeconds, playtimeOf, readWhenFree, SavedFile
 } from './data'
 import { DiscordPresence, presenceFor } from './discord'
 import { FRAME_TOOL, HelperInstaller } from './helper-install'
@@ -67,7 +67,7 @@ import { SessionTracker } from './sessions'
 import { Shop } from './shop'
 import { createShortcut } from './shortcut'
 import { checkJob, HELPER_DOWNLOADS, HELPER_STORE, Helpers } from './stores/helpers'
-import { queuedBytes, readOptions, TaskQueue } from './tasks'
+import { queuedBytes, readOptions, readSavedJobs, TaskQueue } from './tasks'
 import { HIDDEN_ARG, recentGames, setStartWithWindows, showWindow, startsHidden, TrayControl } from './tray'
 import { canUpdate, Updater } from './updater'
 import { lockOwnSession, refuseCertificates } from './web-session'
@@ -301,14 +301,14 @@ async function start(): Promise<void> {
     }
     return { ...g, cover: url('cover'), hero: url('hero'), logo: url('logo') }
   }
-  const state = (): AppState => ({
+  const state = (games = library.games()): AppState => ({
     update: updater.status,
     helperInstalls,
     helperUpdates,
     systemLanguage: app.getLocale(),
     version: app.getVersion(),
     ...(versionNotes && { versionNotes }),
-    games: library.games().map(withArtUrls),
+    games: games.map(withArtUrls),
     running: sessions.state(),
     played: sessions.played(),
     opened: sessions.opened(),
@@ -325,12 +325,15 @@ async function start(): Promise<void> {
   })
   const jumpList = new JumpList()
   const pushState = (): void => {
-    send('state', state())
+    // A closed window has nothing to send to; an open one shares the same snapshot as the taskbar.
+    const showing = window !== null && !window.isDestroyed()
+    const games = showing || scannedOnce ? library.games() : []
+    if (showing) send('state', state(games))
     showPresence()
-    if (scannedOnce) void jumpList.update(library.games()) // Until then the games of stores are missing.
+    if (scannedOnce) void jumpList.update(games) // Until then the games of stores are missing.
   }
 
-  const known = (id: string): Game | undefined => library.games().find((g) => g.id === id)
+  const known = (id: string): Game | undefined => library.find(id)
   /** The game that was opened last, of those that are open. */
   const latestOpen = (show: (game: Game) => boolean = () => true): { game: Game; since: number } | undefined => {
     let latest: { game: Game; since: number } | undefined
@@ -499,7 +502,9 @@ async function start(): Promise<void> {
   }
 
   const queueFile = join(store.dir, 'queue.json')
-  const savedQueue = new SavedFile(queueFile)
+  const queueProblem = (message: string): void => send('notice', message)
+  const queueCopies = new LocalCopies(queueFile, queueProblem)
+  const savedQueue = new SavedFile(queueFile, queueProblem, queueCopies)
   const sizes = new Map<string, number>()
   const notifying: NotifierOptions = {
     enabled: () => settings.notifications,
@@ -1256,11 +1261,15 @@ async function start(): Promise<void> {
     const path = folder || game.savePath || null
     const detected = path ? null : await findSaveFolder(game)
     const at = path ?? detected
-    const missing = !!at && !(await stat(at).catch(() => null))?.isDirectory()
-    const size = at && !missing
-      ? await measureFolder(at).catch((err: unknown) => console.error('Could not measure a save folder:', err))
-      : undefined
-    return { path, detected, missing, ...(size ?? { bytes: 0, files: 0, tooBig: false }) }
+    // A deleted directory is recoverable from backup. A denied, blocked or unmeasurable
+    // target is not "missing" or an empty verified folder: let the Saves page show the error.
+    const item = at ? await stat(at).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    }) : null
+    if (item && !item.isDirectory()) throw new Error(`The save location is not a folder: ${at}`)
+    const size = at && item ? await measureFolder(at) : { bytes: 0, files: 0, tooBig: false }
+    return { path, detected, missing: !!at && !item, ...size }
   })
 
   registerMods({
@@ -1433,6 +1442,16 @@ async function start(): Promise<void> {
   }
 
   const queueText = await readWhenFree(queueFile)
+  const primaryJobs = readSavedJobs(queueText)
+  const backupJobs = primaryJobs === null ? readSavedJobs(await readWhenFree(`${queueFile}.bak`, 0).catch((err: unknown) => {
+    console.error('The local job queue backup could not be read:', err)
+    return null
+  })) : null
+  if (primaryJobs !== null) queueCopies.record(queueText!)
+  if (queueText !== null && primaryJobs === null) {
+    console.error('The saved job queue could not be read.')
+    renameSync(queueFile, `${queueFile}.damaged-${Date.now()}`)
+  }
   // Its reload, zoom and developer tools aren't for users. Text boxes copy, paste and undo without it.
   if (app.isPackaged) Menu.setApplicationMenu(null)
   if (!hotkey.set(settings.globalShortcut)) keysTaken = settings.globalShortcut
@@ -1492,16 +1511,14 @@ async function start(): Promise<void> {
       } else if (!tray.active && !window?.isVisible()) window?.minimize()
     })
   }
-  if (queueText !== null) {
-    try {
-      tasks.restore(JSON.parse(queueText))
-    } catch (err) {
-      console.error('The saved job queue could not be read:', err)
-      renameSync(queueFile, `${queueFile}.damaged-${Date.now()}`)
-    }
+  if (primaryJobs) tasks.restore(primaryJobs)
+  else if (backupJobs) {
+    tasks.restore(backupJobs, true)
+    if (!tasks.list().length) savedQueue.save('[]')
+    else onceVisible(win, () => send('notice', 'Obsidian recovered its job queue from a local backup. Review it in Downloads; nothing was started.'))
   }
-  // A move that was cut short can leave a huge unfinished copy behind.
-  const moveTargets = tasks.list().flatMap((t) => (t.kind === 'move' && t.target ? [t.target] : []))
+  // A move that was cut short can leave a huge unfinished copy behind. Recovered jobs are only for review.
+  const moveTargets = primaryJobs ? tasks.list().flatMap((t) => (t.kind === 'move' && t.target ? [t.target] : [])) : []
   for (const folder of new Set([settings.installDir, ...moveTargets])) background(clearLeftovers(folder))
   if (store.warning) background(dialog.showMessageBox({ type: 'warning', title: 'Obsidian', message: store.warning }))
   let stopped = false

@@ -4,7 +4,7 @@ import { DEFAULT_VIEW } from '../src/shared/library-view'
 import { SORTS, type Game, type SavedFilter } from '../src/shared/types'
 import { setLanguage } from '../src/renderer/src/i18n'
 import {
-  agoPhrase, checkSpace, copiesOf, filterGames, formatAgo, formatClock, formatPlaytime, formatPlaytimeExact, formatSize, formatSmallSize, genresOf, gridWindow, isFiltered, matches, NO_FILTERS,
+  agoPhrase, checkSpace, copiesOf, filterGames, filterGamesInOrder, formatAgo, formatClock, formatPlaytime, formatPlaytimeExact, formatSize, formatSmallSize, genresOf, gridWindow, isFiltered, matches, NO_FILTERS,
   dayKey, lastDays, lastMonths, minutesPerDay, neverPlayed, playedIn, playtimeByGenre, playtimeByStore, splitByDay, startOf, topGames,
   canQuickLaunch, quickResults, oneOfEach, pickRandom, pruneSelection, seedFilter, selectRange, shopBounds, sortGames, viewToKeep, type Filter
 } from '../src/renderer/src/view'
@@ -444,4 +444,34 @@ it('searches every retained session and excludes hidden games from counts and mi
   expect(filtered.list.map(s => s.start).slice(0, 3)).toEqual([0, 24, 23])
   expect(sessions[0]?.start).toBe(0)
   expect(sessionList(history, games, 'missing', false).list).toEqual([])
+})
+
+it('reuses a library order across changing filters, preserving ties, missing values and shelf rules', () => {
+  const list = [
+    game('Café Racer', { id: 'epic:racer', store: 'epic', collections: ['Racing'], playtimeMin: 12 }),
+    game('Cafe Racer', { id: 'steam:racer', collections: ['Racing'], playtimeMin: 12, favorite: true }),
+    game('Racing 10', { collections: ['Racing'], playtimeMin: 6 }),
+    game('Racing 2', { hidden: true, collections: ['Racing'] }),
+    game('Racing 3', { collections: ['Racing'] })
+  ]
+  const copies = copiesOf(list)
+  for (const sort of SORTS) for (const reversed of [false, true]) {
+    const ordered = sortGames(list, sort, reversed)
+    for (const patch of [
+      {}, { query: 'cafe race' }, { shelf: 'c:Racing', store: 'epic' }, { shelf: 'hidden' },
+      { duplicates: true }, { shelf: 'favorites', query: 'is:installed' }
+    ] satisfies Partial<Filter>[]) {
+      const filter: Filter = { ...all, sort, reversed, ...patch }
+      expect(filterGamesInOrder(ordered, filter, undefined, copies)).toEqual(filterGames(list, filter, undefined, copies))
+    }
+  }
+  let titleReads = 0
+  const large = Array.from({ length: 2_000 }, (_, i) => {
+    const title = `Game ${i}`
+    return Object.defineProperty(game(title), 'title', { get: () => { titleReads++; return title } })
+  })
+  const sorted = sortGames(large, 'title')
+  titleReads = 0
+  expect(filterGamesInOrder(sorted, { ...all, store: 'steam' })).toHaveLength(2_000)
+  expect(titleReads).toBe(0) // Changing a facet does not read titles to sort the library again.
 })

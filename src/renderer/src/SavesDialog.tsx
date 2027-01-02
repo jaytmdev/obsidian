@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Game, SaveBackup } from '../../shared/types'
 import { formatDateTime, t } from './i18n'
 import { Confirm, Dialog, errorText, useNotice } from './ui'
@@ -24,30 +24,27 @@ export function BackupList(props: { backups: SaveBackup[]; chosen: string | null
 }
 
 /** Lets the user pick the backup to go back to. */
-export function SavesDialog(props: { game: Game; locked: boolean; onChanged: () => void; onClose: () => void }): ReactNode {
-  const { game, locked, onChanged, onClose } = props
+export function SavesDialog(props: {
+  game: Game
+  backups: SaveBackup[] | null
+  loadError: string
+  locked: boolean
+  onChanged: () => void
+  onClose: () => void
+}): ReactNode {
+  const { game, backups, loadError, locked, onChanged, onClose } = props
   const notice = useNotice()
-  const [backups, setBackups] = useState<SaveBackup[] | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // Errors are shown here because a message on the page would be behind this dialog.
   const [error, setError] = useState('')
-  const picked = backups?.find((b) => b.id === chosen)
-
-  const load = useCallback(async (): Promise<void> => {
-    try {
-      const list = await window.obsidian.listSaveBackups(game.id)
-      setBackups(list)
-      setChosen((id) => (list.some((b) => b.id === id) ? id : (list[0]?.id ?? null)))
-    } catch (err) {
-      setBackups([])
-      setError(errorText(err))
-    }
-  }, [game.id])
-  useEffect(() => void load(), [load])
+  // The parent already checked the right destination; don't walk its inventory a second time.
+  const picked = backups?.find((b) => b.id === chosen) ?? backups?.[0]
+  useEffect(() => { setAsking(null) }, [backups, locked])
 
   const restore = async (id: string): Promise<void> => {
+    if (busy || locked || !backups?.some((b) => b.id === id)) return
     setBusy(true)
     setError('')
     try {
@@ -58,8 +55,7 @@ export function SavesDialog(props: { game: Game; locked: boolean; onChanged: () 
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
-      onChanged()
-      await load() // It may have failed because the backup is gone.
+      onChanged() // A drive may have disconnected or the selected backup may no longer exist.
     }
   }
 
@@ -67,21 +63,29 @@ export function SavesDialog(props: { game: Game; locked: boolean; onChanged: () 
   return (
     <Dialog title={title} onClose={() => !busy && onClose()}>
       <h2>{title}</h2>
-      {backups?.length === 0 && !error && <p>{t('saves.noBackups')}</p>}
-      {!!backups?.length && <BackupList backups={backups} chosen={chosen} onChoose={setChosen} />}
+      {busy ? (
+        <p role="status">{t('saves.working')}</p>
+      ) : loadError ? (
+        <p className="notice" role="alert">{t('saves.destinationError', { error: loadError })}</p>
+      ) : !backups ? (
+        <p role="status">{t('saves.checking')}</p>
+      ) : backups.length ? (
+        <BackupList backups={backups} chosen={picked?.id ?? null} onChoose={setChosen} />
+      ) : <p>{t('saves.noBackups')}</p>}
       {error && <p className="notice" role="alert">{error}</p>}
       <div className="row end">
+        {!busy && loadError && <button className="btn" onClick={onChanged}>{t('saves.checkAgain')}</button>}
         <button className="btn" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
-        <button className="btn primary" disabled={busy || locked || !picked} onClick={() => setAsking(true)}>{t('saves.restore')}</button>
+        <button className="btn primary" disabled={busy || locked || !picked} onClick={() => picked && setAsking(picked.id)}>{t('saves.restore')}</button>
       </div>
-      {asking && picked && (
+      {!busy && !locked && picked && asking === picked.id && (
         <Confirm
           title={t('saves.confirmTitle')}
           body={t('saves.confirmBody', { title: game.title, when: formatDateTime(picked.at) })}
           action={t('saves.restore')}
           safe
           onConfirm={() => void restore(picked.id)}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsking(null)}
         />
       )}
     </Dialog>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FILTER_TEXT_MAX } from '../../shared/library-view'
-import type { AppState, Game, TrophyOverview } from '../../shared/types'
+import type { AppState, Game, StoreId, TrophyOverview } from '../../shared/types'
 import './hubs.css'
 import { formatDateTime, formatNumber, formatPercent, storeName, t } from './i18n'
 import { Icon } from './Icon'
@@ -22,7 +22,7 @@ const SHOW_TEXTS = {
   all: 'trophies.all', started: 'trophies.inProgress', completed: 'trophies.completed', untouched: 'trophies.untouched'
 } as const satisfies Record<TrophyShow, string>
 const SORT_TEXTS = {
-  closest: 'trophies.closest', recent: 'trophies.sortRecent', unlocked: 'trophies.sortUnlocked', title: 'sort.title'
+  closest: 'trophies.closest', remaining: 'trophies.sortRemaining', recent: 'trophies.sortRecent', unlocked: 'trophies.sortUnlocked', title: 'sort.title'
 } as const satisfies Record<TrophySort, string>
 
 /** One game's share, with its cover. The whole of it opens the game. */
@@ -47,18 +47,21 @@ function GameTrophies({ row, onOpen }: { row: TrophyRow & { game: Game }; onOpen
 export function Trophies({ found, games, onOpen }: { found: TrophyOverview; games: Game[]; onOpen: (g: Game) => void }): ReactNode {
   const [query, setQuery] = useState('')
   const [show, setShow] = useState<TrophyShow>('all')
+  const [store, setStore] = useState<StoreId | ''>('')
   const [sort, setSort] = useState<TrophySort>('recent')
   const [offset, setOffset] = useState(0)
   const library = useMemo(() => new Map(games.map((g) => [g.id, g])), [games])
   const rows = useMemo(() => rowsOf(found.games, library), [found, library])
-  const listed = useMemo(() => rows.filter((r): r is TrophyRow & { game: Game } => !!r.game), [rows])
-  const matching = useMemo(() => findRows(listed, query, show, sort) as (TrophyRow & { game: Game })[], [listed, query, show, sort])
+  const listed = useMemo(() => rows.filter((r): r is TrophyRow & { game: Game } => !!r.game && !r.game.hidden), [rows])
+  const stores = useMemo(() => [...new Set(listed.map((r) => r.game.store))].sort((a, b) => storeName(a).localeCompare(storeName(b))), [listed])
+  const scoped = useMemo(() => store ? listed.filter((r) => r.game.store === store) : listed, [listed, store])
+  const matching = useMemo(() => findRows(scoped, query, show, sort) as (TrophyRow & { game: Game })[], [scoped, query, show, sort])
   if (!rows.length) return <EmptyState icon={<Icon name="trophy" />}>{t('trophies.none')}</EmptyState>
 
   const totals = trophyTotals(rows)
   const near = closest(listed) as (TrophyRow & { game: Game })[]
   const recent = latest(found.recent, library, LATEST)
-  const counts = showCounts(listed)
+  const counts = showCounts(scoped)
   const start = offset < matching.length ? offset : 0
   const tile = (label: string, value: string): ReactNode => <div><dt>{label}</dt><dd>{value}</dd></div>
   return (
@@ -71,7 +74,7 @@ export function Trophies({ found, games, onOpen }: { found: TrophyOverview; game
           {tile(t('trophies.gamesStarted'), formatNumber(totals.started))}
         </dl>
         <progress max={totals.total} value={totals.unlocked} aria-label={t('achievements.title')} />
-        {listed.length < rows.length && <p className="hint">{t('trophies.alsoGone')}</p>}
+        {rows.some((r) => !r.game) && <p className="hint">{t('trophies.alsoGone')}</p>}
       </Panel>
       {recent.length > 0 && (
         <section className="hub-part">
@@ -112,6 +115,12 @@ export function Trophies({ found, games, onOpen }: { found: TrophyOverview; game
             current={show}
             onChoose={(id) => { setShow(id); setOffset(0) }}
           />
+          {(stores.length > 1 || store) && (
+            <select aria-label={t('library.store')} value={store} onChange={(e) => { setStore(e.target.value as StoreId | ''); setOffset(0) }}>
+              <option value="">{t('library.allStores')}</option>
+              {(store && !stores.includes(store) ? [...stores, store] : stores).map((id) => <option key={id} value={id}>{storeName(id)}</option>)}
+            </select>
+          )}
           <select aria-label={t('library.sortBy')} value={sort} onChange={(e) => { setSort(e.target.value as TrophySort); setOffset(0) }}>
             {TROPHY_SORTS.map((id) => <option key={id} value={id}>{t(SORT_TEXTS[id])}</option>)}
           </select>

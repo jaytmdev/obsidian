@@ -272,6 +272,19 @@ describe('the data file', () => {
   const load = async () => (await import('../src/main/data')).DataStore
   const good = { settings: { theme: 'daylight' }, meta: { a: { favorite: true, playtimeMin: 900 } }, manual: [{ id: 'm', title: 'M', exe: 'C:\\m.exe', args: '' }] }
 
+  it('recovers a malformed persisted queue only from a valid local copy, with no automatic restart', async () => {
+    const primary = join(s.dir, 'queue.json')
+    writeFileSync(primary, '[{}]')
+    writeFileSync(`${primary}.bak`, JSON.stringify([{ id: 'recover', gameId: 'a', title: 'A', kind: 'update', status: 'running', cutOff: true }]))
+    await boot()
+    const tasks = await call('getTasks') as (Task & { cutOff?: boolean })[]
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0]).toMatchObject({ id: 'recover', status: 'paused' })
+    expect(tasks[0]?.cutOff).toBeUndefined()
+    expect(JSON.parse(readFileSync(primary, 'utf8'))).toMatchObject([{ id: 'recover', status: 'paused' }])
+    expect(readdirSync(s.dir).some((name) => name.startsWith('queue.json.damaged-'))).toBe(true)
+  })
+
   it('refuses to start over when the file is there but cannot be read', async () => {
     mkdirSync(file()) // Reading a folder fails with something other than "no such file".
     await expect((await load()).open(s.dir, settings, () => {}, 50)).rejects.toThrow(/can't read/)
@@ -1180,6 +1193,18 @@ describe('save backups', () => {
     await expect(call('patchGame', 'a', { savePath: s.home })).rejects.toThrow(/more than one game's saves/)
   })
 
+  it('distinguishes a lost save folder from a file occupying its path', async () => {
+    await boot()
+    await choose(live)
+    expect(await call('saveFolderInfo', 'a', live)).toMatchObject({ path: live, files: 1, missing: false })
+    // All files in this test belong to the mock profile.
+    rmSync(live, { recursive: true })
+    expect(await call('saveFolderInfo', 'a', live)).toMatchObject({ path: live, missing: true })
+    writeFileSync(live, 'not a save folder')
+    await expect(call('saveFolderInfo', 'a', live)).rejects.toThrow(/not a folder/)
+    expect(readFileSync(live, 'utf8')).toBe('not a save folder')
+  })
+
   it('refuses a backup folder inside a save folder, or around one', async () => {
     await ready()
     mkdirSync(join(live, 'in'))
@@ -1470,6 +1495,8 @@ it('imports only programs inside a folder the user picked, and all of them or no
 describe('the data copies', () => {
   const day = 'obsidian-2020-01-01.json'
   beforeEach(() => {
+    // This exercises manual restore from a previous snapshot, not missing-primary startup recovery.
+    writeFileSync(file(), JSON.stringify({ settings: { theme: 'obsidian', welcomed: true } }))
     mkdirSync(join(s.dir, 'backups'))
     writeFileSync(join(s.dir, 'backups', day), JSON.stringify({ settings: { theme: 'frost' }, meta: { a: { title: 'Then' } } }))
   })
@@ -1981,21 +2008,18 @@ describe('a game asked for from outside', () => {
     expect(win.maximized).toBe(true)
   })
 
-  it('is not asked for again by a restart, unless it came while Obsidian was closing', async () => {
+  // Each case has its own app, listeners, data folder and shutdown callbacks. Rebooting the
+  // fake Electron app mid-test would let work from its first lifetime race the second.
+  it.each([
+    { label: 'does not replay the command that started the old instance', incoming: [] as string[], expected: ['--other'] },
+    { label: 'forwards a fresh game request received while the old instance is closing', incoming: ['--play=b'], expected: ['--other', '--play=b'] }
+  ])('$label', async ({ incoming, expected }) => {
     vi.spyOn(process, 'argv', 'get').mockReturnValue(['Obsidian.exe', '--play=a', '--other'])
     await boot()
     quit()
-    again()
+    again(...incoming)
     await until(() => s.quits === 1)
-    expect(s.relaunches).toEqual([{ args: ['--other'] }])
-    s.quits = 0
-    s.relaunches = []
-    s.app.listeners = {}
-    await boot(() => s.scans > 1)
-    quit()
-    again('--play=b')
-    await until(() => s.quits === 1)
-    expect(s.relaunches).toEqual([{ args: ['--other', '--play=b'] }])
+    expect(s.relaunches).toEqual([{ args: expected }])
   })
 })
 

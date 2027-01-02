@@ -1,3 +1,4 @@
+import { useRelativeSearchDay } from './use-relative-search-day'
 import { Check } from 'lucide-react'
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -10,7 +11,7 @@ import { Carousel } from './Carousel'
 import { ContextMenu } from './ContextMenu'
 import { confirmsUninstall, ConfirmUninstall, uninstall } from './Detail'
 import { Icon } from './Icon'
-import { formatNumber, storeName, t, type Key } from './i18n'
+import { formatNumber, formatTag, storeName, t, type Key } from './i18n'
 import { CollectionsDialog, NameShelf, StatusDialog } from './LibraryDialogs'
 import { menuSpot } from './Menu'
 import { SearchTools } from './SearchTools'
@@ -19,12 +20,14 @@ import { SelectBar } from './SelectBar'
 import { useStopGame } from './StopGame'
 import { Art, useAttempt } from './ui'
 import {
-  filterGames, formatAgo, formatPlaytime, formatSize, genresOf, gridWindow, isFiltered, NO_FILTERS, oneOfEach, pruneSelection,
-  selectRange, WINDOW_FROM, type Copies, type Filter, type GridMetrics
+  filterGamesInOrder, formatAgo, formatPlaytime, formatSize, genresOf, gridWindow, isFiltered, NO_FILTERS, oneOfEach, pruneSelection,
+  selectRange, sortGames, WINDOW_FROM, type Copies, type Filter, type GridMetrics
 } from './view'
 
 /** Where the library was when a game was opened from it. */
 export interface Place {
+  /** Which link was used when a hub lists the same game in more than one place. */
+  occurrence?: number
   /** Left out when only the game counts, as after changing how the games are drawn. */
   scrollTop?: number
   gameId: string
@@ -67,16 +70,21 @@ export function LibraryPage({
 
   // Typing stays quick in a large library: the grid may lag a keystroke behind.
   const query = useDeferredValue(filter.query)
-  const smart = state.settings.savedFilters.find((s) => filter.shelf === `s:${s.id}`)
+  const { shelf, sort, reversed, store, installed, genre, status, duplicates } = filter
+  const smart = state.settings.savedFilters.find((s) => shelf === `s:${s.id}`)
+  const shelfDay = useRelativeSearchDay(query, smart?.query)
   const { showOneCopy } = state.settings
+  const locale = formatTag()
+  // The sort belongs to the library, not the filter. Keep it, and only scan the rows for each query.
+  const ordered = useMemo(() => sortGames(state.games, sort, reversed), [state.games, sort, reversed, locale])
   const games = useMemo(() => {
-    const found = filterGames(state.games, { ...filter, query }, smart, copies)
+    const found = filterGamesInOrder(ordered, { shelf, store, installed, genre, status, duplicates, query }, smart, copies)
     return showOneCopy && !query.trim() ? oneOfEach(found, copies) : found // A search still finds every copy.
-  }, [state.games, filter, query, smart, copies, showOneCopy])
+  }, [ordered, shelf, store, installed, genre, status, duplicates, query, smart, copies, showOneCopy, shelfDay])
   const { stores, genres } = useMemo(() => ({
     stores: (Object.keys(STORE_NAMES) as StoreId[]).filter((s) => state.games.some((g) => g.store === s)),
     genres: genresOf(state.games)
-  }), [state.games])
+  }), [state.games, locale])
 
   const filtered = isFiltered(filter)
   const heading =
@@ -104,8 +112,9 @@ export function LibraryPage({
     if (!selection) anchor.current = null
   }, [selection])
   useEffect(() => setSelection((s) => s && pruneSelection(s, shown)), [shown, setSelection])
-  const press = (g: Game, e: MouseEvent): void => {
-    if (!selection && !e.ctrlKey && !e.shiftKey) return onOpen(g)
+  const selecting = selection !== null
+  const press = useCallback((g: Game, e: MouseEvent): void => {
+    if (!selecting && !e.ctrlKey && !e.shiftKey) return onOpen(g)
     const from = anchor.current
     if (e.shiftKey && from) return setSelection((s) => new Set([...(s ?? []), ...selectRange(shown, from, g.id)]))
     anchor.current = g.id
@@ -114,7 +123,8 @@ export function LibraryPage({
       if (!next.delete(g.id)) next.add(g.id)
       return next
     })
-  }
+  }, [selecting, onOpen, shown, setSelection])
+  const showMenu = useCallback<GridProps['onMenu']>((g, spot) => setMenu({ id: g.id, ...spot }), [])
 
   useEffect(() => {
     const select = (e: KeyboardEvent): void => {
@@ -151,7 +161,7 @@ export function LibraryPage({
       returnTo={goTo.current}
       selection={selection}
       onPress={press}
-      onMenu={(g, spot) => setMenu({ id: g.id, ...spot })}
+      onMenu={showMenu}
       onFocus={(id) => { lastFocused.current = id }}
     />
   )
@@ -435,6 +445,7 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
 
   /** It has a button for that on its cover. */
   const { first, end, before, after } = gridWindow(games.length, metrics)
+  const locale = formatTag()
   return (
     <ul
       ref={grid}
@@ -446,30 +457,43 @@ export function Grid({ view, games, state, returnTo: place, selection, onPress, 
       style={{ '--cover': `${state.settings.coverSize}px`, '--before': `${before}px`, '--after': `${after}px` } as CSSProperties}
     >
       {games.slice(first, end).map((g, i) => (
-        <GameTile key={g.id} g={g} position={first + i + 1} games={games} state={state} view={view} selection={selection} onMenu={onMenu} onPress={onPress} />
+        <GameTile
+          key={g.id} g={g} position={first + i + 1} total={games.length} running={!!state.running[g.id]} view={view}
+          picked={selection?.has(g.id)} locale={locale} onMenu={onMenu} onPress={onPress}
+        />
       ))}
     </ul>
   )
 }
 
-/** Scrolling changes the window, but most of its games stay in place. */
-type TileProps = Omit<GridProps, 'onFocus' | 'returnTo'> & { g: Game; position: number }
-const GameTile = memo(function GameTile({ g, position, games, state, view, selection, onPress, onMenu }: TileProps): ReactNode {
+/** Scrolling or selecting one game should not render the other covers again. */
+type TileProps = Pick<GridProps, 'view' | 'onPress' | 'onMenu'> & {
+  g: Game
+  position: number
+  total: number
+  running: boolean
+  /** Undefined until selection mode is on. */
+  picked: boolean | undefined
+  /** Invalidates a memoized tile when its labels or number formats change. */
+  locale: string
+}
+const GameTile = memo(function GameTile({ g, position, total, running, view, picked, onPress, onMenu }: TileProps): ReactNode {
   const attempt = useAttempt()
-  const canPlay = !selection && g.installed && !g.setupPending && !state.running[g.id]
+  const selecting = picked !== undefined
+  const canPlay = !selecting && g.installed && !g.setupPending && !running
   return (
-    <li className={`game ${state.running[g.id] ? 'playing' : canPlay ? 'ready' : ''}`} aria-setsize={games.length} aria-posinset={position} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
+    <li className={`game ${running ? 'playing' : canPlay ? 'ready' : ''}`} aria-setsize={total} aria-posinset={position} onContextMenu={(e) => { e.preventDefault(); onMenu(g, menuSpot(e)) }}>
       <button
         className={`cover-button ${g.installed ? '' : 'away'}`}
         data-game={g.id}
-        aria-label={gameName(g, !!state.running[g.id], view)}
-        aria-pressed={selection ? selection.has(g.id) : undefined}
+        aria-label={gameName(g, running, view)}
+        aria-pressed={picked}
         onClick={(e) => onPress(g, e)}
       >
         <Art className="cover" src={g.cover} title={view === 'list' ? '' : g.title} />
-        {(state.running[g.id] || g.missing || g.updateAvailable) && (
-          <span className={`flag ${g.missing && !state.running[g.id] ? 'gone' : ''}`}>
-            {flagText(g, !!state.running[g.id])}{view !== 'list' && <PlayClock id={g.id} before=" " />}
+        {(running || g.missing || g.updateAvailable) && (
+          <span className={`flag ${g.missing && !running ? 'gone' : ''}`}>
+            {flagText(g, running)}{running && view !== 'list' && <PlayClock id={g.id} before=" " />}
           </span>
         )}
         <span className="cover-title">{g.title}</span>
@@ -482,11 +506,11 @@ const GameTile = memo(function GameTile({ g, position, games, state, view, selec
             <span className="col-rating">{g.rating ? t('rating.stars', { count: g.rating }) : '–'}</span>
           </>
         )}
-        {selection?.has(g.id) && <span className="picked"><Check /></span>}
+        {picked && <span className="picked"><Check /></span>}
       </button>
       {/* Beside the cover, as a button can't hold others. Left out of the Tab order because the menu has both.
           While games are being selected they would be in the way of a click. */}
-      {!selection && (
+      {!selecting && (
         <button
           tabIndex={-1}
           className={`star-btn ${g.favorite ? 'starred' : ''}`}

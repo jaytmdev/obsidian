@@ -4,19 +4,25 @@ import { dirname, join, parse } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** Set to make a rename fail, given the path it goes to. */
-const fake = vi.hoisted(() => ({ failRename: null as ((to: string) => boolean) | null, full: false, onCopy: (): void => {} }))
+const fake = vi.hoisted(() => ({ failRename: null as ((to: string) => boolean) | null, full: false, onCopy: (_from: string, _to: string): void => {}, copies: 0, peak: 0, scans: 0, stats: 0 }))
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>()
   return {
     ...real,
+    readdir: (...args: Parameters<typeof real.readdir>) => { fake.scans++; return real.readdir(...args) },
+    lstat: (...args: Parameters<typeof real.lstat>) => { fake.stats++; return real.lstat(...args) },
     rename: async (from: string, to: string) => {
       if (fake.failRename?.(to)) throw Object.assign(new Error('EIO: broken'), { code: 'EIO' })
       return real.rename(from, to)
     },
-    copyFile: async (from: string, to: string) => {
-      fake.onCopy()
-      if (fake.full) throw Object.assign(new Error('ENOSPC: full'), { code: 'ENOSPC' })
-      return real.copyFile(from, to)
+    copyFile: async (from: string, to: string, mode?: number) => {
+      fake.copies++
+      fake.peak = Math.max(fake.peak, fake.copies)
+      try {
+        fake.onCopy(from, to)
+        if (fake.full) throw Object.assign(new Error('ENOSPC: full'), { code: 'ENOSPC' })
+        await real.copyFile(from, to, mode)
+      } finally { fake.copies-- }
     }
   }
 })
@@ -38,13 +44,13 @@ const put = (path: string, text: string): void => {
 const slot = (text: string): void => put(join(live, 'slot1', 'a.sav'), text)
 const now = (): string => readFileSync(join(live, 'slot1', 'a.sav'), 'utf8')
 const mine = (id = ID): string => join(backups, backupFolder(id))
-const names = (id = ID): string[] => readdirSync(mine(id)).sort()
+const names = (id = ID): string[] => readdirSync(mine(id)).filter(name => !name.endsWith('.manifest.json')).sort()
 const restore = (version: string): Promise<void> => restoreSaves(live, backups, ID, version, data)
 /** A folder with no traces of a restore beside it. */
 const beside = (): string[] => readdirSync(dirname(live)).filter((name) => name.includes('.obsidian-'))
 
 beforeEach(() => {
-  Object.assign(fake, { failRename: null, full: false, onCopy: () => {} })
+  Object.assign(fake, { failRename: null, full: false, onCopy: () => {}, peak: 0, copies: 0, scans: 0, stats: 0 })
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'obsidian-saves-')))
   live = join(root, 'games', 'Spiel für Söhne')
   backups = join(root, 'backups')
@@ -95,6 +101,53 @@ describe('backing up', () => {
     const list = await listSaveBackups(backups, ID)
     expect(list.map((b) => b.bytes)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
     expect(names()).toContain('My own copy')
+    const manifests = readdirSync(mine()).filter(n => n.endsWith('.manifest.json'))
+    expect(manifests.sort()).toEqual(list.map(v => `.${v.id}.manifest.json`).sort())
+  })
+
+  it('keeps the most recently created version first and restorable after the clock steps back', async () => {
+    let clock = Date.parse('2026-10-30T10:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const stamp = new Date('2020-03-02T00:00:00Z')
+    const write = (value: string): void => {
+      slot(value)
+      utimesSync(join(live, 'slot1', 'a.sav'), stamp, stamp)
+    }
+    for (let n = 0; n < 10; n++) {
+      write(String(n))
+      await backupSaves(live, backups, ID)
+      clock += 100
+    }
+    const [previous] = await listSaveBackups(backups, ID)
+    write('p')
+    await restore(previous!.id)
+    const [safety] = await listSaveBackups(backups, ID)
+    expect(safety!.beforeRestore).toBe(true)
+    clock -= 86_400_000
+    write('x')
+    expect(await backupSaves(live, backups, ID)).toBe('made')
+    const list = await listSaveBackups(backups, ID)
+    expect(list.filter(v => !v.beforeRestore)).toHaveLength(10)
+    expect(list[0]!.at).toBeGreaterThan(safety!.at)
+    expect(list[0]!.beforeRestore).toBe(false)
+    expect(readFileSync(join(mine(), list[0]!.id, 'slot1', 'a.sav'), 'utf8')).toBe('x')
+    write('y')
+    await restore(list[0]!.id)
+    expect(now()).toBe('x')
+  })
+
+  it('ignores invalid folder dates and fails safely when no later representable timestamp exists', async () => {
+    const invalid = '9999-02-31T00-00-00-000Z'
+    put(join(mine(), invalid, 'untouched'), 'untouched')
+    await backupSaves(live, backups, ID)
+    expect(await listSaveBackups(backups, ID)).toHaveLength(1)
+    const last = '9999-12-31T23-59-59-999Z'
+    put(join(mine(), last, 'older'), 'old')
+    const existing = readdirSync(mine())
+    slot('new data')
+    await expect(backupSaves(live, backups, ID)).rejects.toThrow(/No valid timestamp/)
+    expect(readdirSync(mine())).toEqual(existing)
+    expect(now()).toBe('new data')
   })
 
   it('keeps the old backups when there is nothing to back up', async () => {
@@ -104,14 +157,71 @@ describe('backing up', () => {
     expect(names()).toHaveLength(1)
   })
 
-  it('does not follow links, and clears up what an earlier attempt left', async () => {
+  it('refuses partial snapshots with links and leaves unrelated contents untouched', async () => {
     put(join(root, 'elsewhere', 'big.bin'), 'x')
     symlinkSync(join(root, 'elsewhere'), join(live, 'link'), 'junction')
-    mkdirSync(join(mine(), '.saving-0000'), { recursive: true })
+    await expect(backupSaves(live, backups, ID)).rejects.toThrow(/complete backup cannot be made/)
+    expect(existsSync(mine())).toBe(false)
+    expect(readFileSync(join(root, 'elsewhere', 'big.bin'), 'utf8')).toBe('x')
+    rmSync(join(live, 'link'))
+    mkdirSync(join(mine(), '.saving-12345678'), { recursive: true })
+    put(join(mine(), '.saving-12345678.json'), 'unfinished note')
     await backupSaves(live, backups, ID)
     expect(names()).toHaveLength(1)
     expect(readdirSync(join(mine(), names()[0]!))).toEqual(['slot1'])
-    expect(existsSync(join(root, 'elsewhere', 'big.bin'))).toBe(true)
+  })
+
+  it('keeps changed bytes even with exactly the same size and timestamp', async () => {
+    const path = join(live, 'slot1', 'a.sav')
+    const stamp = new Date('2020-02-01T00:00:00Z')
+    utimesSync(path, stamp, stamp)
+    await backupSaves(live, backups, ID)
+    slot('two'); utimesSync(path, stamp, stamp)
+    expect(await backupSaves(live, backups, ID)).toBe('made')
+    expect((await listSaveBackups(backups, ID)).map(v => readFileSync(join(mine(), v.id, 'slot1', 'a.sav'), 'utf8'))).toEqual(['two', 'one'])
+    expect(await backupSaves(live, backups, ID)).toBe('unchanged')
+  })
+
+  it('does not report unchanged when the previous backup was damaged', async () => {
+    await backupSaves(live, backups, ID)
+    const [version] = names()
+    put(join(mine(), version!, 'slot1', 'a.sav'), 'bad')
+    expect(await backupSaves(live, backups, ID)).toBe('made')
+    expect(names()).toHaveLength(2)
+  })
+
+  it('refuses to publish a source that changed during a copy, preserving the previous version', async () => {
+    await backupSaves(live, backups, ID)
+    const before = readdirSync(mine())
+    slot('change triggering new backup')
+    fake.onCopy = () => { put(join(live, 'just-written.sav'), 'latest'); fake.onCopy = () => {} }
+    await expect(backupSaves(live, backups, ID)).rejects.toThrow(/changed while/)
+    expect(readdirSync(mine())).toEqual(before)
+    expect(now()).toBe('change triggering new backup')
+    expect(readFileSync(join(live, 'just-written.sav'), 'utf8')).toBe('latest')
+  })
+
+  it('copies with a bounded worker pool and lists new backups without opening their payloads', async () => {
+    for (let n = 0; n < 128; n++) put(join(live, 'lots', String(n)), String(n))
+    await backupSaves(live, backups, ID)
+    expect(fake.peak).toBeGreaterThan(1)
+    expect(fake.peak).toBeLessThanOrEqual(4)
+    slot('changed')
+    await backupSaves(live, backups, ID)
+    fake.scans = 0; fake.stats = 0
+    expect((await listSaveBackups(backups, ID)).map(v => v.files)).toEqual([129, 129])
+    expect(fake.scans).toBe(1) // The game directory, never the two 129-file trees.
+    expect(fake.stats).toBeLessThanOrEqual(6)
+  })
+
+  it('counts empty subfolders and keeps user file names separate from integrity metadata', async () => {
+    put(join(live, 'snapshot.json'), 'game data')
+    await backupSaves(live, backups, ID)
+    mkdirSync(join(live, 'empty folder'))
+    expect(await backupSaves(live, backups, ID)).toBe('made')
+    const [v] = await listSaveBackups(backups, ID)
+    expect(readFileSync(join(mine(), v!.id, 'snapshot.json'), 'utf8')).toBe('game data')
+    expect(readdirSync(join(mine(), v!.id)).sort()).toEqual(['empty folder', 'slot1', 'snapshot.json'])
   })
 
   it('says what is in the way, and leaves nothing half done', async () => {
@@ -160,6 +270,51 @@ describe('restoring', () => {
     expect(beside()).toEqual([])
     expect(readdirSync(data)).toEqual([])
     await restore(kept!.id)
+    expect(now()).toBe('newer')
+  })
+
+  it('refuses damaged snapshot bytes even when the file count and size still match', async () => {
+    put(join(mine(), first, 'slot1', 'a.sav'), 'bad')
+    await expect(restore(first)).rejects.toThrow(/incomplete or damaged/)
+    expect(now()).toBe('newer')
+    expect(readFileSync(join(live, 'extra.sav'), 'utf8')).toBe('x')
+    expect(beside()).toEqual([])
+    expect(readdirSync(data)).toEqual([])
+    expect(names()).toEqual([first])
+  })
+
+  it('fails closed with malformed or wrongly bound metadata; legacy raw copies still restore', async () => {
+    const meta = join(mine(), `.${first}.manifest.json`)
+    const m = JSON.parse(readFileSync(meta, 'utf8'))
+    put(meta, '{')
+    await expect(restore(first)).rejects.toThrow(/incomplete or damaged/)
+    put(meta, JSON.stringify({ ...m, version: 'other' }))
+    await expect(restore(first)).rejects.toThrow(/incomplete or damaged/)
+    expect(now()).toBe('newer')
+    rmSync(meta)
+    expect((await listSaveBackups(backups, ID)).find(v => v.id === first)).toMatchObject({ files: 1, bytes: 3 })
+    await restore(first)
+    expect(now()).toBe('one')
+    expect(readdirSync(live)).toEqual(['slot1'])
+  })
+
+  it('refuses to replace live files updated while the restore copy was staged', async () => {
+    fake.onCopy = (from) => {
+      if (from.includes(first)) { slot('fresh progress'); fake.onCopy = () => {} }
+    }
+    await expect(restore(first)).rejects.toThrow(/changed while/)
+    expect(now()).toBe('fresh progress')
+    expect(existsSync(join(live, 'extra.sav'))).toBe(true)
+    expect(beside()).toEqual([])
+  })
+
+  it('refuses an empty legacy version or a version that points outside the backup folder', async () => {
+    const empty = '2020-02-01T00-00-00-000Z'
+    mkdirSync(join(mine(), empty))
+    await expect(restore(empty)).rejects.toThrow(/incomplete or damaged/)
+    const linked = '2020-03-01T00-00-00-000Z'
+    symlinkSync(live, join(mine(), linked), 'junction')
+    await expect(restore(linked)).rejects.toThrow(/no longer there/)
     expect(now()).toBe('newer')
   })
 

@@ -106,3 +106,17 @@ it('takes only a clear drag to the side for one', () => {
   expect(Math.min(...all)).toBeGreaterThanOrEqual(0)
   expect(Math.max(...all)).toBeLessThan(1)
 })
+
+it('does not rescore the whole library when every visible recommendation still qualifies', () => {
+  let achievementReads = 0
+  const achievements = new Map([['nearly', { unlocked: 9, total: 10 }]])
+  const get = achievements.get.bind(achievements)
+  achievements.get = (id) => { achievementReads++; return get(id) }
+  const settings = facts({ achievements })
+  const spaces = pickSlides(library, settings)
+  expect(spaces).toHaveLength(MAX_SLIDES)
+  const others = Array.from({ length: 20_000 }, (_, i) => game(`other ${i}`))
+  achievementReads = 0
+  expect(pickSlides([...library, ...others], settings, spaces)).toEqual(spaces)
+  expect(achievementReads).toBe(1) // Only the existing "almost unlocked" recommendation.
+})

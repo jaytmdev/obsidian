@@ -4,9 +4,9 @@
  * copy of ping.exe added as a manual game.
  */
 import assert from 'node:assert/strict'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { flipFuses, FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
 import electronPath from 'electron'
 import { _electron } from 'playwright-core'
@@ -91,6 +91,8 @@ const backupFolder = join(out, 'save backups')
 mkdirSync(saveFolder)
 mkdirSync(backupFolder)
 writeFileSync(join(saveFolder, 'slot.sav'), 'first')
+const saveStamp = new Date('2024-02-10T12:00:00Z')
+utimesSync(join(saveFolder, 'slot.sav'), saveStamp, saveStamp)
 
 const launch = () =>
   _electron.launch({
@@ -110,6 +112,14 @@ try {
   /** Near the top, as the button in the middle of a cover starts the game. */
   const openCover = (cover) => cover.click({ position: { x: 20, y: 20 } })
   const state = () => page.evaluate(() => window.obsidian.getState())
+  // The bridge resolves asynchronously; only poll its resolved values.
+  const waitForApp = async (check, description, timeout = 30_000) => {
+    const end = Date.now() + timeout
+    while (!(await check())) {
+      assert.ok(Date.now() < end, description)
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
   /** Another part of a game's page. A count may follow its name. */
   const part = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click()
 
@@ -272,7 +282,22 @@ try {
     const before = await top.getByRole('heading').innerText()
     await top.getByRole('button', { name: 'Next game' }).click()
     assert.notEqual(await top.getByRole('heading').innerText(), before)
-    await top.getByRole('button', { name: 'Change by itself' }).waitFor()
+    const rotation = top.getByRole('button', { name: 'Change by itself' })
+    await rotation.waitFor()
+    const selectedTab = top.getByRole('tab', { selected: true })
+    const slidePanel = top.getByRole('tabpanel')
+    assert.equal(await selectedTab.getAttribute('aria-controls'), await slidePanel.getAttribute('id'))
+    assert.equal(await selectedTab.getAttribute('id'), await slidePanel.getAttribute('aria-labelledby'))
+    // Changing Windows' reduced-motion preference while the launcher is already open stops automatic
+    // movement; manual selection remains usable and the new heading has no entrance animation.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForFunction(() => document.querySelector('.resume-steps button:disabled') !== null)
+    assert.ok(await rotation.isDisabled())
+    const position = await top.locator('.resume-position').innerText()
+    await top.getByRole('button', { name: 'Next game' }).click()
+    assert.notEqual(await top.locator('.resume-position').innerText(), position)
+    assert.equal(await top.getByRole('heading').evaluate(el => getComputedStyle(el).animationName), 'none')
+    await page.emulateMedia({ reducedMotion: null })
   }
   await shot('carousel')
   if (count > 1) {
@@ -463,7 +488,7 @@ try {
   await page.getByText(backupFolder).waitFor()
   await openSmokeGame()
   await part('Saves')
-  await page.getByText('Not backed up yet.').waitFor()
+  await page.getByText('No backups found for this game in this folder.').waitFor()
   await page.getByRole('button', { name: 'Back up saves' }).click()
   await page.getByRole('status').getByText('Saves backed up').waitFor()
   await page.getByText(/^Last backup:/).waitFor()
@@ -490,6 +515,60 @@ try {
   assert.ok(await dialog.getByRole('radio').nth(1).isChecked(), 'arrow keys should choose a backup')
   await shot('backups')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
+  // Some games overwrite an existing fixed-size save without changing its timestamp. It
+  // must still get its own real snapshot; an ordinary list refresh must not create one.
+  const backupGameId = (await state()).games.find((g) => g.title === 'Smoke Game').id
+  const listCopies = () => page.evaluate(id => window.obsidian.listSaveBackups(id), backupGameId)
+  const previousIds = new Set((await listCopies()).map(b => b.id))
+  assert.equal(previousIds.size, 2)
+  writeFileSync(join(saveFolder, 'slot.sav'), 'FIRST')
+  utimesSync(join(saveFolder, 'slot.sav'), saveStamp, saveStamp)
+  await page.getByRole('button', { name: 'Back up saves' }).click()
+  // waitForFunction polls synchronous truthiness. The IPC returns a Promise, so explicitly
+  // await each inventory and keep the very result that proved publication of a distinct ID.
+  const backupDeadline = Date.now() + 20_000
+  let copies = await listCopies()
+  while (!copies.some(b => !b.beforeRestore && !previousIds.has(b.id)) && Date.now() < backupDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    copies = await listCopies()
+  }
+  const addedCopies = copies.filter(b => !previousIds.has(b.id))
+  assert.equal(copies.length, 3, `expected three published snapshots, got ${JSON.stringify(copies)}`)
+  assert.equal(addedCopies.length, 1)
+  const newestCopy = addedCopies[0]
+  assert.equal(newestCopy.beforeRestore, false)
+  assert.equal(copies.find(b => !b.beforeRestore)?.id, newestCopy.id, 'new ordinary backup must be listed first')
+  assert.equal(newestCopy.files, 1)
+  const backedUpGame = readdirSync(backupFolder, { withFileTypes: true }).find(d => d.isDirectory())
+  assert.equal(readFileSync(join(backupFolder, backedUpGame.name, newestCopy.id, 'slot.sav'), 'utf8'), 'FIRST')
+  // Reopening a game after losing its configured save directory must still allow a
+  // recovery: no source to back up, but a known destination and verified inventory.
+  renameSync(saveFolder, join(out, 'displaced save folder fixture'))
+  await openSmokeGame()
+  await part('Saves')
+  const missingFolderRestore = page.getByRole('button', { name: 'Restore saves', exact: true })
+  await missingFolderRestore.and(page.locator(':enabled')).waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Back up saves' }).isDisabled())
+  await missingFolderRestore.click()
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+  await dialog.last().getByRole('button', { name: 'Restore', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(readFileSync(join(saveFolder, 'slot.sav'), 'utf8'), 'FIRST')
+  // A different file now occupies the configured location. Don't report a usable empty
+  // folder or offer to overwrite it. Retain both it and the backups until the user acts.
+  const restoredFixture = join(out, 'restored save folder fixture')
+  renameSync(saveFolder, restoredFixture)
+  writeFileSync(saveFolder, 'occupied path fixture')
+  await openSmokeGame()
+  await part('Saves')
+  await page.getByRole('alert').filter({ hasText: 'not a folder' }).waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Back up saves' }).isDisabled())
+  assert.ok(await page.getByRole('button', { name: 'Restore saves' }).isDisabled())
+  assert.equal(readFileSync(saveFolder, 'utf8'), 'occupied path fixture')
+  renameSync(saveFolder, join(out, 'displaced file fixture'))
+  renameSync(restoredFixture, saveFolder)
+  await page.getByRole('button', { name: 'Check again' }).click()
+  await page.getByRole('button', { name: 'Restore saves' }).and(page.locator(':enabled')).waitFor()
   assert.deepEqual(readdirSync(out).filter((name) => name.includes('.obsidian-')), [])
 
   // What the user says about a game: status, rating, details, art and notes.
@@ -677,11 +756,20 @@ try {
   // A shelf made from filters: saved, renamed, and gone together with the collection it is limited to.
   await nav('From the menu')
   await page.getByLabel('Installed', { exact: true }).selectOption('yes')
+  // Build a rolling shelf from an example instead of hand-typing the token.
+  await page.getByRole('button', { name: 'More filters', exact: true }).click()
+  await dialog.locator('.search-examples button').filter({ hasText: 'added:30d' }).click()
+  assert.equal(await libraryInput.inputValue(), 'added:30d')
   await page.getByRole('button', { name: 'Save as shelf' }).click()
   await dialog.getByLabel('Name').fill('Ready')
   await page.keyboard.press('Enter')
   await page.getByRole('heading', { name: 'Ready' }).waitFor()
   await focused('Ready')
+  assert.equal((await state()).settings.savedFilters.find((s) => s.name === 'Ready')?.query, 'added:30d')
+  await nav('All games')
+  await nav('Ready')
+  await page.getByRole('heading', { name: 'Ready' }).waitFor()
+  await coverOf('Smoke Game').waitFor()
   assert.equal(await page.locator('.cover-button').count(), 1)
   await side.getByRole('button', { name: 'Options for Ready' }).click()
   await menu.getByRole('menuitem', { name: 'Rename' }).click()
@@ -887,7 +975,21 @@ try {
   // Statistics has both games that were played, in every language and theme.
   await nav('Statistics')
   await page.getByRole('heading', { name: 'Recent sessions' }).waitFor()
-  assert.equal(await page.locator('.stats-part table:not(.unseen) tr').count(), 2)
+  const journalRows = page.locator('.session-table tbody tr')
+  assert.equal(await journalRows.count(), 2)
+  for (const [name, bars] of [['Last 7 days', 7], ['Last 90 days', 13]]) {
+    const range = page.getByRole('button', { name, exact: true })
+    await range.click()
+    assert.equal(await range.getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('.play-bars span').count(), bars)
+  }
+  await page.getByRole('combobox', { name: 'Session date range' }).selectOption('7d')
+  await page.getByRole('combobox', { name: 'Store', exact: true }).selectOption('manual')
+  await page.getByRole('searchbox', { name: 'Filter games' }).fill('Alpha')
+  await journalRows.filter({ hasText: 'Alpha' }).waitFor()
+  assert.equal(await journalRows.count(), 1)
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click()
+  assert.equal(await journalRows.count(), 2)
   await page.getByRole('button', { name: 'Last 12 months' }).click()
   await page.locator('.play-bars span').last().hover()
   await page.locator('.drive-tip').waitFor()
@@ -898,12 +1000,13 @@ try {
     assert.ok(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), `statistics in ${language}`)
   }
   // Coming back from a game opened here goes on where the user was.
-  const link = page.locator('.stats-part .link').last()
+  const link = page.locator('.session-table .link').last()
   const linked = await link.getAttribute('data-game')
   await link.click()
   await page.getByRole('heading', { name: 'Notes' }).waitFor()
   await page.keyboard.press('Escape')
   await page.waitForFunction((id) => document.activeElement?.dataset.game === id, linked)
+  assert.ok(await link.evaluate(el => document.activeElement === el), 'the exact session link should regain focus, not a ranking for the same game')
   await page.getByRole('button', { name: 'Clear history' }).click()
   await dialog.getByRole('button', { name: 'Clear history' }).click()
   await page.getByText(/Nothing here yet/).waitFor()
@@ -952,7 +1055,7 @@ try {
   await openCover(smokeCover)
   await nameBox.fill('Smoke Game Two')
   await page.keyboard.press('Control+4')
-  await page.waitForFunction(async () => (await window.obsidian.getState()).games.some((g) => g.title === 'Smoke Game Two'))
+  await waitForApp(async () => (await state()).games.some(g => g.title === 'Smoke Game Two'), 'name should save while leaving the page')
   await page.evaluate((id) => window.obsidian.patchGame(id, { title: 'Smoke Game' }), smokeId)
   await nav('All games')
   await smokeCover.focus()
@@ -1114,7 +1217,7 @@ try {
   const alpha = page.locator('.cover-button', { hasText: 'Alpha' })
   await alpha.focus()
   await padPress(2)
-  await page.waitForFunction(async () => Object.keys((await window.obsidian.getState()).running).length === 1)
+  await waitForApp(async () => Object.keys((await state()).running).length === 1, 'the controller should launch the selected game')
   await page.locator('.cover-button', { hasText: 'Playing' }).waitFor({ timeout: 25_000 })
   await padPress(2) // Already open, so this does nothing.
   await alpha.focus()
@@ -1122,11 +1225,15 @@ try {
   await menu.getByRole('menuitem', { name: 'Stop', exact: true }).press('Enter')
   await dialog.getByRole('button', { name: 'Stop game' }).click()
   const forceIt = dialog.getByRole('button', { name: 'End it now' })
-  await Promise.race([
-    forceIt.waitFor({ timeout: 20_000 }).then(() => forceIt.click(), () => {}),
-    page.waitForFunction(async () => !Object.keys((await window.obsidian.getState()).running).length, null, { timeout: 90_000 })
-  ])
-  for (let i = 0; i < 900 && Object.keys((await state()).running).length; i++) await page.waitForTimeout(100)
+  let forceConfirmed = false
+  await waitForApp(async () => {
+    if (!Object.keys((await state()).running).length) return true
+    if (!forceConfirmed && await forceIt.isVisible()) {
+      await forceIt.click()
+      forceConfirmed = true
+    }
+    return false
+  }, 'the game should stop after controller confirmation', 90_000)
   assert.deepEqual((await state()).running, {})
   assert.equal(await page.getByRole('alert').count(), 0)
   await page.getByRole('button', { name: 'Covers', exact: true }).click()
@@ -1184,9 +1291,19 @@ try {
 
   assert.deepEqual(problems, [])
   await app.close()
+  // The backup must already represent the last successful save, not the previous boot.
+  // Remove only one owned picture from the disposable profile and verify it heals on reopen.
+  const latestMirror = JSON.parse(readFileSync(join(dataDir, 'obsidian.json.bak'), 'utf8'))
+  assert.equal(latestMirror.meta[smokeId].notes, 'Typed just before closing')
+  assert.equal(latestMirror.settings.theme, 'daylight')
+  const ownedCover = latestMirror.meta[smokeId].cover
+  assert.equal(dirname(ownedCover), join(dataDir, 'covers'))
+  const expectedCover = readFileSync(ownedCover)
+  renameSync(ownedCover, join(out, 'missing-cover-fixture'))
   app = await launch()
   const second = await app.firstWindow()
   const again = await second.evaluate(() => window.obsidian.getState())
+  assert.deepEqual(readFileSync(ownedCover), expectedCover, 'a missing managed picture should recover byte for byte')
   // The library and the window are as they were left.
   await second.locator('.grid.list').waitFor()
   assert.equal(await second.getByRole('combobox', { name: /Sort by/ }).inputValue(), 'size')
