@@ -17,7 +17,7 @@ const blend = (a: string, b: string, part: number): string =>
 
 /** The corners, the greys where neither black nor white is clearly better, and a spread of everything else. */
 const samples: CustomColours[] = []
-const odd = ['#000000', '#ffffff', '#757575', '#767676', '#777777', '#808080', '#ff0000', '#00ff00', '#0000ff', '#ffff00']
+const odd = ['#000000', '#ffffff', '#757575', '#767676', '#777777', '#808080', '#888888', '#ff0000', '#00ff00', '#0000ff', '#ffff00']
 for (const background of odd) for (const surface of odd) samples.push({ background, surface, text: '#808080', accent: '#ff0000' }, { background, surface, text: background, accent: surface })
 let seed = 7
 const next = (): string => {
@@ -30,7 +30,8 @@ describe('the colours worked out from the four', () => {
   it('are the same ones every theme in the stylesheet sets', () => {
     const block = css.split("[data-theme='obsidian'] {")[1]!.split('}')[0]!
     const names = [...block.matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]!)
-    expect(Object.keys(deriveTheme(FIRST_COLOURS).tokens)).toEqual(names)
+    // The standard positive-status ink is shared by the built-ins in kit.css.
+    expect(Object.keys(deriveTheme(FIRST_COLOURS).tokens)).toEqual([...names, '--good'])
   })
 
   it('can always be read, whatever was chosen', () => {
@@ -39,15 +40,23 @@ describe('the colours worked out from the four', () => {
       const said = JSON.stringify(colours)
       for (const [key, value] of Object.entries(tokens)) expect(value, said).toMatch(key === '--icon-cut' ? /^\d+%$/ : /^#[\da-f]{6}$/)
       for (const ground of ['--bg', '--side', '--raised']) {
-        for (const ink of ['--text', '--soft', '--bad', '--accent']) expect(contrast(tokens[ground]!, tokens[ink]!), `${said} ${ground} ${ink}`).toBeGreaterThanOrEqual(4.5)
+        for (const ink of ['--text', '--soft', '--bad', '--good', '--accent']) expect(contrast(tokens[ground]!, tokens[ink]!), `${said} ${ground} ${ink}`).toBeGreaterThanOrEqual(4.5)
       }
       expect(contrast(tokens['--accent']!, tokens['--on-accent']!), said).toBeGreaterThanOrEqual(4.5)
       // The picture behind a game and the glow are only there when text can be read over them too.
       if (!glow) continue
       const washed = blend(tokens['--bg']!, light ? '#000000' : '#ffffff', light ? 0.08 : 0.12)
       const glowing = blend(tokens['--bg']!, tokens['--accent']!, 0.14)
-      for (const ink of ['--text', '--soft', '--bad']) for (const ground of [washed, glowing]) expect(contrast(ground, tokens[ink]!), said).toBeGreaterThanOrEqual(4.49)
+      for (const ink of ['--text', '--soft', '--bad', '--good']) for (const ground of [washed, glowing]) expect(contrast(ground, tokens[ink]!), said).toBeGreaterThanOrEqual(4.49)
       expect(contrast(washed, tokens['--accent']!), said).toBeGreaterThanOrEqual(4.49)
+    }
+  })
+
+  it('keep positive status text readable on a mid-grey custom card', () => {
+    const { tokens } = deriveTheme({ ...FIRST_COLOURS, background: '#888888', surface: '#888888' })
+    const card = blend(tokens['--raised']!, tokens['--accent']!, 0.09)
+    for (const ground of [card, blend(card, tokens['--side']!, 0.78)]) {
+      expect(contrast(ground, tokens['--good']!)).toBeGreaterThanOrEqual(4.5)
     }
   })
 
@@ -115,6 +124,7 @@ describe('on the page', () => {
     applyAppearance(root, { theme: 'custom', customTheme: { ...FIRST_COLOURS, background: '#ffffff' } })
     expect(data).toEqual({ theme: 'custom', accent: 'auto', ambient: 'true', scheme: 'light' })
     expect(style.get('--bg')).toBe('#ffffff')
+    expect(style.get('--good')).toMatch(/^#[\da-f]{6}$/)
     expect(style.get('color-scheme')).toBe('light')
     applyAppearance(root, { theme: 'midnight' })
     expect(data).toEqual({ theme: 'midnight', accent: 'auto', ambient: 'true' })

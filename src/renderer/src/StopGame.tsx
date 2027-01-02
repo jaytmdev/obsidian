@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppState, Game } from '../../shared/types'
 import { t } from './i18n'
 import { Icon } from './Icon'
@@ -14,22 +14,45 @@ export interface Stopper {
   dialogs: ReactNode
 }
 
+type Sessions = Pick<AppState, 'running' | 'opened'>
+interface Question {
+  game: Game
+  force: boolean
+  phase: 'starting' | 'running'
+  opened: number | undefined
+}
+
+/** A stop question belongs to the game session that was open when the question was asked. */
+const stillOpen = ({ game, phase, opened }: Question, state: Sessions): boolean =>
+  state.running[game.id] === phase && state.opened?.[game.id] === opened
+
 /** Closing an open game: first kindly, and when it stays open, by force after a second question. */
-export function useStopGame(running: AppState['running']): Stopper {
+export function useStopGame({ running, opened }: Sessions): Stopper {
   const attempt = useAttempt()
-  const [asking, setAsking] = useState<{ game: Game; force: boolean } | null>(null)
+  const [asking, setAsking] = useState<Question | null>(null)
   const [stopping, setStopping] = useState<string | null>(null)
-  const stop = async (game: Game, force: boolean): Promise<void> => {
+  const current = useRef<Sessions>({ running, opened })
+  const open = asking && stillOpen(asking, { running, opened }) ? asking : null
+  useLayoutEffect(() => {
+    current.current = { running, opened }
+    // A later start must not bring back a question for the earlier session.
+    if (asking && !open) setAsking(null)
+  }, [running, opened, asking, open])
+
+  const stop = async (question: Question): Promise<void> => {
+    if (!stillOpen(question, current.current)) return
+    const { game, force } = question
     setStopping(game.id)
     let gone = true
     await attempt(async () => { gone = await window.obsidian.stopGame(game.id, force) })
     setStopping(null)
-    if (!gone) setAsking({ game, force: true })
+    if (!gone && stillOpen(question, current.current)) setAsking({ ...question, force: true })
   }
-  // The game may have closed while the question was open.
-  const open = asking && running[asking.game.id] ? asking : null
   return {
-    ask: (game) => setAsking({ game, force: false }),
+    ask: (game) => {
+      const phase = running[game.id]
+      if (phase) setAsking({ game, phase, opened: opened?.[game.id], force: false })
+    },
     stopping,
     dialogs: open && (
       <Confirm
@@ -37,7 +60,7 @@ export function useStopGame(running: AppState['running']): Stopper {
         title={t(open.force ? 'stop.forceTitle' : 'stop.title', { title: open.game.title })}
         body={t(open.force ? 'stop.forceBody' : 'stop.body')}
         action={t(open.force ? 'stop.force' : 'stop.confirm')}
-        onConfirm={() => void stop(open.game, open.force)}
+        onConfirm={() => void stop(open)}
         onClose={() => setAsking(null)}
       />
     )

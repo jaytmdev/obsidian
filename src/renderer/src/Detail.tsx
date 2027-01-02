@@ -129,7 +129,7 @@ export function Detail({ game, state, task, collections, copies, onOpen, onBack,
   const logo = game.logo === brokenLogo ? undefined : game.logo
   const play = (skipSetup = false): void => void attempt(() => window.obsidian.launch(game.id, skipSetup))
   const notice = useNotice()
-  const stopper = useStopGame(state.running)
+  const stopper = useStopGame(state)
   const running = state.running[game.id]
   const busy = task && task.status !== 'done' && task.status !== 'failed'
   // The queue refuses jobs on a game that is open.
