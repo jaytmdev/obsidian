@@ -149,9 +149,15 @@ describe('the lists', () => {
     expect(showCounts(rows)).toEqual({ all: 4, started: 2, completed: 1, untouched: 1 })
   })
 
-  it('leaves out recent ones of games that cannot be opened', () => {
+  it('can rank by fewest achievements left while keeping completed games last', () => {
+    expect(ids(sortRows([row('done', 10, 10), row('one', 4, 5), row('two', 98, 100), row('new', 0, 10)], 'remaining')))
+      .toEqual(['one', 'two', 'new', 'done'])
+  })
+
+  it('leaves out recent ones of games that cannot be opened or are hidden', () => {
     const recent = ['x', 'a', 'b', 'a'].map((gameId, i) => ({ gameId, achievement: ach(String(i), 9 - i) }))
     expect(latest(recent, libraryOf(game('a'), game('b')), 2).map((r) => r.game.id)).toEqual(['a', 'b'])
+    expect(latest(recent, libraryOf(game('a', { hidden: true }), game('b')), 2).map((r) => r.game.id)).toEqual(['b'])
   })
 })
 
@@ -169,6 +175,17 @@ describe('the page', () => {
     expect(html).toContain('Name &lt;b&gt;1&lt;/b&gt;') // Text from a store is never markup.
     expect(html).not.toContain('not in your library')
     for (const [img] of html.matchAll(/<img[^>]*>/g)) expect(img).toContain('alt=')
+  })
+
+  it('offers named store filters and the remaining-achievements sort', () => {
+    const html = draw(trophyOverview([
+      summarise('a', [ach('1', 1000)]), summarise('b', [ach('1', 2000)]), summarise('c', [ach('1', 3000)])
+    ]), [game('a'), game('b', { store: 'gog' }), game('c', { store: 'epic', hidden: true })])
+    expect(html).toContain('<option value="gog">GOG</option>')
+    expect(html).toContain('<option value="steam">Steam</option>')
+    expect(html).toContain('Fewest achievements left')
+    expect(html).not.toContain('Game c')
+    expect(html).not.toContain('<option value="epic">')
   })
 
   it('says so when there is nothing, and when some games have left', () => {

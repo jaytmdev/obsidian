@@ -2,7 +2,7 @@
 import type { Game, TrophyGame, TrophyOverview } from '../../shared/types'
 import { matches } from './view'
 
-export const TROPHY_SORTS = ['closest', 'recent', 'unlocked', 'title'] as const
+export const TROPHY_SORTS = ['closest', 'remaining', 'recent', 'unlocked', 'title'] as const
 export type TrophySort = (typeof TROPHY_SORTS)[number]
 export type TrophyShow = 'all' | 'started' | 'completed' | 'untouched'
 
@@ -52,6 +52,8 @@ const ratio = (r: TrophyGame): number => (r.total ? r.unlocked / r.total : 0)
 export function sortRows(rows: TrophyRow[], sort: TrophySort): TrophyRow[] {
   const by: Record<TrophySort, (a: TrophyRow, b: TrophyRow) => number> = {
     closest: (a, b) => Number(isComplete(a)) - Number(isComplete(b)) || ratio(b) - ratio(a) || (a.total - a.unlocked) - (b.total - b.unlocked),
+    // Finished games aren't suggestions for what to do next, even though they have zero left.
+    remaining: (a, b) => Number(isComplete(a)) - Number(isComplete(b)) || (a.total - a.unlocked) - (b.total - b.unlocked) || ratio(b) - ratio(a),
     recent: (a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0),
     unlocked: (a, b) => b.unlocked - a.unlocked,
     title: () => 0
@@ -82,6 +84,6 @@ export const findRows = (rows: TrophyRow[], query: string, show: TrophyShow, sor
 export function latest(recent: TrophyOverview['recent'], library: ReadonlyMap<string, Game>, count: number): (TrophyOverview['recent'][number] & { game: Game })[] {
   return recent.flatMap((r) => {
     const game = library.get(r.gameId)
-    return game ? [{ ...r, game }] : []
+    return game && !game.hidden ? [{ ...r, game }] : []
   }).slice(0, count)
 }
