@@ -4,9 +4,9 @@
  * copy of ping.exe added as a manual game.
  */
 import assert from 'node:assert/strict'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { flipFuses, FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
 import electronPath from 'electron'
 import { _electron } from 'playwright-core'
@@ -91,6 +91,8 @@ const backupFolder = join(out, 'save backups')
 mkdirSync(saveFolder)
 mkdirSync(backupFolder)
 writeFileSync(join(saveFolder, 'slot.sav'), 'first')
+const saveStamp = new Date('2024-02-10T12:00:00Z')
+utimesSync(join(saveFolder, 'slot.sav'), saveStamp, saveStamp)
 
 const launch = () =>
   _electron.launch({
@@ -478,7 +480,7 @@ try {
   await page.getByText(backupFolder).waitFor()
   await openSmokeGame()
   await part('Saves')
-  await page.getByText('Not backed up yet.').waitFor()
+  await page.getByText('No backups found for this game in this folder.').waitFor()
   await page.getByRole('button', { name: 'Back up saves' }).click()
   await page.getByRole('status').getByText('Saves backed up').waitFor()
   await page.getByText(/^Last backup:/).waitFor()
@@ -505,6 +507,30 @@ try {
   assert.ok(await dialog.getByRole('radio').nth(1).isChecked(), 'arrow keys should choose a backup')
   await shot('backups')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
+  // Some games overwrite an existing fixed-size save without changing its timestamp. It
+  // must still get its own real snapshot; an ordinary list refresh must not create one.
+  const backupGameId = (await state()).games.find((g) => g.title === 'Smoke Game').id
+  writeFileSync(join(saveFolder, 'slot.sav'), 'FIRST')
+  utimesSync(join(saveFolder, 'slot.sav'), saveStamp, saveStamp)
+  await page.getByRole('button', { name: 'Back up saves' }).click()
+  await page.waitForFunction(async (id) => (await window.obsidian.listSaveBackups(id)).length === 3, backupGameId)
+  const newestCopy = (await page.evaluate(id => window.obsidian.listSaveBackups(id), backupGameId)).find(b => !b.beforeRestore)
+  assert.equal(newestCopy.files, 1)
+  const backedUpGame = readdirSync(backupFolder, { withFileTypes: true }).find(d => d.isDirectory())
+  assert.equal(readFileSync(join(backupFolder, backedUpGame.name, newestCopy.id, 'slot.sav'), 'utf8'), 'FIRST')
+  // Reopening a game after losing its configured save directory must still allow a
+  // recovery: no source to back up, but a known destination and verified inventory.
+  renameSync(saveFolder, join(out, 'displaced save folder fixture'))
+  await openSmokeGame()
+  await part('Saves')
+  const missingFolderRestore = page.getByRole('button', { name: 'Restore saves', exact: true })
+  await missingFolderRestore.and(page.locator(':enabled')).waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Back up saves' }).isDisabled())
+  await missingFolderRestore.click()
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+  await dialog.last().getByRole('button', { name: 'Restore', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(readFileSync(join(saveFolder, 'slot.sav'), 'utf8'), 'FIRST')
   assert.deepEqual(readdirSync(out).filter((name) => name.includes('.obsidian-')), [])
 
   // What the user says about a game: status, rating, details, art and notes.
@@ -1223,9 +1249,19 @@ try {
 
   assert.deepEqual(problems, [])
   await app.close()
+  // The backup must already represent the last successful save, not the previous boot.
+  // Remove only one owned picture from the disposable profile and verify it heals on reopen.
+  const latestMirror = JSON.parse(readFileSync(join(dataDir, 'obsidian.json.bak'), 'utf8'))
+  assert.equal(latestMirror.meta[smokeId].notes, 'Typed just before closing')
+  assert.equal(latestMirror.settings.theme, 'daylight')
+  const ownedCover = latestMirror.meta[smokeId].cover
+  assert.equal(dirname(ownedCover), join(dataDir, 'covers'))
+  const expectedCover = readFileSync(ownedCover)
+  renameSync(ownedCover, join(out, 'missing-cover-fixture'))
   app = await launch()
   const second = await app.firstWindow()
   const again = await second.evaluate(() => window.obsidian.getState())
+  assert.deepEqual(readFileSync(ownedCover), expectedCover, 'a missing managed picture should recover byte for byte')
   // The library and the window are as they were left.
   await second.locator('.grid.list').waitFor()
   assert.equal(await second.getByRole('combobox', { name: /Sort by/ }).inputValue(), 'size')

@@ -40,7 +40,7 @@ function Assert-That([bool] $Condition, [string] $Message) {
     if (-not $Condition) { throw $Message }
 }
 function Invoke-Setup([string] $File, [string] $Arguments) {
-    # NSIS requires /D= (or _?= for uninstall) to be the final, unquoted option,
+    # NSIS requires /D= to be the final, unquoted option,
     # even when the destination contains spaces. Do not pass --force-run in CI.
     Write-Host "Running $([IO.Path]::GetFileName($File)) $Arguments"
     $process = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
@@ -68,13 +68,32 @@ function Assert-Installed([bool] $Candidate) {
         Assert-That ($installedArchive -eq $expectedArchive) 'Setup did not install the candidate app archive.'
     }
 }
+function Installed-Processes {
+    Get-Process -Name $product -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe }
+}
 function Remove-Installed {
-    # Invoke NSIS synchronously from a copy outside the installed directory, just as
-    # electron-builder does when replacing an old installation.
-    $copy = Join-Path $base 'Uninstaller copy.exe'
-    Copy-Item -LiteralPath $uninstaller -Destination $copy -Force
-    Invoke-Setup $copy "/S /currentuser _?=$installDir"
+    $running = @(Installed-Processes)
+    Assert-That ($running.Count -eq 0) "Silent setup unexpectedly started Obsidian (PIDs: $($running.Id -join ', '))."
+
+    # Use the silent form of Windows' registered command. NSIS launches a
+    # temporary uninstaller and the launcher process can return before that child ends.
+    Invoke-Setup $uninstaller '/currentuser /S'
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        $filesRemain = (Test-Path -LiteralPath $appExe) -or (Test-Path -LiteralPath $uninstaller)
+        $registrationRemains = @(Find-Registration).Count -ne 0
+        $linksRemain = ($startLink -and (Test-Path -LiteralPath $startLink)) -or ($desktopLink -and (Test-Path -LiteralPath $desktopLink))
+        if (-not ($filesRemain -or $registrationRemains -or $linksRemain)) { break }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+
+    if ($filesRemain -or $registrationRemains -or $linksRemain) {
+        $left = @(Get-ChildItem -LiteralPath $installDir -ErrorAction SilentlyContinue | Select-Object -First 20 -ExpandProperty Name)
+        $running = @(Installed-Processes)
+        Write-Host "Uninstall diagnostics: install files [$($left -join ', ')]; registration remains: $registrationRemains; shortcuts remain: $linksRemain; app PIDs [$($running.Id -join ', ')]."
+    }
     Assert-That (-not (Test-Path -LiteralPath $appExe)) 'Launcher was not removed.'
+    Assert-That (-not (Test-Path -LiteralPath $uninstaller)) 'Uninstaller was not removed.'
     Assert-That (@(Find-Registration).Count -eq 0) 'Windows uninstall registration remains.'
     if ($startLink) { Assert-That (-not (Test-Path -LiteralPath $startLink)) 'Start menu shortcut remains.' }
     if ($desktopLink) { Assert-That (-not (Test-Path -LiteralPath $desktopLink)) 'Desktop shortcut remains.' }

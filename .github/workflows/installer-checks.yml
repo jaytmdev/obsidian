@@ -9,6 +9,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/smoke-installer.ps1'
+      - 'scripts/smoke.mjs'
       - '.github/workflows/installer-checks.yml'
   workflow_dispatch:
 

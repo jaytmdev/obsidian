@@ -272,6 +272,19 @@ describe('the data file', () => {
   const load = async () => (await import('../src/main/data')).DataStore
   const good = { settings: { theme: 'daylight' }, meta: { a: { favorite: true, playtimeMin: 900 } }, manual: [{ id: 'm', title: 'M', exe: 'C:\\m.exe', args: '' }] }
 
+  it('recovers a malformed persisted queue only from a valid local copy, with no automatic restart', async () => {
+    const primary = join(s.dir, 'queue.json')
+    writeFileSync(primary, '[{}]')
+    writeFileSync(`${primary}.bak`, JSON.stringify([{ id: 'recover', gameId: 'a', title: 'A', kind: 'update', status: 'running', cutOff: true }]))
+    await boot()
+    const tasks = await call('getTasks') as (Task & { cutOff?: boolean })[]
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0]).toMatchObject({ id: 'recover', status: 'paused' })
+    expect(tasks[0]?.cutOff).toBeUndefined()
+    expect(JSON.parse(readFileSync(primary, 'utf8'))).toMatchObject([{ id: 'recover', status: 'paused' }])
+    expect(readdirSync(s.dir).some((name) => name.startsWith('queue.json.damaged-'))).toBe(true)
+  })
+
   it('refuses to start over when the file is there but cannot be read', async () => {
     mkdirSync(file()) // Reading a folder fails with something other than "no such file".
     await expect((await load()).open(s.dir, settings, () => {}, 50)).rejects.toThrow(/can't read/)
