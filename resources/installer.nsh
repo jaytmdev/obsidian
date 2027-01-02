@@ -8,7 +8,7 @@
   Function ObsidianSetupWelcome
     ${If} $LANGUAGE == 1033 ; English (US)
       SendMessage $mui.WelcomePage.Title ${WM_SETTEXT} 0 "STR:Welcome to Obsidian"
-      SendMessage $mui.WelcomePage.Text ${WM_SETTEXT} 0 "STR:One library for every PC game you own.$\r$\n$\r$\nChoose who can use Obsidian and where to install it. Use a dedicated launcher folder, separate from your games and save backups.$\r$\n$\r$\nSetup keeps your existing library, artwork, history and preferences."
+      SendMessage $mui.WelcomePage.Text ${WM_SETTEXT} 0 "STR:One library for every PC game you own.$\r$\n$\r$\nChoose who can use Obsidian and where to install it. Use a dedicated launcher folder, away from your games, saves and backups.$\r$\n$\r$\nUpdates can replace the installation folder. Move personal files out before updating. Obsidian's standard user data is kept."
     ${EndIf}
   FunctionEnd
 !macroend
@@ -20,7 +20,7 @@
   Function un.ObsidianRemoveWelcome
     ${If} $LANGUAGE == 1033 ; English (US)
       SendMessage $mui.WelcomePage.Title ${WM_SETTEXT} 0 "STR:Uninstall Obsidian"
-      SendMessage $mui.WelcomePage.Text ${WM_SETTEXT} 0 "STR:This removes Obsidian and its shortcuts, not your games.$\r$\n$\r$\nYour library, settings, artwork, play history and save backups are kept. They will be available if you install Obsidian again.$\r$\n$\r$\nChoose Next to continue, or Cancel to keep Obsidian."
+      SendMessage $mui.WelcomePage.Text ${WM_SETTEXT} 0 "STR:Uninstall removes the entire launcher installation folder and its shortcuts. Move any personal files out of that folder before continuing.$\r$\n$\r$\nObsidian's standard user data, and any games, saves or backups stored outside the installation folder, are kept."
     ${EndIf}
   FunctionEnd
 !macroend
