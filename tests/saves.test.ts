@@ -105,6 +105,51 @@ describe('backing up', () => {
     expect(manifests.sort()).toEqual(list.map(v => `.${v.id}.manifest.json`).sort())
   })
 
+  it('keeps the most recently created version first and restorable after the clock steps back', async () => {
+    let clock = Date.parse('2026-10-30T10:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const stamp = new Date('2020-03-02T00:00:00Z')
+    const write = (value: string): void => {
+      slot(value)
+      utimesSync(join(live, 'slot1', 'a.sav'), stamp, stamp)
+    }
+    for (let n = 0; n < 10; n++) {
+      write(String(n))
+      await backupSaves(live, backups, ID)
+      clock += 100
+    }
+    const [previous] = await listSaveBackups(backups, ID)
+    write('p')
+    await restore(previous!.id)
+    const [safety] = await listSaveBackups(backups, ID)
+    expect(safety!.beforeRestore).toBe(true)
+    clock -= 86_400_000
+    write('x')
+    expect(await backupSaves(live, backups, ID)).toBe('made')
+    const list = await listSaveBackups(backups, ID)
+    expect(list.filter(v => !v.beforeRestore)).toHaveLength(10)
+    expect(list[0]!.at).toBeGreaterThan(safety!.at)
+    expect(list[0]!.beforeRestore).toBe(false)
+    expect(readFileSync(join(mine(), list[0]!.id, 'slot1', 'a.sav'), 'utf8')).toBe('x')
+    write('y')
+    await restore(list[0]!.id)
+    expect(now()).toBe('x')
+  })
+
+  it('ignores invalid folder dates and fails safely when no later representable timestamp exists', async () => {
+    const invalid = '9999-02-31T00-00-00-000Z'
+    put(join(mine(), invalid, 'untouched'), 'untouched')
+    await backupSaves(live, backups, ID)
+    expect(await listSaveBackups(backups, ID)).toHaveLength(1)
+    const last = '9999-12-31T23-59-59-999Z'
+    put(join(mine(), last, 'older'), 'old')
+    const existing = readdirSync(mine())
+    slot('new data')
+    await expect(backupSaves(live, backups, ID)).rejects.toThrow(/No valid timestamp/)
+    expect(readdirSync(mine())).toEqual(existing)
+    expect(now()).toBe('new data')
+  })
+
   it('keeps the old backups when there is nothing to back up', async () => {
     await backupSaves(live, backups, ID)
     rmSync(join(live, 'slot1', 'a.sav'))

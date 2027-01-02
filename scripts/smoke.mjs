@@ -112,6 +112,14 @@ try {
   /** Near the top, as the button in the middle of a cover starts the game. */
   const openCover = (cover) => cover.click({ position: { x: 20, y: 20 } })
   const state = () => page.evaluate(() => window.obsidian.getState())
+  // The bridge resolves asynchronously; only poll its resolved values.
+  const waitForApp = async (check, description, timeout = 30_000) => {
+    const end = Date.now() + timeout
+    while (!(await check())) {
+      assert.ok(Date.now() < end, description)
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
   /** Another part of a game's page. A count may follow its name. */
   const part = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click()
 
@@ -510,11 +518,26 @@ try {
   // Some games overwrite an existing fixed-size save without changing its timestamp. It
   // must still get its own real snapshot; an ordinary list refresh must not create one.
   const backupGameId = (await state()).games.find((g) => g.title === 'Smoke Game').id
+  const listCopies = () => page.evaluate(id => window.obsidian.listSaveBackups(id), backupGameId)
+  const previousIds = new Set((await listCopies()).map(b => b.id))
+  assert.equal(previousIds.size, 2)
   writeFileSync(join(saveFolder, 'slot.sav'), 'FIRST')
   utimesSync(join(saveFolder, 'slot.sav'), saveStamp, saveStamp)
   await page.getByRole('button', { name: 'Back up saves' }).click()
-  await page.waitForFunction(async (id) => (await window.obsidian.listSaveBackups(id)).length === 3, backupGameId)
-  const newestCopy = (await page.evaluate(id => window.obsidian.listSaveBackups(id), backupGameId)).find(b => !b.beforeRestore)
+  // waitForFunction polls synchronous truthiness. The IPC returns a Promise, so explicitly
+  // await each inventory and keep the very result that proved publication of a distinct ID.
+  const backupDeadline = Date.now() + 20_000
+  let copies = await listCopies()
+  while (!copies.some(b => !b.beforeRestore && !previousIds.has(b.id)) && Date.now() < backupDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    copies = await listCopies()
+  }
+  const addedCopies = copies.filter(b => !previousIds.has(b.id))
+  assert.equal(copies.length, 3, `expected three published snapshots, got ${JSON.stringify(copies)}`)
+  assert.equal(addedCopies.length, 1)
+  const newestCopy = addedCopies[0]
+  assert.equal(newestCopy.beforeRestore, false)
+  assert.equal(copies.find(b => !b.beforeRestore)?.id, newestCopy.id, 'new ordinary backup must be listed first')
   assert.equal(newestCopy.files, 1)
   const backedUpGame = readdirSync(backupFolder, { withFileTypes: true }).find(d => d.isDirectory())
   assert.equal(readFileSync(join(backupFolder, backedUpGame.name, newestCopy.id, 'slot.sav'), 'utf8'), 'FIRST')
@@ -1032,7 +1055,7 @@ try {
   await openCover(smokeCover)
   await nameBox.fill('Smoke Game Two')
   await page.keyboard.press('Control+4')
-  await page.waitForFunction(async () => (await window.obsidian.getState()).games.some((g) => g.title === 'Smoke Game Two'))
+  await waitForApp(async () => (await state()).games.some(g => g.title === 'Smoke Game Two'), 'name should save while leaving the page')
   await page.evaluate((id) => window.obsidian.patchGame(id, { title: 'Smoke Game' }), smokeId)
   await nav('All games')
   await smokeCover.focus()
@@ -1194,7 +1217,7 @@ try {
   const alpha = page.locator('.cover-button', { hasText: 'Alpha' })
   await alpha.focus()
   await padPress(2)
-  await page.waitForFunction(async () => Object.keys((await window.obsidian.getState()).running).length === 1)
+  await waitForApp(async () => Object.keys((await state()).running).length === 1, 'the controller should launch the selected game')
   await page.locator('.cover-button', { hasText: 'Playing' }).waitFor({ timeout: 25_000 })
   await padPress(2) // Already open, so this does nothing.
   await alpha.focus()
@@ -1202,11 +1225,15 @@ try {
   await menu.getByRole('menuitem', { name: 'Stop', exact: true }).press('Enter')
   await dialog.getByRole('button', { name: 'Stop game' }).click()
   const forceIt = dialog.getByRole('button', { name: 'End it now' })
-  await Promise.race([
-    forceIt.waitFor({ timeout: 20_000 }).then(() => forceIt.click(), () => {}),
-    page.waitForFunction(async () => !Object.keys((await window.obsidian.getState()).running).length, null, { timeout: 90_000 })
-  ])
-  for (let i = 0; i < 900 && Object.keys((await state()).running).length; i++) await page.waitForTimeout(100)
+  let forceConfirmed = false
+  await waitForApp(async () => {
+    if (!Object.keys((await state()).running).length) return true
+    if (!forceConfirmed && await forceIt.isVisible()) {
+      await forceIt.click()
+      forceConfirmed = true
+    }
+    return false
+  }, 'the game should stop after controller confirmation', 90_000)
   assert.deepEqual((await state()).running, {})
   assert.equal(await page.getByRole('alert').count(), 0)
   await page.getByRole('button', { name: 'Covers', exact: true }).click()
