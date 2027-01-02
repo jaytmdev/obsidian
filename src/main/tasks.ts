@@ -123,10 +123,14 @@ export class TaskQueue {
   }
 
   /** Brings back what `save` was given, all of it paused. Entries that don't make sense are left out. */
-  restore(saved: unknown): void {
+  restore(saved: unknown, reviewOnly = false): void {
     for (const entry of Array.isArray(saved) ? saved : []) {
       const task = readTask(entry)
-      if (task && !this.tasks.some((t) => t.id === task.id || t.gameId === task.gameId)) this.tasks.push(task)
+      if (task && !this.tasks.some((t) => t.id === task.id || t.gameId === task.gameId)) {
+        // A backup can be stale. Even automatic updates have to be explicitly resumed from it.
+        if (reviewOnly) delete task.cutOff
+        this.tasks.push(task)
+      }
     }
     this.changed()
   }
@@ -386,6 +390,17 @@ export function readOptions(value: unknown): InstallOptions | undefined {
 }
 
 /** One saved job, paused, or null when it isn't one Obsidian could have written. */
+/** A backup is replaced only by a list that can be restored in full (including a valid empty list). */
+export function readSavedJobs(text: string | null): unknown[] | null {
+  if (text === null) return null
+  try {
+    const value: unknown = JSON.parse(text)
+    return Array.isArray(value) && value.every((entry) => readTask(entry) !== null) ? value : null
+  } catch {
+    return null
+  }
+}
+
 function readTask(value: unknown): SizedTask | null {
   if (!value || typeof value !== 'object') return null
   const { id, gameId, title, kind, status, target, options, needsBytes, percent, cutOff } = value as Record<string, unknown>

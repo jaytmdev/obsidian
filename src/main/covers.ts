@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
-import { dirname, extname, join, resolve } from 'node:path'
+import { copyFile, rm, writeFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { backUpArtwork, managedArtworkName, managedCoverDir } from './art-backup'
 
 export const IMAGE_TYPES = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif']
 
@@ -8,7 +9,7 @@ export const IMAGE_TYPES = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif']
 export class Covers {
   readonly dir: string
 
-  constructor(dataDir: string) {
+  constructor(private readonly dataDir: string) {
     this.dir = join(dataDir, 'covers')
   }
 
@@ -27,11 +28,14 @@ export class Covers {
   private async put(type: string, fill: (copy: string) => Promise<void>): Promise<string> {
     const copy = join(this.dir, `${randomUUID()}${type}`)
     try {
-      await mkdir(this.dir, { recursive: true })
+      if (!managedArtworkName(this.dataDir, copy) || !(await managedCoverDir(this.dataDir, true))) {
+        throw new Error('The cover folder is not an Obsidian artwork directory.')
+      }
       await fill(copy)
+      if (!(await backUpArtwork(this.dataDir, copy))) throw new Error('The artwork could not be backed up.')
     } catch (err) {
       console.error('Could not copy an image:', err)
-      await rm(copy, { force: true }).catch(() => {})
+      if (managedArtworkName(this.dataDir, copy) && await managedCoverDir(this.dataDir).catch(() => undefined)) await rm(copy, { force: true }).catch(() => {})
       throw new Error(`Obsidian couldn't copy that image to ${this.dir}. Check that the image still exists and that the drive has free space.`)
     }
     return copy
@@ -39,7 +43,13 @@ export class Covers {
 
   /** Deletes a copy that is no longer used. The user's own files are left alone. */
   async remove(file: string | undefined): Promise<void> {
-    if (!file || dirname(resolve(file)) !== resolve(this.dir)) return
-    await rm(file, { force: true }).catch((err: unknown) => console.error('Could not delete an old image:', err))
+    if (!file || !managedArtworkName(this.dataDir, file)) return
+    try {
+      // Keep the only copy when the disk is full or a scanner temporarily holds the backup.
+      if (await backUpArtwork(this.dataDir, file, true) && await managedCoverDir(this.dataDir)) await rm(file, { force: true })
+      else console.warn('Kept an old image because its local backup could not be verified:', file)
+    } catch (err) {
+      console.error('Could not back up and delete an old image:', err)
+    }
   }
 }

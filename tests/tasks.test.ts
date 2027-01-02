@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/shared/types'
 import {
-  queuedBytes, readOptions, TaskQueue, type InProcessJob, type JobControl, type SizedTask, type TaskQueueOptions
+  queuedBytes, readOptions, readSavedJobs, TaskQueue, type InProcessJob, type JobControl, type SizedTask, type TaskQueueOptions
 } from '../src/main/tasks'
 
 const until = async (check: () => boolean): Promise<void> => {
@@ -512,4 +512,23 @@ describe('waiting while a game is open', () => {
     await q.stopAll()
     expect(saved.map((t) => [t.gameId, t.status, t.waitingFor])).toEqual([['b', 'queued', undefined], ['a', 'queued', undefined]])
   })
+})
+
+it('recovers backup jobs into manual review without scheduling interrupted automatic updates', () => {
+  const q = queue({})
+  const jobs = [
+    { id: 'j1', gameId: 'one', title: 'One', kind: 'update', status: 'running', cutOff: true },
+    { id: 'j2', gameId: 'two', title: 'Two', kind: 'move', status: 'queued', target: 'C:\\Games' }
+  ]
+  q.restore(jobs, true)
+  expect(q.list()).toHaveLength(2)
+  expect(q.list().every((task) => task.status === 'paused' && !task.cutOff)).toBe(true)
+  expect(q.busy).toBe(false)
+})
+
+it('keeps a valid saved queue authoritative, but never checkpoints a wholly or partly malformed job list', () => {
+  const good = { id: '1', gameId: 'one', title: 'One', kind: 'update', status: 'running' }
+  expect(readSavedJobs(JSON.stringify([good]))).toEqual([good])
+  expect(readSavedJobs('[]')).toEqual([])
+  for (const bad of ['[1]', '[{}]', JSON.stringify([good, { broken: true }])]) expect(readSavedJobs(bad)).toBeNull()
 })

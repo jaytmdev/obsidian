@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { MINUTES_MAX, splitByDay } from '../shared/days'
 import type { SessionPerformance } from '../shared/performance'
 import type { History, PlayDay, PlaySession } from '../shared/types'
-import { isId as isSafe, isObject, isTime, readWhenFree, replaceFile, SavedFile } from './data'
+import { isId as isSafe, isObject, isTime, listDatedCopies, LocalCopies, readWhenFree, SavedFile } from './data'
 
 const SESSIONS_MAX = 50_000
 
@@ -106,12 +106,23 @@ export function joinHistories(one: History, other: History, now: number): Histor
   return joined
 }
 
+function parseHistory(text: string | null): Record<string, unknown> | null {
+  if (text === null) return null
+  try {
+    const data: unknown = JSON.parse(text)
+    return isObject(data) && data['version'] === 1 && Array.isArray(data['sessions']) && Array.isArray(data['days']) ? data : null
+  } catch {
+    return null
+  }
+}
+
 export class PlayHistory {
   private constructor(private readonly out: SavedFile, private data: History) {}
 
   static async open(dir: string, onProblem: (message: string) => void = () => {}, now = Date.now(), waitMs?: number): Promise<PlayHistory> {
     const file = join(dir, 'history.json')
-    const out = new SavedFile(file, onProblem)
+    const copies = new LocalCopies(file, onProblem, { name: 'history', valid: (text) => !!parseHistory(text) })
+    const out = new SavedFile(file, onProblem, copies)
     const fresh: History = { since: now, sessions: [], days: [] }
     let text: string | null
     try {
@@ -119,27 +130,34 @@ export class PlayHistory {
     } catch (err) {
       // Not worth keeping Obsidian from starting, but what is in the file mustn't be written over either.
       console.error('The play history could not be read, so nothing is added to it this time:', err)
+      onProblem("Obsidian couldn't read the play history. It won't change the file this time.")
       out.stop()
       return new PlayHistory(out, fresh)
     }
-    let loaded: unknown
-    try {
-      loaded = text === null ? null : JSON.parse(text)
-    } catch {
-      loaded = undefined
-    }
-    if (isObject(loaded) && loaded['version'] === 1) {
-      try {
-        replaceFile(`${file}.bak`, text!)
-      } catch (err) {
-        console.error('Could not keep a copy of the play history:', err)
-      }
+    const loaded = parseHistory(text)
+    if (loaded) {
+      copies.record(text!)
       const history = new PlayHistory(out, readHistory(loaded, now))
       if (fold(history.data, now)) history.save()
       return history
     }
-    if (text !== null) {
-      console.error('The play history was damaged, so Obsidian started a new one.')
+
+    let backup: Record<string, unknown> | null = null
+    try {
+      backup = parseHistory(await readWhenFree(`${file}.bak`, waitMs))
+    } catch (err) {
+      console.error('Could not read the local play history backup:', err)
+      // The inaccessible backup could hold more than a dated one. Don't write over it with an empty history.
+      out.stop()
+    }
+    if (!backup) {
+      for (const { id } of listDatedCopies(dir, 'history')) {
+        backup = parseHistory(await readWhenFree(join(dir, 'backups', id), waitMs).catch(() => null))
+        if (backup) break
+      }
+    }
+    if (text !== null && !out.behind) {
+      if (!backup) console.error('The play history was damaged, so Obsidian started a new one.')
       try {
         renameSync(file, `${file}.damaged-${now}`)
       } catch (err) {
@@ -147,20 +165,11 @@ export class PlayHistory {
         out.stop()
       }
     }
-    if (text !== null) {
-      try {
-        const copy: unknown = JSON.parse((await readWhenFree(`${file}.bak`, waitMs)) ?? '')
-        if (isObject(copy) && copy['version'] === 1) {
-          const rescued = new PlayHistory(out, readHistory(copy, now))
-          rescued.save()
-          return rescued
-        }
-      } catch {
-        // No copy either, so it begins anew.
-      }
-    }
-    const history = new PlayHistory(out, fresh)
-    history.save() // So that the day it began is known from now on.
+    if (backup) onProblem('Obsidian recovered your play history from a local backup.')
+    const restored = backup ? readHistory(backup, now) : fresh
+    fold(restored, now)
+    const history = new PlayHistory(out, restored)
+    history.save() // Repairs the primary or records the date a new history began.
     return history
   }
 

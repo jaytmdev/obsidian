@@ -1,6 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { extname, isAbsolute, join } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { cleanGenres, COLLECTION_MAX, DESCRIPTION_MAX, DEVELOPER_MAX, GENRE_MAX, GENRES_MAX, isDay, NOTES_MAX } from '../shared/details'
 import { isCustomColours } from '../shared/custom-theme'
 import { isDiscordAppId } from '../shared/discord'
@@ -11,6 +12,7 @@ import {
   ACCENTS, PLAY_STATUSES, THEMES, UI_SCALES, type BulkPatch, type GameMeta, type GameOptions, type ManualGameInput, type MetaPatch, type PlayStatus,
   type Settings, type ThemeId
 } from '../shared/types'
+import { keepArtwork, restoreArtwork } from './art-backup'
 import { isLibraryView, isSavedFilters, readLibraryView, readSavedFilters } from './library-settings'
 import { readPlace, type WindowPlace } from './window-place'
 
@@ -62,8 +64,21 @@ export async function readWhenFree(file: string, waitMs = 5000): Promise<string 
 
 /** Written out in full before it takes the old file's place, so a crash or power cut leaves one or the other. */
 export function replaceFile(file: string, text: string): void {
-  writeFileSync(`${file}.tmp`, text, { flush: true })
-  renameSync(`${file}.tmp`, file)
+  const temp = `${file}.${randomUUID()}.tmp`
+  const fd = openSync(temp, 'wx')
+  let renamed = false
+  try {
+    try {
+      writeFileSync(fd, text)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, file)
+    renamed = true
+  } finally {
+    if (!renamed) try { rmSync(temp, { force: true }) } catch { /* The original error is the useful one. */ }
+  }
 }
 
 /** Tries before the user is told, which is after about ten seconds. */
@@ -78,7 +93,8 @@ export class SavedFile {
 
   constructor(
     private readonly file: string,
-    private readonly onProblem: (message: string) => void = () => {}
+    private readonly onProblem: (message: string) => void = () => {},
+    private readonly copies?: LocalCopies
   ) {}
 
   save(text: string): void {
@@ -102,15 +118,18 @@ export class SavedFile {
   /** Waits a moment for a save that is still outstanding, before Obsidian closes. */
   async settle(waitMs = 3000): Promise<void> {
     for (const end = Date.now() + waitMs; this.pending !== null && Date.now() < end; await sleep(100)) this.attempt()
+    if (!this.stopped) this.copies?.retry()
   }
 
   private attempt(): void {
     clearTimeout(this.timer)
     if (this.pending === null) return
     try {
-      replaceFile(this.file, this.pending)
+      const text = this.pending
+      replaceFile(this.file, text)
       this.pending = null
       this.failures = 0
+      this.copies?.record(text)
     } catch (err) {
       console.error(`Could not save ${this.file}:`, err)
       if (++this.failures === TRIES_BEFORE_NOTICE) {
@@ -121,7 +140,7 @@ export class SavedFile {
   }
 }
 
-/** Copies kept of the data file: one for each day Obsidian was started, and one from before each restore. */
+/** Copies kept of the data file: one for each day it is saved, and one from before each restore. */
 const DAILY = /^obsidian-\d{4}-\d\d-\d\d\.json$/
 const BEFORE_RESTORE = /^obsidian-before-restore-[\dTZ-]+\.json$/
 const DAILY_KEPT = 7
@@ -143,9 +162,10 @@ export class DataStore {
     readonly data: DataFile,
     private readonly defaults: Settings,
     onProblem: (message: string) => void,
+    private readonly checkpoints: LocalCopies,
     private readonly rescue?: Rescue
   ) {
-    this.out = new SavedFile(join(dir, 'obsidian.json'), onProblem)
+    this.out = new SavedFile(join(dir, 'obsidian.json'), onProblem, checkpoints)
   }
 
   /** Something the user should know about how the data was read, in the language chosen by now. */
@@ -161,29 +181,44 @@ export class DataStore {
   ): Promise<DataStore> {
     mkdirSync(dir, { recursive: true })
     const file = join(dir, 'obsidian.json')
+    let current: DataStore | undefined
+    const checkpoints = new LocalCopies(file, onProblem, {
+      name: 'obsidian', valid: (text) => !!parseData(text), onSaved: () => current?.maintainArtwork()
+    })
+    const make = async (data: DataFile, rescue?: Rescue): Promise<DataStore> => {
+      current = new DataStore(dir, data, defaults, onProblem, checkpoints, rescue)
+      await restoreArtwork(dir, artworkOf(data))
+      current.maintainArtwork()
+      return current
+    }
     const text = await readWhenFree(file, waitMs)
-    const loaded = text === null ? {} : parseData(text)
+    const loaded = text === null ? null : parseData(text)
     if (loaded) {
-      if (text !== null) {
-        keepCopy(`${file}.bak`, text)
-        keepDaily(dir, text)
-      }
-      return new DataStore(dir, complete(loaded, text === null ? defaults : known(defaults)), defaults, onProblem)
+      checkpoints.record(text!)
+      return make(complete(loaded, known(defaults)))
     }
     // Keep the unreadable file too, as something may still be recovered from it.
-    copyFileSync(file, `${file}.damaged-${Date.now()}`)
-    let copy = parseData((await readWhenFree(`${file}.bak`, waitMs)) ?? '')
+    if (text !== null) copyFileSync(file, `${file}.damaged-${Date.now()}`)
+    const backup = await readWhenFree(`${file}.bak`, waitMs)
+    let copy = backup === null ? null : parseData(backup)
     let rescue: Rescue = { from: copy ? 'last' : 'nothing' }
+    const dated = listDatedCopies(dir, 'obsidian')
     if (!copy) {
-      for (const { id, at } of listCopies(dir).filter((c) => DAILY.test(c.id))) {
+      for (const { id, at } of dated) {
         copy = parseData(await readFile(join(copiesDir(dir), id), 'utf8').catch(() => ''))
         if (!copy) continue
         rescue = { from: 'day', at }
         break
       }
     }
-    const store = new DataStore(dir, complete(copy ?? {}, known(defaults)), defaults, onProblem, rescue)
-    store.save()
+    // There is no sign of an existing library on a genuine first start.
+    if (text === null && backup === null && dated.length === 0) {
+      return make(complete({}, defaults))
+    }
+    const store = await make(complete(copy ?? {}, known(defaults)), rescue)
+    // Don't let an empty reset displace damaged evidence in the fallback files.
+    if (copy) store.save()
+    else replaceFile(file, store.text())
     return store
   }
 
@@ -200,7 +235,8 @@ export class DataStore {
     const loaded = parseData(await readFile(join(copiesDir(this.dir), id), 'utf8').catch(() => ''))
     if (!loaded) throw new Error("Obsidian can't read that copy. Choose another one.")
     const data = complete(loaded, known(this.defaults))
-    // Art chosen back then may have been deleted since. Without it the store's own shows again.
+    await restoreArtwork(this.dir, artworkOf(data))
+    // Old backups may predate artwork copies. Without an image the store's own shows again.
     const gone = (file: string | undefined): boolean => !!file && !existsSync(file)
     for (const meta of Object.values(data.meta)) for (const kind of ART) if (gone(meta[kind])) delete meta[kind]
     for (const game of data.manual) if (gone(game.cover)) delete game.cover
@@ -214,13 +250,14 @@ export class DataStore {
   async replaceAndFreeze(data: DataFile): Promise<void> {
     await this.out.settle()
     const copies = copiesDir(this.dir)
+    const text = JSON.stringify(data, null, 2)
     try {
-      mkdirSync(copies, { recursive: true })
+      ownedCopiesDir(this.dir, true)
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
       replaceFile(join(copies, `obsidian-before-restore-${stamp}.json`), this.text())
       for (let tries = 1; ; tries++) {
         try {
-          replaceFile(join(this.dir, 'obsidian.json'), JSON.stringify(data, null, 2))
+          replaceFile(join(this.dir, 'obsidian.json'), text)
           break
         } catch (err) {
           if (tries === 10) throw err // Another program, such as a virus scanner, may hold it for a moment.
@@ -232,7 +269,31 @@ export class DataStore {
       throw new Error(`Obsidian couldn't write to ${this.dir}, so nothing was restored. Check that the drive has free space and that no other program is using the folder.`)
     }
     this.out.stop()
+    this.checkpoints.record(text)
     prune(copies, BEFORE_RESTORE, BEFORE_RESTORE_KEPT)
+  }
+
+  private maintainArtwork(): void {
+    void (async () => {
+      const active = artworkOf(this.data)
+      const kept = new Set(active)
+      const files = [
+        join(this.dir, 'obsidian.json.bak'),
+        ...listCopies(this.dir, undefined, true).map(({ id }) => join(copiesDir(this.dir), id))
+      ]
+      for (const file of files) {
+        // An unreadable copy may still refer to an older picture. Skip pruning rather than guessing.
+        const entry = lstatSync(file, { throwIfNoEntry: false })
+        if (!entry) continue
+        if (!entry.isFile()) return
+        const text = await readWhenFree(file, 0)
+        if (text === null) continue
+        const loaded = parseData(text)
+        if (!loaded) return
+        for (const art of artworkOf(complete(loaded, known(this.defaults)))) kept.add(art)
+      }
+      await keepArtwork(this.dir, active, kept)
+    })().catch((err: unknown) => console.error('Could not maintain artwork backups:', err))
   }
 
   meta(id: string): GameMeta {
@@ -271,50 +332,116 @@ export class DataStore {
   }
 }
 
-function keepCopy(file: string, text: string): void {
-  try {
-    replaceFile(file, text)
-  } catch (err) {
-    console.error('Could not keep a copy of the data file:', err)
-  }
-}
-
 const copiesDir = (dir: string): string => join(dir, 'backups')
 
-/** Newest first. Going by the time in the file system, as the name of a daily copy only has the day. */
-function listCopies(dir: string): DataCopy[] {
+function ownedCopiesDir(dir: string, create = false): string | undefined {
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error('The application data folder is not a regular directory.')
+  const folder = copiesDir(dir)
+  let entry = lstatSync(folder, { throwIfNoEntry: false })
+  if (!entry && create) {
+    try { mkdirSync(folder) } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err }
+    entry = lstatSync(folder, { throwIfNoEntry: false })
+  }
+  if (entry && !entry.isDirectory()) throw new Error('The local backup folder is not a regular directory.')
+  return entry ? folder : undefined
+}
+type DailyName = 'obsidian' | 'history'
+interface DailyCopy { name: DailyName; valid(text: string): boolean; onSaved?(): void }
+
+const dailyPattern = (name: DailyName): RegExp => name === 'obsidian' ? DAILY : /^history-\d{4}-\d\d-\d\d\.json$/
+
+/** Newest first, going by the time the copy was saved, not the PC's wall clock in its name. */
+function listCopies(dir: string, matches: (name: string) => boolean = (name) => DAILY.test(name) || BEFORE_RESTORE.test(name), strict = false): DataCopy[] {
   try {
-    return readdirSync(copiesDir(dir))
-      .filter((name) => DAILY.test(name) || BEFORE_RESTORE.test(name))
-      .flatMap((id) => {
-        const info = statSync(join(copiesDir(dir), id), { throwIfNoEntry: false })
+    const folder = ownedCopiesDir(dir)
+    if (!folder) return []
+    const entries = readdirSync(folder, { withFileTypes: true }).filter((entry) => matches(entry.name))
+    if (strict && entries.some((entry) => !entry.isFile())) throw new Error('A local snapshot is not a regular file.')
+    return entries.filter((entry) => entry.isFile())
+      .flatMap(({ name: id }) => {
+        const info = lstatSync(join(folder, id), { throwIfNoEntry: false })
+        if (strict && !info?.isFile()) throw new Error('A local snapshot could not be inspected.')
         return info?.isFile() ? [{ id, at: Math.round(info.mtimeMs) }] : []
       })
-      .sort((a, b) => b.at - a.at)
+      .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Could not list the copies of the data file:', err)
+    if (strict) throw err
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Could not list the local copies:', err)
     return []
   }
 }
 
-/** Keeps the data as it was at the first start of each day. */
-function keepDaily(dir: string, text: string): void {
+export function listDatedCopies(dir: string, name: DailyName): DataCopy[] {
+  const pattern = dailyPattern(name)
+  return listCopies(dir, (file) => pattern.test(file))
+}
+
+const dateKey = (): string => {
   const now = new Date()
   const two = (n: number): string => String(n).padStart(2, '0')
-  const name = `obsidian-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.json`
-  try {
-    mkdirSync(copiesDir(dir), { recursive: true })
-    if (!existsSync(join(copiesDir(dir), name))) replaceFile(join(copiesDir(dir), name), text)
-  } catch (err) {
-    console.error("Could not keep today's copy of the data file:", err)
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
+
+/** A second local copy of successfully written data, plus one bounded milestone per day when configured. */
+export class LocalCopies {
+  private latest: string | null = null
+  private mirrored: string | null = null
+  private day = ''
+  private warned = false
+
+  constructor(private readonly file: string, private readonly onProblem: (message: string) => void, private readonly daily?: DailyCopy) {}
+
+  record(text: string): void {
+    this.latest = text
+    this.retry()
   }
-  prune(copiesDir(dir), DAILY, DAILY_KEPT, name)
+
+  retry(): void {
+    const text = this.latest
+    if (text === null) return
+    let failed = false
+    const report = (err: unknown): void => {
+      failed = true
+      console.error(`Could not keep a local backup of ${this.file}:`, err)
+      if (this.warned) return
+      this.warned = true
+      this.onProblem(`Obsidian saved ${basename(this.file)}, but couldn't update its local backup. Check that the drive has free space and that no other program is using the backup folder.`)
+    }
+    try {
+      if (this.mirrored !== text || !existsSync(`${this.file}.bak`)) {
+        replaceFile(`${this.file}.bak`, text)
+        this.mirrored = text
+      }
+    } catch (err) {
+      report(err)
+    }
+    const day = dateKey()
+    if (this.daily && day !== this.day) {
+      const folder = copiesDir(dirname(this.file))
+      const name = `${this.daily.name}-${day}.json`
+      try {
+        ownedCopiesDir(dirname(this.file), true)
+        const file = join(folder, name)
+        const old = lstatSync(file, { throwIfNoEntry: false })
+        if (old && !old.isFile()) throw new Error('The dated backup is not a regular file.')
+        if (!old || !this.daily.valid(readFileSync(file, 'utf8'))) replaceFile(file, text)
+        this.day = day
+        // Prune only once there is a good new copy, never after a failed backup.
+        prune(folder, dailyPattern(this.daily.name), DAILY_KEPT, name)
+        this.daily.onSaved?.()
+      } catch (err) {
+        report(err)
+      }
+    }
+    if (!failed) this.warned = false
+  }
 }
 
 /** Deletes all but the newest, going by name. `spare` stays even when the PC's clock has gone backwards. */
 function prune(folder: string, pattern: RegExp, keep: number, spare?: string): void {
   try {
-    const names = readdirSync(folder).filter((name) => pattern.test(name)).sort().reverse()
+    if (ownedCopiesDir(dirname(folder)) !== folder) return
+    const names = readdirSync(folder, { withFileTypes: true }).filter((e) => e.isFile() && pattern.test(e.name)).map((e) => e.name).sort().reverse()
     const kept = new Set([...(spare ? [spare] : []), ...names.filter((name) => name !== spare)].slice(0, keep))
     for (const name of names) if (!kept.has(name)) rmSync(join(folder, name), { force: true })
   } catch (err) {
@@ -342,11 +469,19 @@ export const isTime = (value: unknown): value is number => isCount(value) && (va
 /** Names every object already has. A game by such a name would change all of them. */
 export const isId = (id: string): boolean => !['__proto__', 'constructor', 'prototype'].includes(id)
 
+function artworkOf(data: DataFile): string[] {
+  const files = Object.values(data.meta).flatMap((meta) => ART.map((kind) => meta[kind]))
+  for (const game of data.manual) files.push(game.cover)
+  return files.filter((file): file is string => !!file)
+}
+
 /** What a data file holds, or null when it isn't one. */
 function parseData(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text)
-    return isObject(value) ? value : null
+    return isObject(value) && (
+      isObject(value['settings']) || isObject(value['meta']) || Array.isArray(value['manual']) || isObject(value['links'])
+    ) ? value : null
   } catch {
     return null
   }
