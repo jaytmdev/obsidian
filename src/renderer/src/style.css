@@ -809,7 +809,22 @@ dialog::backdrop { background: rgb(5 2 10 / 0.6); backdrop-filter: blur(6px); -w
 .theme { display: grid; min-width: 0; border-radius: var(--r-l); overflow: hidden; padding: 0; border: 1px solid var(--line); color: var(--text); background: var(--raised); transition: border-color var(--t-fast) var(--ease), scale var(--t-fast) var(--ease), filter var(--t-fast) var(--ease); }
 .theme:hover { border-color: var(--soft); }
 .theme[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.theme .theme-art { width: 100%; height: auto; max-height: 95px; aspect-ratio: 9 / 4; display: block; pointer-events: none; }
+.theme-preview { position: relative; isolation: isolate; display: block; width: 100%; overflow: hidden; pointer-events: none; }
+.theme .theme-art { width: 100%; height: auto; max-height: 95px; aspect-ratio: 9 / 4; display: block; }
+/* A sliver of the real launcher over the landscape: navigation, two text inks and
+   an action in the candidate palette. Decorative only; the tile is one button. */
+.theme-sample { position: absolute; inset: auto auto -3px 12%; width: 65%; max-width: 100px; height: 42%; min-height: 20px; display: grid; grid-template-columns: 20% 1fr; overflow: hidden; border: 1px solid var(--line); border-radius: 5px 5px 0 0; background: var(--bg); box-shadow: 0 1px 5px rgb(0 0 0 / .25); }
+.sample-rail { background: var(--side); border-right: 1px solid var(--line); }
+.sample-rail::before { content: ''; display: block; width: 44%; height: 4px; margin: 4px auto; background: var(--accent); clip-path: polygon(28% 0, 100% 0, 72% 100%, 0 100%); }
+.sample-content { display: grid; grid-template-columns: 1fr; align-content: center; gap: 3px; padding: 3px 8%; background: linear-gradient(145deg, var(--raised), var(--bg)); }
+.sample-content i { height: 2px; width: 55%; background: var(--text); border-radius: 2px; }
+.sample-content i:nth-child(2) { width: 73%; height: 1px; background: var(--soft); }
+.sample-content i:last-child { width: 32%; height: 5px; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-playing]) .theme-sample { transition: transform var(--t-fast) var(--ease); }
+  :root:not([data-playing]) .theme:is(:hover, :focus-visible) .theme-sample { transform: translateY(-2px); }
+}
+@media (forced-colors: active) { .theme-sample { display: none; } }
 .theme-name { overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; padding: 9px 11px; }
 .theme-name i { background: var(--accent); border-radius: 50%; width: 9px; height: 9px; flex: none; }
 .theme-name svg { margin-left: auto; color: var(--accent); stroke-width: 3; width: 16px; }

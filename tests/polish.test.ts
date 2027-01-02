@@ -145,23 +145,24 @@ it('only shows that picture with the glow, and not in Blackout, high contrast or
   expect(css.slice(block, css.indexOf('{', block)).trim()).toBe('@media (forced-colors: none)')
 })
 
-it('lets the picture at the top fade only where nothing of its own is', () => {
-  const carousel = sheet('carousel')
-  const fades = [...carousel.matchAll(/\.resume \{[^}]*--fade: (\d+)px/g)].map((m) => Number(m[1]))
-  const room = [...carousel.matchAll(/\.resume-nav \{[^}]*padding: \d+(?:px)? \d+px (\d+)px/g)].map((m) => Number(m[1]))
-  // Wide and narrow windows.
-  expect(fades).toEqual([46, 40])
-  expect(room).toEqual([50, 44])
-  fades.forEach((fade, i) => expect(room[i]).toBeGreaterThanOrEqual(fade))
+it('keeps the filmstrip on its own opaque surface and fits it without clipping controls', () => {
+  const text = sheet('carousel')
+  expect(text).toMatch(/\.resume-nav \{[^}]*grid-row: 2;[^}]*background: var\(--side\)/)
+  expect(text).toMatch(/\.resume-strip \{[^}]*overflow-x: auto/)
+  expect(text).toMatch(/\.resume-steps \{[^}]*flex: none/)
 })
 
-it('blurs no picture while a game is open', () => {
-  for (const name of ['carousel', 'detail']) {
-    const text = sheet(name)
-    const blurred = [...text.matchAll(/^(\S.*?) \{[^}]*filter: blur\(/gm)].map((m) => m[1]!)
-    expect(blurred.length).toBeGreaterThan(0)
-    for (const selector of blurred) expect(text).toContain(`:root[data-playing] ${selector} { scale: 1; filter: none; }`)
-  }
+it('keeps cover-only spotlight posters intact without a full-scene blur', () => {
+  const text = sheet('carousel')
+  expect(text).toMatch(/\.resume-picture\.of-cover \.resume-art \{[^}]*object-fit: contain/)
+  expect(text).not.toContain('blur(')
+})
+
+it('blurs no detail picture while a game is open', () => {
+  const text = sheet('detail')
+  const blurred = [...text.matchAll(/^(\S.*?) \{[^}]*filter: blur\(/gm)].map((m) => m[1]!)
+  expect(blurred.length).toBeGreaterThan(0)
+  for (const selector of blurred) expect(text).toContain(`:root[data-playing] ${selector} { scale: 1; filter: none; }`)
 })
 
 it('draws the light behind the pages in the theme\'s colours only, and not in high contrast', () => {

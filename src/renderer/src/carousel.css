@@ -1,51 +1,70 @@
-/* The games at the top of the library. Each picture runs out into the page at the left and below, as on a game's own page.
-   The pictures lie on top of each other, and changing them only fades one in over the other. */
-.resume { --fade: 46px; position: relative; display: flex; align-items: flex-end; height: clamp(300px, 46vh, 430px); overflow: hidden; touch-action: pan-y; }
-.resume-pictures { position: absolute; z-index: -1; inset: 0; mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.5) var(--fade), rgb(0 0 0 / 0.62) 34%, #000 70%), linear-gradient(to right, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.28) 38%, #000 72%); mask-composite: intersect; }
+/* The library's spotlight. A separate, opaque filmstrip means seven covers never
+   borrow the title's width, and controls stay legible over any game artwork. */
+.resume {
+  container-type: inline-size; isolation: isolate; position: relative; display: grid;
+  grid-template: minmax(min-content, 1fr) auto / minmax(0, 1fr); align-items: end;
+  min-height: clamp(284px, 41vh, 400px); margin: 18px 28px 0; overflow: hidden;
+  border: 1px solid var(--edge); border-radius: var(--r-l); background: var(--bg); touch-action: pan-y;
+}
+.resume-pictures { position: absolute; z-index: -1; inset: 0 0 0 34%; pointer-events: none; mask-image: linear-gradient(to right, transparent 36%, #000 64%); }
 .resume-picture { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity var(--t-slow) var(--ease); }
 .resume-picture.on { opacity: 1; }
-.resume-art, .resume-picture > .theme-art { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
-.resume-picture.of-cover .resume-art { scale: 1.25; filter: blur(26px) saturate(1.2); }
-.resume-text { flex: 1; min-width: 0; padding: 28px 28px 50px; }
-.resume-text > div { display: grid; gap: 10px; }
-.resume h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 18em; padding-bottom: 0.08em; font-size: clamp(32px, 3.6vw, 50px); font-weight: 900; line-height: 1.04; letter-spacing: -0.03em; text-shadow: 0 0 24px var(--bg); }
-.resume p { min-height: 1.5em; font-weight: 500; text-shadow: 0 0 12px var(--bg); }
-.resume .row { margin-top: 8px; gap: 10px; }
-.why { display: flex; align-items: center; gap: 8px; }
-.resume .why { font-weight: 700; }
-.why svg { width: 19px; height: 19px; }
-.resume-nav { display: grid; justify-items: end; gap: 10px; padding: 0 28px 50px 0; }
-.resume-strip { display: flex; align-items: flex-end; gap: 8px; }
-.resume-strip button { position: relative; width: 50px; height: 75px; padding: 0; border: 0; border-radius: var(--r-s); background: none; transition: translate var(--t-fast) var(--ease); }
-.resume-strip .strip-cover { width: 100%; height: 100%; padding: 0; border-radius: var(--r-s); object-fit: cover; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 4px 12px rgb(0 0 0 / 0.4); filter: brightness(0.62) saturate(0.8); transition: filter var(--t-fast) var(--ease); }
-.resume-strip button:hover .strip-cover { filter: none; }
-.resume-strip [aria-selected='true'] { translate: 0 -6px; }
-.resume-strip [aria-selected='true'] .strip-cover { filter: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent); }
-.resume-steps { display: flex; gap: 6px; }
+.resume-art, .resume-picture > .theme-art { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 26%; }
+/* A portrait is a poster, not a blurry landscape. Keep the complete artwork and
+   make its negative space part of the current theme. Leave space for the rail. */
+.resume-picture.of-cover { display: grid; justify-items: center; align-items: center; padding: 12px 2% 12px 20%; background: var(--panel); }
+.resume:has(.resume-nav) .resume-picture.of-cover { padding-bottom: 74px; }
+.resume-picture.of-cover .resume-art { width: auto; max-width: 100%; height: 100%; min-height: 0; max-height: 310px; object-fit: contain; }
+.resume-picture.of-cover > .theme-art { position: absolute; inset: 0; }
+.resume-text { grid-row: 1; width: min(58%, 60ch); min-width: 0; padding: clamp(18px, 3cqi, 36px); }
+.resume-text > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.resume h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: .08em; font-size: clamp(28px, 4.4cqi, 56px); font-weight: 900; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; text-shadow: 0 1px 5px var(--bg); }
+.resume p { font-weight: 500; }
+.resume-text > div > p:not(.why) { color: var(--soft); }
+.resume .row { margin-top: 6px; gap: 8px; flex-wrap: wrap; }
+.resume .why { justify-self: start; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--edge); border-radius: 99px; background: var(--panel-solid); color: var(--text); font-size: 12px; font-weight: 700; }
+.why svg { flex: none; width: 16px; height: 16px; }
+
+.resume-nav { grid-row: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 5px clamp(12px, 2cqi, 24px); background: var(--side); border-top: 1px solid var(--hair); }
+.resume-strip { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; overscroll-behavior-inline: contain; touch-action: pan-x pan-y; }
+.resume-strip button { flex: none; position: relative; width: 32px; height: 44px; padding: 0; border: 0; border-radius: var(--r-s); background: var(--raised); }
+.resume-strip .strip-cover { display: block; width: 100%; height: 100%; padding: 0; border-radius: inherit; object-fit: cover; opacity: .65; transition: opacity var(--t-fast) var(--ease), translate var(--t-fast) var(--ease); }
+.resume-strip button:is(:hover, :focus-visible, [aria-selected='true']) .strip-cover { opacity: 1; }
+.resume-strip [aria-selected='true'] { box-shadow: 0 0 0 2px var(--side), 0 0 0 4px var(--accent); }
+.resume-strip button:focus-visible { outline-offset: -3px; }
+.resume-steps { display: flex; align-items: center; flex: none; gap: 4px; }
+.resume-position { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; margin-inline-end: 5px; }
+.resume-position b { color: var(--text); font-weight: 700; }
 .btn.icon.small { width: 32px; }
-@media (max-width: 1080px) {
-  .resume-pictures { mask-image: linear-gradient(to top, transparent, #000 60%), linear-gradient(to right, rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.28) 56%, #000 88%); }
-  .resume-strip button { width: 40px; height: 60px; }
+
+@container (max-width: 650px) {
+  .resume-text { width: 68%; padding: 18px; }
+  .resume h2 { font-size: clamp(24px, 5.5cqi, 34px); }
+  .resume .btn.play { min-width: 0; padding: 0 14px; }
+  .resume .btn.tall { padding: 0 10px; }
+  .resume .on-banner .playing-readings { display: none; }
+  .resume-pictures { left: 41%; mask-image: linear-gradient(to right, transparent 42%, #000 72%); }
+  .resume-strip { gap: 6px; }
+  .resume-strip button { width: 26px; height: 36px; }
+  .resume-picture.of-cover { padding-left: 12%; }
+  .resume:has(.resume-nav) .resume-picture.of-cover { padding-bottom: 60px; }
 }
-@media (max-width: 760px) {
-  /* The words need the whole width, so what is seen of the picture is above them. */
-  .resume-pictures { mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 0.2) 58px, rgb(0 0 0 / 0.16) 75%, transparent); }
-  /* As tall for every game, or the library below would jump when the next one comes. */
-  .resume { --fade: 40px; flex-wrap: wrap; align-content: flex-end; height: 372px; }
-  .resume h2 { font-size: 28px; }
-  .resume p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .resume-text > div { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-  .resume-text { flex-basis: 100%; padding: 10px 18px 12px; }
-  .resume-nav { display: flex; flex-wrap: wrap; align-items: center; width: 100%; padding: 0 18px 44px; }
-  .resume-strip button { width: 30px; height: 45px; }
-  .resume .btn.play { min-width: 0; padding: 0 20px; }
-  .resume .btn.tall { padding: 0 14px; }
+@container (max-width: 420px) {
+  .resume-text { width: 100%; padding-top: 50px; background: linear-gradient(transparent, var(--bg) 44px); }
+  .resume-pictures { left: 0; mask-image: none; }
+  .resume-text > div { gap: 6px; }
+  .resume-position { display: none; }
 }
+@media (max-width: 760px) { .resume { margin: 14px 16px 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-playing]) .resume h2 { animation: spotlight-title-in var(--t-slow) var(--ease); }
+  :root:not([data-playing]) .resume-strip button:hover .strip-cover { translate: 0 -1px; }
+}
+@keyframes spotlight-title-in { from { opacity: .55; transform: translateY(3px); } }
 @media (forced-colors: active) {
-  /* A picture stays behind the name, so the name gets a ground of its own from the system. */
-  .resume-pictures { mask-image: none; }
-  .resume-text { margin: 20px; padding: 20px; border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
-  .resume-strip [aria-selected='true'] { outline: 3px solid Highlight; outline-offset: 2px; }
+  .resume { border-color: CanvasText; }
+  .resume-text { background: Canvas; color: CanvasText; }
+  .resume .why, .resume-nav { border-color: CanvasText; }
+  .resume-strip [aria-selected='true'] { outline: 2px solid Highlight; outline-offset: 1px; }
+  .resume-strip [aria-selected='true']:focus-visible { outline: 3px double Highlight; outline-offset: -3px; }
 }
-/* Nothing is blurred while a game is open. */
-:root[data-playing] .resume-picture.of-cover .resume-art { scale: 1; filter: none; }
