@@ -120,6 +120,7 @@ describe('backing up', () => {
     expect(readFileSync(join(root, 'elsewhere', 'big.bin'), 'utf8')).toBe('x')
     rmSync(join(live, 'link'))
     mkdirSync(join(mine(), '.saving-12345678'), { recursive: true })
+    put(join(mine(), '.saving-12345678.json'), 'unfinished note')
     await backupSaves(live, backups, ID)
     expect(names()).toHaveLength(1)
     expect(readdirSync(join(mine(), names()[0]!))).toEqual(['slot1'])

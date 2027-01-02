@@ -479,7 +479,10 @@ export async function backupSaves(saveFolder: string, backupDir: string, gameId:
     const folder = join(backupDir, backupFolder(gameId))
     await mkdir(folder, { recursive: true })
     await plainFolder(folder)
-    for (const name of await readdir(folder)) if (/^\.saving-[0-9a-f]{8}$/.test(name)) await tidy(join(folder, name))
+    for (const name of await readdir(folder)) {
+      // A crash can leave the staging tree or its temporary note. Don't touch unrecognised names.
+      if (/^\.saving-[0-9a-f]{8}(?:\.json)?$/.test(name)) await tidy(join(folder, name))
+    }
     const newest = (await versions(folder)).find((name) => !isBeforeRestore(name))
     if (newest) {
       const prev = join(folder, newest)
