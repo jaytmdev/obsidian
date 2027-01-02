@@ -58,3 +58,16 @@ it('keeps a game whose drive has gone, and marks it until another program is cho
   await scan
   expect(library.get('manual:1').missing).toBeUndefined()
 })
+
+it('looks up one game without rebuilding unrelated games', async () => {
+  const library = libraryWith([{ id: 'manual:1', title: 'Mine', exe: 'Q:\\mine.exe', args: '' }])
+  found.games = Array.from({ length: 2_000 }, (_, i) => game(String(i), `Game ${i}`))
+  await library.scan()
+  const all = vi.spyOn(library, 'games')
+  expect(library.find('ea:1999')).toMatchObject({ id: 'ea:1999', title: 'Game 1999', installed: false })
+  expect(library.get('manual:1')).toMatchObject({ id: 'manual:1', title: 'Mine', missing: true })
+  expect(library.find('ea:absent')).toBeUndefined()
+  expect(() => library.get('ea:absent')).toThrow('no longer in your library')
+  expect(all).not.toHaveBeenCalled()
+  expect(library.games()).toHaveLength(2_001)
+})

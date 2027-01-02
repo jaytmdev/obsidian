@@ -301,14 +301,14 @@ async function start(): Promise<void> {
     }
     return { ...g, cover: url('cover'), hero: url('hero'), logo: url('logo') }
   }
-  const state = (): AppState => ({
+  const state = (games = library.games()): AppState => ({
     update: updater.status,
     helperInstalls,
     helperUpdates,
     systemLanguage: app.getLocale(),
     version: app.getVersion(),
     ...(versionNotes && { versionNotes }),
-    games: library.games().map(withArtUrls),
+    games: games.map(withArtUrls),
     running: sessions.state(),
     played: sessions.played(),
     opened: sessions.opened(),
@@ -325,12 +325,15 @@ async function start(): Promise<void> {
   })
   const jumpList = new JumpList()
   const pushState = (): void => {
-    send('state', state())
+    // A closed window has nothing to send to; an open one shares the same snapshot as the taskbar.
+    const showing = window !== null && !window.isDestroyed()
+    const games = showing || scannedOnce ? library.games() : []
+    if (showing) send('state', state(games))
     showPresence()
-    if (scannedOnce) void jumpList.update(library.games()) // Until then the games of stores are missing.
+    if (scannedOnce) void jumpList.update(games) // Until then the games of stores are missing.
   }
 
-  const known = (id: string): Game | undefined => library.games().find((g) => g.id === id)
+  const known = (id: string): Game | undefined => library.find(id)
   /** The game that was opened last, of those that are open. */
   const latestOpen = (show: (game: Game) => boolean = () => true): { game: Game; since: number } | undefined => {
     let latest: { game: Game; since: number } | undefined

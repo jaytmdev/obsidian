@@ -8,6 +8,13 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+- The featured-games row has a dedicated strip for navigation and a clearer current position. Change slides with the keyboard or pointer; automatic movement stays off while a game is running or when Windows requests reduced motion. Theme previews now show how each palette looks on actual launcher controls.
+- In Statistics, choose 7, 30 or 90 days or 12 months to see tracked playtime and the games you played most. Compare with an earlier period when enough history exists. Search recent sessions and filter by store and date. Returning from a game puts the focus back on the session you opened.
+- On the Trophies page, narrow the game list by store or sort unfinished games by the fewest achievements remaining.
+- Windows setup and uninstall have refreshed artwork and clearer guidance about your data. A normal update or uninstall keeps your library data and external save backups.
+- Large libraries do less work while you search, scroll and select games. The library keeps its sort order between searches, the featured row no longer ranks every candidate repeatedly, and looking up a single game no longer rebuilds the whole library.
+- Make a shelf that keeps itself current: use `played:7d` for games played in the last seven calendar days, `added:30d` for recent additions, or `played:>90d` for games you haven't played in more than 90 days. These filters are also in **More filters**; save one as a shelf to come back to it.
+
 ## 1.1.11
 
 - Mod browsing only shows packages for the current search and offers a retry if it fails.

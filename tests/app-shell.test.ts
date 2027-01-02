@@ -1981,21 +1981,18 @@ describe('a game asked for from outside', () => {
     expect(win.maximized).toBe(true)
   })
 
-  it('is not asked for again by a restart, unless it came while Obsidian was closing', async () => {
+  // Each case has its own app, listeners, data folder and shutdown callbacks. Rebooting the
+  // fake Electron app mid-test would let work from its first lifetime race the second.
+  it.each([
+    { label: 'does not replay the command that started the old instance', incoming: [] as string[], expected: ['--other'] },
+    { label: 'forwards a fresh game request received while the old instance is closing', incoming: ['--play=b'], expected: ['--other', '--play=b'] }
+  ])('$label', async ({ incoming, expected }) => {
     vi.spyOn(process, 'argv', 'get').mockReturnValue(['Obsidian.exe', '--play=a', '--other'])
     await boot()
     quit()
-    again()
+    again(...incoming)
     await until(() => s.quits === 1)
-    expect(s.relaunches).toEqual([{ args: ['--other'] }])
-    s.quits = 0
-    s.relaunches = []
-    s.app.listeners = {}
-    await boot(() => s.scans > 1)
-    quit()
-    again('--play=b')
-    await until(() => s.quits === 1)
-    expect(s.relaunches).toEqual([{ args: ['--other', '--play=b'] }])
+    expect(s.relaunches).toEqual([{ args: expected }])
   })
 })
 

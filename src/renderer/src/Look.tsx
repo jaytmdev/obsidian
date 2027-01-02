@@ -20,14 +20,22 @@ export function ThemeChoice({ theme: chosen, set, builtIn }: {
   builtIn?: boolean
 }): ReactNode {
   const colours = useCustomColours()
+  const custom = customStyle(colours)
   const themes = builtIn && chosen !== 'custom' ? THEMES : ([...THEMES, 'custom'] as const)
   return (
     <div className="themes" role="group" aria-label={t('settings.theme')}>
       {themes.map((theme) => (
         <button key={theme} className="theme" aria-pressed={chosen === theme} onClick={() => set({ theme })}>
-          <ThemeArt theme={theme} style={theme === 'custom' ? customStyle(colours) : undefined} />
+          <span className="theme-preview" data-theme={theme} style={theme === 'custom' ? custom : undefined} aria-hidden="true">
+            <ThemeArt theme={theme} style={theme === 'custom' ? custom : undefined} />
+            {/* The actual palette of the interface, not just the landscape associated with it. */}
+            <span className="theme-sample">
+              <span className="sample-rail" />
+              <span className="sample-content"><i /><i /><i /></span>
+            </span>
+          </span>
           <span className="theme-name">
-            <i data-theme={theme} style={theme === 'custom' ? customStyle(colours) : undefined} aria-hidden="true" />
+            <i data-theme={theme} style={theme === 'custom' ? custom : undefined} aria-hidden="true" />
             {t(`settings.theme.${theme}`)}
             {chosen === theme && <Check aria-hidden="true" />}
           </span>

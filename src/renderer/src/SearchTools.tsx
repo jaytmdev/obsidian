@@ -8,7 +8,8 @@ const examples = [
   ['library.missingFlag', 'is:missing'], ['game.setUp', 'is:setup'],
   ['notes.title', 'is:notes'], ['rating.none', 'is:unrated'],
   ['status.unplayed', 'is:unplayed'], ['rating.label', 'rating:>=4'],
-  ['column.playtime', 'hours:<2'], ['column.size', 'gb:>=50'],
+  ['library.playedRecently', 'played:7d'], ['library.addedRecently', 'added:30d'],
+  ['library.playedLongAgo', 'played:>90d'], ['column.playtime', 'hours:<2'], ['column.size', 'gb:>=50'],
   ['game.released', 'year:>=2020'], ['game.developer', 'dev:"Studio"'],
   ['game.collections', 'collection:"RPG"'], ['game.genres', 'genre:"Action"']
 ] as const
@@ -26,6 +27,7 @@ export function SearchTools({ query, apply, close }: {
         <button type="button" className="btn" onClick={close}>{t('common.close')}</button>
       </div>
       <p>{t('library.searchHelp')}</p>
+      <p className="hint">{t('library.dateFilterHelp')}</p>
       <label className="check">
         <input type="checkbox" checked={exclude} onChange={e => setExclude(e.target.checked)} />
         {t('library.exclude')}

@@ -166,19 +166,25 @@ function meets(f: Criteria, copies: Copies): (g: Game) => boolean {
   }
 }
 
-/** `saved` is what the shelf is made from when it is one made from filters. The bar narrows it down further. */
-export function filterGames(games: Game[], f: Filter, saved?: SavedFilter, copies?: Copies): Game[] {
+/** Narrows an already ordered library without sorting it again. A saved shelf adds its own criteria. */
+export function filterGamesInOrder(games: Game[], f: Criteria & Pick<Filter, 'shelf'>, saved?: SavedFilter, copies?: Copies): Game[] {
   const groups = copies ?? (f.duplicates || saved?.duplicates ? copiesOf(games) : new Map<string, Game[]>())
   const inBar = meets(f, groups)
   const inShelf = saved && meets(saved, groups)
-  const kept = games.filter((g) => {
-    if (g.hidden !== (f.shelf === 'hidden')) return false
-    if ((f.shelf === 'favorites' || saved?.favorites) && !g.favorite) return false
-    if (f.shelf.startsWith('c:') && !g.collections.includes(f.shelf.slice(2))) return false
+  const hidden = f.shelf === 'hidden'
+  const favorites = f.shelf === 'favorites' || saved?.favorites
+  const collection = f.shelf.startsWith('c:') ? f.shelf.slice(2) : undefined
+  return games.filter((g) => {
+    if (g.hidden !== hidden) return false
+    if (favorites && !g.favorite) return false
+    if (collection !== undefined && !g.collections.includes(collection)) return false
     if (saved?.collection && !g.collections.includes(saved.collection)) return false
     return inBar(g) && (!inShelf || inShelf(g))
   })
-  return sortGames(kept, f.sort, f.reversed)
+}
+
+export function filterGames(games: Game[], f: Filter, saved?: SavedFilter, copies?: Copies): Game[] {
+  return sortGames(filterGamesInOrder(games, f, saved, copies), f.sort, f.reversed)
 }
 
 /**

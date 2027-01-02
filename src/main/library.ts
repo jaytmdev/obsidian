@@ -85,23 +85,23 @@ export class Library {
   }
 
   games(): Game[] {
-    const manual = this.store.data.manual.map(
-      (m): ScannedGame => ({
-        id: m.id,
-        store: 'manual',
-        appId: m.id,
-        title: m.title,
-        installed: true,
-        exe: m.exe,
-        installPath: dirname(m.exe),
-        baseArgs: m.args, // Only games added before 1.0.0 have these.
-        cover: m.cover
-      })
-    )
-    return [...this.scanned.values(), ...manual].map((g) => ({
-      ...toGame(g, this.store.data.meta[g.id] ?? {}),
-      ...(this.missing.has(g.id) ? { missing: true as const } : {})
-    }))
+    const games = Array.from(this.scanned.values(), (scan) => this.makeGame(scan))
+    for (const manual of this.store.data.manual) games.push(this.makeGame(manualScan(manual)))
+    return games
+  }
+
+  /** One game is enough for launching, patching and looking up a running game's title. */
+  find(id: string): Game | undefined {
+    const scan = this.scanned.get(id)
+    if (scan) return this.makeGame(scan)
+    const manual = this.store.data.manual.find((game) => game.id === id)
+    return manual && this.makeGame(manualScan(manual))
+  }
+
+  private makeGame(scan: ScannedGame): Game {
+    const game = toGame(scan, this.store.data.meta[scan.id] ?? {})
+    if (this.missing.has(scan.id)) game.missing = true
+    return game
   }
 
   /** Looks for the program of a game added by hand, and remembers whether it is there. */
@@ -128,7 +128,7 @@ export class Library {
   }
 
   get(id: string): Game {
-    const game = this.games().find((g) => g.id === id)
+    const game = this.find(id)
     if (!game) throw new Error('That game is no longer in your library.')
     return game
   }
@@ -177,6 +177,21 @@ export class Library {
     this.missing.delete(id)
     this.store.save()
     return images
+  }
+}
+
+/** The same inputs as a store scan for a game someone added on their own. */
+function manualScan(m: ManualGame): ScannedGame {
+  return {
+    id: m.id,
+    store: 'manual',
+    appId: m.id,
+    title: m.title,
+    installed: true,
+    exe: m.exe,
+    installPath: dirname(m.exe),
+    baseArgs: m.args, // Only games added before 1.0.0 have these.
+    cover: m.cover
   }
 }
 

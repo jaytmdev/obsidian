@@ -1,0 +1,66 @@
+# Test the installer on a disposable Windows runner. No credentials to sign or publish.
+name: Windows installer checks
+
+on:
+  push:
+    branches: ['check/**']
+    paths:
+      - 'resources/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/smoke-installer.ps1'
+      - '.github/workflows/installer-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # Only the disposable checkout gets this version, matching the automatic patch release.
+      - name: Give the candidate installer its next patch version
+        run: npm version patch --no-git-tag-version --ignore-scripts
+      - run: npm run build
+      - name: Build the Windows installer without publishing
+        run: npx --no-install electron-builder --win --publish never
+      - name: Verify installer upgrade and removal against a known release
+        shell: pwsh
+        run: |
+          $previous = Join-Path $env:RUNNER_TEMP 'Obsidian-previous.exe'
+          curl.exe --fail --location --retry 3 --output $previous 'https://github.com/jaytmdev/obsidian/releases/download/v1.1.11/Obsidian-Launcher-Setup-1.1.11.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the previous installer' }
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne 'A0296F1E1733C3CF59D285D76BC5C598508963F851FF763758ED1AD2F179DCF6') {
+            throw 'The previous installer does not match its published digest'
+          }
+          $current = @(Get-ChildItem -LiteralPath release -Filter 'Obsidian-Launcher-Setup-*.exe')
+          if ($current.Count -ne 1) { throw 'Expected exactly one candidate installer' }
+          ./scripts/smoke-installer.ps1 -Installer $current[0].FullName -PreviousInstaller $previous
+      - name: Set a desktop resolution for UI checks
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        continue-on-error: true
+      - name: Exercise the packaged Windows app
+        run: node scripts/smoke.mjs --packaged
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: packaged-smoke
+          path: .smoke/**/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
