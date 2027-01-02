@@ -1495,6 +1495,8 @@ it('imports only programs inside a folder the user picked, and all of them or no
 describe('the data copies', () => {
   const day = 'obsidian-2020-01-01.json'
   beforeEach(() => {
+    // This exercises manual restore from a previous snapshot, not missing-primary startup recovery.
+    writeFileSync(file(), JSON.stringify({ settings: { theme: 'obsidian', welcomed: true } }))
     mkdirSync(join(s.dir, 'backups'))
     writeFileSync(join(s.dir, 'backups', day), JSON.stringify({ settings: { theme: 'frost' }, meta: { a: { title: 'Then' } } }))
   })

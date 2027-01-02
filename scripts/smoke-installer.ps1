@@ -71,6 +71,16 @@ function Assert-Installed([bool] $Candidate) {
 function Installed-Processes {
     Get-Process -Name $product -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe }
 }
+# Query the key, not a mandatory named value: a pristine runner and a clean uninstall
+# are both expected to have no such value. Real access/provider errors still fail the gate.
+function Read-OptionalRegistryValue([string] $Path, [string] $Name) {
+    if (-not (Test-Path -LiteralPath $Path -ErrorAction Stop)) { return $null }
+    $properties = Get-ItemProperty -LiteralPath $Path -ErrorAction Stop
+    $entry = $properties.PSObject.Properties[$Name]
+    if ($null -eq $entry) { return $null }
+    return $entry.Value
+}
+
 function Write-RemovalDiagnostics {
     $left = @(Get-ChildItem -LiteralPath $installDir -ErrorAction SilentlyContinue | Select-Object -First 20 -ExpandProperty Name)
     $running = @(Installed-Processes)
@@ -89,7 +99,7 @@ function Write-RemovalDiagnostics {
             Write-Host "Exclusive open failed with 0x$('{0:X8}' -f $_.Exception.GetBaseException().HResult): $($_.Exception.GetBaseException().Message)"
         }
     }
-    $pending = @(Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue)
+    $pending = @(Read-OptionalRegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' 'PendingFileRenameOperations')
     $changesForExe = @($pending | Where-Object { $_ -and $_.EndsWith($appExe, [StringComparison]::OrdinalIgnoreCase) })
     Write-Host "Pending reboot file operations referencing this exact executable: $($changesForExe.Count)."
 }
@@ -131,7 +141,7 @@ function Assert-Data {
     }
 }
 function Get-StartupEntry([string] $Path) {
-    Get-ItemPropertyValue -LiteralPath $Path -Name $appId -ErrorAction SilentlyContinue
+    Read-OptionalRegistryValue $Path $appId
 }
 
 Assert-That (@(Find-Registration).Count -eq 0) 'Existing Obsidian installation detected; refusing to test.'

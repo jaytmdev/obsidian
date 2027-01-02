@@ -6,6 +6,11 @@ on:
     branches: ['check/**']
     paths:
       - 'resources/**'
+      # Installation and in-place updates must leave the launcher's local data usable.
+      - 'src/main/data.ts'
+      - 'src/main/art-backup.ts'
+      - 'src/main/history.ts'
+      - 'src/main/saves.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/smoke-installer.ps1'

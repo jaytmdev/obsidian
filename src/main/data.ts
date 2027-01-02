@@ -476,12 +476,17 @@ function artworkOf(data: DataFile): string[] {
   return files.filter((file): file is string => !!file)
 }
 
+function isBackupMove(value: unknown): value is BackupMove {
+  return isObject(value) && [value['dir'], value['from'], value['to']].every(isText) && isAbsolute(value['dir'] as string)
+}
+
 /** What a data file holds, or null when it isn't one. */
 function parseData(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text)
     return isObject(value) && (
       isObject(value['settings']) || isObject(value['meta']) || Array.isArray(value['manual']) || isObject(value['links'])
+      || readPlace(value['window']) !== undefined || (Array.isArray(value['backupMoves']) && value['backupMoves'].some(isBackupMove))
     ) ? value : null
   } catch {
     return null
@@ -500,8 +505,7 @@ export function complete(loaded: Record<string, unknown>, defaults: Settings): D
   const links = isObject(loaded['links']) ? Object.entries(loaded['links']) : []
   const manual: unknown[] = Array.isArray(loaded['manual']) ? loaded['manual'] : []
   const window = readPlace(loaded['window'])
-  const moves = (Array.isArray(loaded['backupMoves']) ? loaded['backupMoves'] : []).filter((m): m is BackupMove =>
-    isObject(m) && [m['dir'], m['from'], m['to']].every(isText) && isAbsolute(m['dir'] as string))
+  const moves = (Array.isArray(loaded['backupMoves']) ? loaded['backupMoves'] : []).filter(isBackupMove)
   return {
     settings: {
       ...defaults, ...Object.fromEntries(Object.entries(settings).filter(([key, v]) => isSetting(key, v))),
