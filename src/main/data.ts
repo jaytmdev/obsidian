@@ -482,6 +482,7 @@ function parseData(text: string): Record<string, unknown> | null {
     const value: unknown = JSON.parse(text)
     return isObject(value) && (
       isObject(value['settings']) || isObject(value['meta']) || Array.isArray(value['manual']) || isObject(value['links'])
+      || readPlace(value['window']) !== undefined || Array.isArray(value['backupMoves'])
     ) ? value : null
   } catch {
     return null

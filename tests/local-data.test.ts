@@ -264,3 +264,12 @@ it('stays read-only when the only dated play history cannot be read', async () =
   writeFileSync(checkpoint, JSON.stringify({ version: 1, since: now, sessions: [{ gameId: 'one', start: now - 60_000, end: now, minutes: 1 }], days: [] }))
   expect((await PlayHistory.open(dir)).read().sessions.map((s) => s.gameId)).toEqual(['one'])
 })
+
+it('keeps a valid legacy window-only file and its local mirror', async () => {
+  const window = { x: 40, y: 50, width: 1000, height: 700, maximized: true }
+  writeFileSync(main(), JSON.stringify({ window }))
+  const store = await open()
+  expect(store.data.window).toEqual(window)
+  expect(store.warning).toBeUndefined()
+  expect(read(`${main()}.bak`)).toEqual({ window })
+})
