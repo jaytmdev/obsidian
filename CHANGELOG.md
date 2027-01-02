@@ -8,6 +8,8 @@ moves those lines under the new version's number. See [docs/RELEASING.md](docs/R
 
 ## Unreleased
 
+## 1.1.12
+
 - Library details and settings, play history, managed artwork, achievements and the unfinished download queue now have stronger on-device recovery. A missing or damaged library or history can recover from its last good mirror or one of up to seven dated copies. Recovered queue items stay paused for you to review. Keep an independent copy on another drive for protection against disk loss.
 - The Saves tab now tells you separately when a source or backup folder cannot be checked, and reuses a single backup list for the page and restore dialog. When a configured local save folder is missing but its backups are available, you can restore it.
 - New save backups are verified against the actual file contents, including changes that keep the same size and timestamp. Changes during a backup or a damaged modern restore candidate do not silently replace the current saves. A compact index makes listing new backups cheaper; older snapshot folders still work.
