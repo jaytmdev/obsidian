@@ -273,3 +273,21 @@ it('keeps a valid legacy window-only file and its local mirror', async () => {
   expect(store.warning).toBeUndefined()
   expect(read(`${main()}.bak`)).toEqual({ window })
 })
+
+it('keeps a legacy file that only has valid pending backup moves', async () => {
+  const move = { dir: join(dir, 'game-saves'), from: 'manual:old', to: 'steam:new' }
+  writeFileSync(main(), JSON.stringify({ backupMoves: [move] }))
+  const store = await open()
+  expect(store.data.backupMoves).toEqual([move])
+  expect(store.warning).toBeUndefined()
+  expect(read(`${main()}.bak`)).toEqual({ backupMoves: [move] })
+})
+
+it('recovers a healthy mirror instead of treating malformed backup moves alone as a valid library', async () => {
+  writeFileSync(main(), JSON.stringify({ backupMoves: [null, { dir: 'relative', from: 'a', to: 'b' }] }))
+  writeFileSync(`${main()}.bak`, JSON.stringify({ meta: { game: { favorite: true } } }))
+  const reopened = await open()
+  expect(reopened.data.meta).toEqual({ game: { favorite: true } })
+  expect(reopened.warning).toMatch(/last good copy/)
+  expect(read(`${main()}.bak`).meta).toEqual({ game: { favorite: true } })
+})
