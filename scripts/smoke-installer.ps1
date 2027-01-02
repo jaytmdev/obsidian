@@ -71,13 +71,40 @@ function Assert-Installed([bool] $Candidate) {
 function Installed-Processes {
     Get-Process -Name $product -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appExe }
 }
+function Write-RemovalDiagnostics {
+    $left = @(Get-ChildItem -LiteralPath $installDir -ErrorAction SilentlyContinue | Select-Object -First 20 -ExpandProperty Name)
+    $running = @(Installed-Processes)
+    $registered = @(Find-Registration).Count -ne 0
+    Write-Host "Uninstall diagnostics: install files [$($left -join ', ')]; registration remains: $registered; app PIDs [$($running.Id -join ', ')]."
+    $file = Get-Item -LiteralPath $appExe -ErrorAction SilentlyContinue
+    if ($file) {
+        Write-Host "Remaining executable: $($file.Length) bytes; attributes $($file.Attributes); version $($file.VersionInfo.FileVersion)."
+        try { Write-Host "Remaining executable SHA-256: $((Get-FileHash -LiteralPath $appExe).Hash)." }
+        catch { Write-Host "Executable hash unavailable: $($_.Exception.Message)" }
+        try {
+            $handle = [IO.File]::Open($appExe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+            $handle.Dispose()
+            Write-Host 'Executable can be opened exclusively now.'
+        } catch {
+            Write-Host "Exclusive open failed with 0x$('{0:X8}' -f $_.Exception.GetBaseException().HResult): $($_.Exception.GetBaseException().Message)"
+        }
+    }
+    $pending = @(Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue)
+    $changesForExe = @($pending | Where-Object { $_ -and $_.EndsWith($appExe, [StringComparison]::OrdinalIgnoreCase) })
+    Write-Host "Pending reboot file operations referencing this exact executable: $($changesForExe.Count)."
+}
+
 function Remove-Installed {
     $running = @(Installed-Processes)
     Assert-That ($running.Count -eq 0) "Silent setup unexpectedly started Obsidian (PIDs: $($running.Id -join ', '))."
 
     # Use the silent form of Windows' registered command. NSIS launches a
     # temporary uninstaller and the launcher process can return before that child ends.
-    Invoke-Setup $uninstaller '/currentuser /S'
+    try { Invoke-Setup $uninstaller '/currentuser /S' }
+    catch {
+        Write-RemovalDiagnostics
+        throw
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
         $filesRemain = (Test-Path -LiteralPath $appExe) -or (Test-Path -LiteralPath $uninstaller)
@@ -88,9 +115,8 @@ function Remove-Installed {
     } while ([DateTime]::UtcNow -lt $deadline)
 
     if ($filesRemain -or $registrationRemains -or $linksRemain) {
-        $left = @(Get-ChildItem -LiteralPath $installDir -ErrorAction SilentlyContinue | Select-Object -First 20 -ExpandProperty Name)
-        $running = @(Installed-Processes)
-        Write-Host "Uninstall diagnostics: install files [$($left -join ', ')]; registration remains: $registrationRemains; shortcuts remain: $linksRemain; app PIDs [$($running.Id -join ', ')]."
+        Write-RemovalDiagnostics
+        Write-Host "Shortcuts remain: $linksRemain."
     }
     Assert-That (-not (Test-Path -LiteralPath $appExe)) 'Launcher was not removed.'
     Assert-That (-not (Test-Path -LiteralPath $uninstaller)) 'Uninstaller was not removed.'
