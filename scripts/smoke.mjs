@@ -799,7 +799,9 @@ try {
     await chooser.getByRole('button', { name: 'Smoke Game' }).click()
     await chooser.getByRole('button', { name: 'Cancel' }).click()
     await app.evaluate(async () => {
-      while (!globalThis.finishSmokePreview) await new Promise((done) => setTimeout(done, 10))
+      const deadline = Date.now() + 5000
+      while (!globalThis.finishSmokePreview && Date.now() < deadline) await new Promise((done) => setTimeout(done, 10))
+      if (!globalThis.finishSmokePreview) throw new Error('The archive preview did not start')
       globalThis.finishSmokePreview()
       delete globalThis.finishSmokePreview
     })

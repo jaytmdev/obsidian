@@ -53,10 +53,14 @@ describe('the colours worked out from the four', () => {
   })
 
   it('keep positive status text readable on a mid-grey custom card', () => {
-    const { tokens } = deriveTheme({ ...FIRST_COLOURS, background: '#888888', surface: '#888888' })
-    const card = blend(tokens['--raised']!, tokens['--accent']!, 0.09)
-    for (const ground of [card, blend(card, tokens['--side']!, 0.78)]) {
-      expect(contrast(ground, tokens['--good']!)).toBeGreaterThanOrEqual(4.5)
+    for (const background of ['#888888', '#404040']) {
+      const { tokens, glow } = deriveTheme({ ...FIRST_COLOURS, background, surface: background })
+      const card = blend(tokens['--raised']!, tokens['--accent']!, 0.09)
+      for (const ground of [card, blend(card, tokens['--side']!, 0.78)]) {
+        expect(contrast(ground, tokens['--good']!)).toBeGreaterThanOrEqual(4.5)
+      }
+      // Brighten status ink instead of removing a glow that the rest of the theme can handle.
+      if (background === '#404040') expect(glow).toBe(true)
     }
   })
 
