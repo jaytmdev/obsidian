@@ -1060,14 +1060,23 @@ try {
   await page.getByRole('button', { name: 'Leave full screen' }).waitFor()
   await page.evaluate(() => {
     globalThis.pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
-    navigator.getGamepads = () => [globalThis.pad]
+    globalThis.padPolls = 0
+    navigator.getGamepads = () => {
+      globalThis.padPolls++
+      return [globalThis.pad]
+    }
     window.dispatchEvent(new Event('gamepadconnected'))
   })
   const padPress = async (button) => {
-    await page.evaluate((b) => { globalThis.pad.buttons[b].pressed = true }, button)
-    await page.waitForTimeout(80)
-    await page.evaluate((b) => { globalThis.pad.buttons[b].pressed = false }, button)
-    await page.waitForTimeout(80)
+    // See the neutral state before pressing, especially when focus has just returned from a game.
+    // A fixed delay can be shorter than one of the Windows runner's frames.
+    for (const pressed of [false, true, false]) {
+      const before = await page.evaluate(([b, down]) => {
+        globalThis.pad.buttons[b].pressed = down
+        return globalThis.padPolls
+      }, [button, pressed])
+      await page.waitForFunction((n) => globalThis.padPolls >= n + 2, before, { timeout: 5000 })
+    }
   }
   await smokeCover.focus()
   const favorite = (await smokeGame()).favorite
