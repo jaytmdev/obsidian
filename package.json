@@ -54,7 +54,8 @@
       "uninstallerSidebar": "resources/installerSidebar.bmp",
       "installerHeader": "resources/installerHeader.bmp",
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
     }
   },
   "devDependencies": {
