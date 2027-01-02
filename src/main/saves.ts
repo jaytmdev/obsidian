@@ -16,6 +16,16 @@ const MOST_BYTES = 5 * 1024 ** 3
 
 const VERSION = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(-before-restore)?$/
 const UNFINISHED = '.saving-'
+const LAST_STAMP = Date.parse('9999-12-31T23:59:59.999Z')
+
+/** Reject impossible dates too: Date.parse alone silently normalizes e.g. February 31. */
+function versionTime(id: string): number {
+  if (!VERSION.test(id)) return NaN
+  const iso = id.replace(VERSION, '$1T$2:$3:$4.$5Z')
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : NaN
+}
+
 
 /** An error whose text is already fit to show. */
 class Explained extends Error {}
@@ -384,7 +394,7 @@ async function versions(folder: string): Promise<string[]> {
   try {
     await plainFolder(folder)
     const versions: string[] = []
-    await bounded((await readdir(folder)).filter(name => VERSION.test(name)), 8, async name => {
+    await bounded((await readdir(folder)).filter(name => Number.isFinite(versionTime(name))), 8, async name => {
       // Use lstat (including for cloud-managed directories) rather than following a version link.
       const info = await lstat(join(folder, name)).catch((err: unknown) => {
         if (codeOf(err) === 'ENOENT') return null
@@ -420,7 +430,7 @@ export async function listSaveBackups(backupDir: string, gameId: string): Promis
         summary = { files: tree.files.size, bytes: tree.bytes }
       }
     } catch { continue } // Deleted or unreadable since.
-    const at = Date.parse(id.replace(VERSION, '$1T$2:$3:$4.$5Z'))
+    const at = versionTime(id)
     list.push({ id, at, files: summary.files, bytes: summary.bytes, beforeRestore: isBeforeRestore(id) })
   }
   return list
@@ -436,9 +446,16 @@ async function addVersion(saveFolder: string, tree: Tree, folder: string, ending
     const summary = await copyTree(saveFolder, tree, temp)
     const taken = new Set(await readdir(folder))
     let name: string
-    let at = Date.now()
-    do name = new Date(at++).toISOString().replace(/[:.]/g, '-') + ending
-    while (taken.has(name) || taken.has(basename(sidecar(folder, name))))
+    // IDs also order the list and its retention policy. A backward clock step must not
+    // make a brand-new version older than an existing ordinary or before-restore copy.
+    const [latest] = await versions(folder)
+    let at = Math.max(Date.now(), latest ? versionTime(latest) + 1 : 0)
+    do {
+      if (!Number.isSafeInteger(at) || at > LAST_STAMP) {
+        throw new Explained('No valid timestamp is available for the next backup. Your existing saves and backups were not changed.')
+      }
+      name = new Date(at++).toISOString().replace(/[:.]/g, '-') + ending
+    } while (taken.has(name) || taken.has(basename(sidecar(folder, name))))
     // Publish the tiny metadata first; a crash here leaves an invisible orphan, never a partial version.
     // The raw version directory remains completely compatible with older Obsidian installers.
     await writeFile(note, JSON.stringify({ ...summary, version: name }), { flag: 'wx', flush: true })
