@@ -184,6 +184,7 @@ it.each(['backups', 'artwork'])('never writes or prunes through a redirected %s 
     expect(readdirSync(outsideArt)).toEqual([image])
     expect(readFileSync(join(outsideArt, image), 'utf8')).toBe('keep my file')
     if (which === 'backups') {
+      writeFileSync(main(), '{"meta":{"existing":{"favorite":true}}}')
       const store = await open()
       store.meta('a').favorite = true
       store.save()
@@ -231,4 +232,35 @@ it('does not reuse a predetermined temporary path for an atomic save', () => {
   } finally {
     rmSync(outside, { recursive: true, force: true })
   }
+})
+
+it('does not begin an empty library when the only dated checkpoint cannot be read', async () => {
+  const folder = join(dir, 'backups')
+  mkdirSync(folder)
+  const checkpoint = join(folder, 'obsidian-2027-01-01.json')
+  mkdirSync(checkpoint) // A path that cannot be opened as an ordinary file.
+  await expect(open()).rejects.toThrow(/snapshot is not a regular file/)
+  expect(existsSync(main())).toBe(false)
+  expect(existsSync(`${main()}.bak`)).toBe(false)
+  rmSync(checkpoint, { recursive: true })
+  writeFileSync(checkpoint, JSON.stringify({ meta: { a: { favorite: true } } }))
+  expect((await open()).data.meta).toEqual({ a: { favorite: true } })
+})
+
+it('stays read-only when the only dated play history cannot be read', async () => {
+  const folder = join(dir, 'backups')
+  mkdirSync(folder)
+  const checkpoint = join(folder, 'history-2027-01-01.json')
+  mkdirSync(checkpoint)
+  const messages: string[] = []
+  const now = Date.now()
+  const history = await PlayHistory.open(dir, (message) => messages.push(message), now, 0)
+  history.add('one', now - 60_000, now, 60, now)
+  await history.settle()
+  expect(existsSync(join(dir, 'history.json'))).toBe(false)
+  expect(existsSync(join(dir, 'history.json.bak'))).toBe(false)
+  expect(messages[0]).toMatch(/couldn't read a local play history backup/)
+  rmSync(checkpoint, { recursive: true })
+  writeFileSync(checkpoint, JSON.stringify({ version: 1, since: now, sessions: [{ gameId: 'one', start: now - 60_000, end: now, minutes: 1 }], days: [] }))
+  expect((await PlayHistory.open(dir)).read().sessions.map((s) => s.gameId)).toEqual(['one'])
 })

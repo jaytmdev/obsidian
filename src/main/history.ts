@@ -151,9 +151,15 @@ export class PlayHistory {
       out.stop()
     }
     if (!backup) {
-      for (const { id } of listDatedCopies(dir, 'history')) {
-        backup = parseHistory(await readWhenFree(join(dir, 'backups', id), waitMs).catch(() => null))
-        if (backup) break
+      try {
+        for (const { id } of listDatedCopies(dir, 'history', true)) {
+          backup = parseHistory(await readWhenFree(join(dir, 'backups', id), waitMs))
+          if (backup) break
+        }
+      } catch (err) {
+        console.error('A dated play history backup could not be read:', err)
+        onProblem("Obsidian couldn't read a local play history backup. It won't replace it with an empty history.")
+        out.stop()
       }
     }
     if (text !== null && !out.behind) {

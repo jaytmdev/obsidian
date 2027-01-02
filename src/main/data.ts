@@ -197,15 +197,14 @@ export class DataStore {
       checkpoints.record(text!)
       return make(complete(loaded, known(defaults)))
     }
-    // Keep the unreadable file too, as something may still be recovered from it.
-    if (text !== null) copyFileSync(file, `${file}.damaged-${Date.now()}`)
     const backup = await readWhenFree(`${file}.bak`, waitMs)
     let copy = backup === null ? null : parseData(backup)
     let rescue: Rescue = { from: copy ? 'last' : 'nothing' }
-    const dated = listDatedCopies(dir, 'obsidian')
+    // When no newer copy can be used, a busy dated checkpoint is not the same thing as a missing one.
+    const dated = copy ? [] : listDatedCopies(dir, 'obsidian', true)
     if (!copy) {
       for (const { id, at } of dated) {
-        copy = parseData(await readFile(join(copiesDir(dir), id), 'utf8').catch(() => ''))
+        copy = parseData((await readWhenFree(join(copiesDir(dir), id), waitMs)) ?? '')
         if (!copy) continue
         rescue = { from: 'day', at }
         break
@@ -215,6 +214,8 @@ export class DataStore {
     if (text === null && backup === null && dated.length === 0) {
       return make(complete({}, defaults))
     }
+    // Keep the unreadable file too, as something may still be recovered from it.
+    if (text !== null) copyFileSync(file, `${file}.damaged-${Date.now()}`)
     const store = await make(complete(copy ?? {}, known(defaults)), rescue)
     // Don't let an empty reset displace damaged evidence in the fallback files.
     if (copy) store.save()
@@ -371,9 +372,9 @@ function listCopies(dir: string, matches: (name: string) => boolean = (name) => 
   }
 }
 
-export function listDatedCopies(dir: string, name: DailyName): DataCopy[] {
+export function listDatedCopies(dir: string, name: DailyName, strict = false): DataCopy[] {
   const pattern = dailyPattern(name)
-  return listCopies(dir, (file) => pattern.test(file))
+  return listCopies(dir, (file) => pattern.test(file), strict)
 }
 
 const dateKey = (): string => {
